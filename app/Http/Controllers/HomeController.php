@@ -10,6 +10,7 @@ use Modules\Purchase\Entities\PurchasePayment;
 use Modules\PurchasesReturn\Entities\PurchaseReturn;
 use Modules\PurchasesReturn\Entities\PurchaseReturnPayment;
 use Modules\Sale\Entities\Sale;
+use Modules\Sale\Entities\SaleDetails;
 use Modules\Sale\Entities\SalePayment;
 use Modules\SalesReturn\Entities\SaleReturn;
 use Modules\SalesReturn\Entities\SaleReturnPayment;
@@ -27,7 +28,6 @@ class HomeController extends Controller
         foreach (Sale::completed()->with('saleDetails')->get() as $sale) {
             foreach ($sale->saleDetails as $saleDetail) {
                 if (!is_null($saleDetail->product)) {
-                    dd($saleDetail);
                     $product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
                 }
             }
@@ -36,20 +36,35 @@ class HomeController extends Controller
         $revenue = ($sales - $sale_returns) / 100;
         $profit = $revenue - $product_costs;
 
+        $top_products = SaleDetails::with(['sale', 'product'])
+            ->selectRaw('products.product_name, SUM(products.product_price * sale_details.quantity) AS total_sales,
+             SUM(products.product_price - products.product_cost) AS profit,
+             SUM(sale_details.quantity) AS total_quantity, products.product_unit')
+            ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->groupBy('product_name', 'product_unit')
+            ->orderByDesc('profit')
+            ->limit(20)
+            ->get();
 
-        $currentMonthTopProducts = DB::table('sales')
-            ->join('sale_details', 'sales.id', '=', 'sale_details.sales_id')
-            ->where('status', 'Completed')
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->sum('quantity');
+
+        $top_categories = SaleDetails::with(['sale'])
+            ->selectRaw('categories.category_name, SUM(products.product_price * sale_details.quantity) AS total_sales,
+             SUM(products.product_price - products.product_cost) AS profit')
+            ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->groupBy('category_name')
+            ->orderByDesc('profit')
+            ->limit(5)
+            ->get();
 
 
         return view('home', [
             'revenue' => $revenue,
             'sale_returns' => $sale_returns / 100,
             'purchase_returns' => $purchase_returns / 100,
-            'profit' => $profit
+            'profit' => $profit,
+            'top_products' => $top_products,
+            'top_categories' => $top_categories
         ]);
     }
 
@@ -81,11 +96,11 @@ class HomeController extends Controller
         abort_if(!request()->ajax(), 404);
 
         $currentMonthTopProducts = DB::table('sales')
-                ->join('sale_details', 'sales.id', '=', 'sale_details.sales_id')
-                ->where('status', 'Completed')
-                ->whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('quantity');
+            ->join('sale_details', 'sales.id', '=', 'sale_details.sales_id')
+            ->where('status', 'Completed')
+            ->whereMonth('date', date('m'))
+            ->whereYear('date', date('Y'))
+            ->sum('quantity');
 
         dd($currentMonthTopProducts);
     }

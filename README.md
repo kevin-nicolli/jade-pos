@@ -8,7 +8,7 @@
 
 # Local Installation
 
-- run `` git clone https://github.com/kevin_nicolli/pos.git ``
+- run `` git clone https://github.com/kevin_nicolli/jade-pos.git ``
 - run ``composer install `` 
 - run `` npm install ``
 - run ``npm run dev``

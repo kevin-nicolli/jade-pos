@@ -72,7 +72,7 @@
         <div class="row mb-4">
             @can('show_month_overview')
                 <div class="col-lg-4">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card border-0 shadow-sm mh-100">
                         <div class="card-header">
                             Overview of {{ now()->format('F Y') }}
                         </div>
@@ -87,14 +87,14 @@
             @can('show_weekly_sales_purchases|show_month_overview')
                 <div class="col-lg-8">
                     @can('show_weekly_sales_purchases')
-                            <div class="card border-0 shadow-sm h-100">
-                                <div class="card-header">
-                                    Sales & Purchases of Last 7 Days
-                                </div>
-                                <div class="card-body">
-                                    <canvas id="salesPurchasesChart"></canvas>
-                                </div>
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header">
+                                Sales & Purchases of Last 7 Days
                             </div>
+                            <div class="card-body">
+                                <canvas id="salesPurchasesChart"></canvas>
+                            </div>
+                        </div>
                     @endcan
 
                 </div>
@@ -114,14 +114,92 @@
                 </div>
             </div>
         @endcan
-    </div>
-@endsection
 
-@section('third_party_scripts')
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"
-            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+        <div class="row mb-4">
+            {{--                @can('show_month_overview')--}}
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm mh-400">
+                    <div class="card-header">
+                        Top 20 profitable products of {{ now()->format('F Y') }}
+                    </div>
+                    <div class="card-body d-flex justify-content-center">
+                        <table>
+                            <thead>
+                            <tr class="border-bottom">
+                                <th>Product Name</th>
+                                <th>Sales</th>
+                                <th>Profit</th>
+                                <th>Quantity Sold</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach ($top_products as $product)
+                                <tr>
+                                    <td>{{ $product->product_name }}</td>
+                                    <td>{{ format_currency($product->total_sales / 100) }}</td>
+                                    <td>{{ format_currency($product->profit / 100) }}</td>
+                                    <td>{{ $product->total_quantity . ' ' . $product->product_unit }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {{--                @endcan--}}
+
+            {{--                @can('show_month_overview')--}}
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header">
+                        Overview of {{ now()->format('F Y') }} by categories
+                    </div>
+
+                    <div class="card-body d-flex justify-content-center">
+                        <div class="col-lg-12">
+                            <div class="chart-container">
+                                <canvas id="currentMonthCategoriesChart"></canvas>
+                            </div>
+
+                            <table>
+                                <thead>
+                                <tr class="border-bottom">
+                                    <th>Category Name</th>
+                                    <th>Sales</th>
+                                    <th>Profit</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @foreach ($top_categories as $category)
+                                    @php
+                                        $categories[$category->category_name] = $category->profit / 100;
+                                    @endphp
+                                    <tr>
+                                        <td>{{ $category->category_name }}</td>
+                                        <td>{{ format_currency($category->total_sales / 100) }}</td>
+                                        <td>{{ format_currency($category->profit / 100) }}</td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {{--                @endcan--}}
+        </div>
+        @endsection
+
+        @section('third_party_scripts')
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"
+                    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 @endsection
 
 @push('page_scripts')
+    <script>
+        let categories = JSON.parse('{!!json_encode($categories)!!}');
+        console.log(Object.keys(categories))
+    </script>
     @vite('resources/js/chart-config.js')
 @endpush
