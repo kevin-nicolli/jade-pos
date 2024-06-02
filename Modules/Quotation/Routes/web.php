@@ -15,14 +15,14 @@ Route::group(['middleware' => 'auth'], function () {
     //Generate PDF
     Route::get('/quotations/pdf/{id}', function ($id) {
         $quotation = \Modules\Quotation\Entities\Quotation::findOrFail($id);
-        $customer = \Modules\People\Entities\Customer::findOrFail($quotation->customer_id);
+        $customer = $quotation->customer_id ? \Modules\People\Entities\Customer::findOrFail($quotation->customer_id) : 0;
 
         $pdf = \PDF::loadView('quotation::print', [
             'quotation' => $quotation,
             'customer' => $customer,
         ])->setPaper('a4');
 
-        return $pdf->stream('quotation-'. $quotation->reference .'.pdf');
+        return $pdf->stream('quotation-' . $quotation->reference . '.pdf');
     })->name('quotations.pdf');
 
     //Send Quotation Mail

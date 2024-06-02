@@ -49,7 +49,7 @@ class SalesReturnController extends Controller
             $sale_return = SaleReturn::create([
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
-                'customer_name' => isset($request->customer_id)? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
@@ -173,7 +173,7 @@ class SalesReturnController extends Controller
                 'date' => $request->date,
                 'reference' => $request->reference,
                 'customer_id' => $request->customer_id,
-                'customer_name' => isset($request->customer_id)? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,

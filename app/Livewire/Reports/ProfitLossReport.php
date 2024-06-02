@@ -30,10 +30,11 @@ class ProfitLossReport extends Component
 
     protected $rules = [
         'start_date' => 'required|date|before:end_date',
-        'end_date'   => 'required|date|after:start_date'
+        'end_date' => 'required|date|after:start_date'
     ];
 
-    public function mount() {
+    public function mount()
+    {
         $this->start_date = '';
         $this->end_date = '';
         $this->total_sales = 0;
@@ -49,17 +50,20 @@ class ProfitLossReport extends Component
         $this->payments_net_amount = 0;
     }
 
-    public function render() {
+    public function render()
+    {
         $this->setValues();
 
         return view('livewire.reports.profit-loss-report');
     }
 
-    public function generateReport() {
+    public function generateReport()
+    {
         $this->validate();
     }
 
-    public function setValues() {
+    public function setValues()
+    {
         $this->total_sales = Sale::completed()
             ->when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
@@ -70,13 +74,13 @@ class ProfitLossReport extends Component
             ->count();
 
         $this->sales_amount = Sale::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('total_amount') / 100;
+                ->when($this->start_date, function ($query) {
+                    return $query->whereDate('date', '>=', $this->start_date);
+                })
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('total_amount') / 100;
 
         $this->total_purchases = Purchase::completed()
             ->when($this->start_date, function ($query) {
@@ -88,13 +92,13 @@ class ProfitLossReport extends Component
             ->count();
 
         $this->purchases_amount = Purchase::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('total_amount') / 100;
+                ->when($this->start_date, function ($query) {
+                    return $query->whereDate('date', '>=', $this->start_date);
+                })
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('total_amount') / 100;
 
         $this->total_sale_returns = SaleReturn::completed()
             ->when($this->start_date, function ($query) {
@@ -106,13 +110,13 @@ class ProfitLossReport extends Component
             ->count();
 
         $this->sale_returns_amount = SaleReturn::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('total_amount') / 100;
+                ->when($this->start_date, function ($query) {
+                    return $query->whereDate('date', '>=', $this->start_date);
+                })
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('total_amount') / 100;
 
         $this->total_purchase_returns = PurchaseReturn::completed()
             ->when($this->start_date, function ($query) {
@@ -124,21 +128,21 @@ class ProfitLossReport extends Component
             ->count();
 
         $this->purchase_returns_amount = PurchaseReturn::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('total_amount') / 100;
+                ->when($this->start_date, function ($query) {
+                    return $query->whereDate('date', '>=', $this->start_date);
+                })
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('total_amount') / 100;
 
         $this->expenses_amount = Expense::when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
             })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('amount') / 100;
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('amount') / 100;
 
         $this->profit_amount = $this->calculateProfit();
 
@@ -149,7 +153,8 @@ class ProfitLossReport extends Component
         $this->payments_net_amount = $this->payments_received_amount - $this->payments_sent_amount;
     }
 
-    public function calculateProfit() {
+    public function calculateProfit()
+    {
         $product_costs = 0;
         $revenue = $this->sales_amount - $this->sale_returns_amount;
         $sales = Sale::completed()
@@ -172,42 +177,44 @@ class ProfitLossReport extends Component
         return $profit;
     }
 
-    public function calculatePaymentsReceived() {
+    public function calculatePaymentsReceived()
+    {
         $sale_payments = SalePayment::when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
             })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('amount') / 100;
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('amount') / 100;
 
         $purchase_return_payments = PurchaseReturnPayment::when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
             })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('amount') / 100;
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('amount') / 100;
 
         return $sale_payments + $purchase_return_payments;
     }
 
-    public function calculatePaymentsSent() {
+    public function calculatePaymentsSent()
+    {
         $purchase_payments = PurchasePayment::when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
             })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('amount') / 100;
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('amount') / 100;
 
         $sale_return_payments = SaleReturnPayment::when($this->start_date, function ($query) {
                 return $query->whereDate('date', '>=', $this->start_date);
             })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->sum('amount') / 100;
+                ->when($this->end_date, function ($query) {
+                    return $query->whereDate('date', '<=', $this->end_date);
+                })
+                ->sum('amount') / 100;
 
         return $purchase_payments + $sale_return_payments + $this->expenses_amount;
     }

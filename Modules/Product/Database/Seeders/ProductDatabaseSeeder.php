@@ -180,7 +180,7 @@ class ProductDatabaseSeeder extends Seeder
         $barcodeSymbologies = ['PDF417', 'C39', 'C39+', 'C39E', 'C39E+', 'C93', 'S25', 'S25+', 'I25', 'I25+', 'C128', 'C128A', 'C128B', 'C128C'];
 
 
-        foreach (range(1, 10) as $index) {
+        foreach (range(1, 50) as $index) {
             $product = new Product();
             $product->category_id = $faker->numberBetween(1, 26);
             $product->product_name = $faker->word;

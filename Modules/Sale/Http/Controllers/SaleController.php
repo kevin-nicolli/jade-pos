@@ -19,14 +19,16 @@ use PhpParser\Node\NullableType;
 class SaleController extends Controller
 {
 
-    public function index(SalesDataTable $dataTable) {
+    public function index(SalesDataTable $dataTable)
+    {
         abort_if(Gate::denies('access_sales'), 403);
 
         return $dataTable->render('sale::index');
     }
 
 
-    public function create() {
+    public function create()
+    {
         abort_if(Gate::denies('create_sales'), 403);
 
         Cart::instance('sale')->destroy();
@@ -35,7 +37,8 @@ class SaleController extends Controller
     }
 
 
-    public function store(StoreSaleRequest $request) {
+    public function store(StoreSaleRequest $request)
+    {
         DB::transaction(function () use ($request) {
             $due_amount = $request->total_amount - $request->paid_amount;
 
@@ -46,11 +49,10 @@ class SaleController extends Controller
             } else {
                 $payment_status = 'Paid';
             }
-
             $sale = Sale::create([
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
-                'customer_name' => isset($request->customer_id)? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
@@ -63,6 +65,7 @@ class SaleController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale')->tax() * 100,
                 'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale')->content() as $cart_item) {
@@ -93,7 +96,7 @@ class SaleController extends Controller
             if ($sale->paid_amount > 0) {
                 SalePayment::create([
                     'date' => $request->date,
-                    'reference' => 'INV/'.$sale->reference,
+                    'reference' => 'INV/' . $sale->reference,
                     'amount' => $sale->paid_amount,
                     'sale_id' => $sale->id,
                     'payment_method' => $request->payment_method
@@ -107,16 +110,18 @@ class SaleController extends Controller
     }
 
 
-    public function show(Sale $sale) {
+    public function show(Sale $sale)
+    {
         abort_if(Gate::denies('show_sales'), 403);
 
-        $customer = isset($sale->customer_id)? Customer::findOrFail($sale->customer_id)->customer_name : null;
+        $customer = $sale->customer_id ? Customer::findOrFail($sale->customer_id)->customer_name : null;
 
         return view('sale::show', compact('sale', 'customer'));
     }
 
 
-    public function edit(Sale $sale) {
+    public function edit(Sale $sale)
+    {
         abort_if(Gate::denies('edit_sales'), 403);
 
         $sale_details = $sale->saleDetails;
@@ -127,19 +132,19 @@ class SaleController extends Controller
 
         foreach ($sale_details as $sale_detail) {
             $cart->add([
-                'id'      => $sale_detail->product_id,
-                'name'    => $sale_detail->product_name,
-                'qty'     => $sale_detail->quantity,
-                'price'   => $sale_detail->price,
-                'weight'  => 1,
+                'id' => $sale_detail->product_id,
+                'name' => $sale_detail->product_name,
+                'qty' => $sale_detail->quantity,
+                'price' => $sale_detail->price,
+                'weight' => 1,
                 'options' => [
                     'product_discount' => $sale_detail->product_discount_amount,
                     'product_discount_type' => $sale_detail->product_discount_type,
-                    'sub_total'   => $sale_detail->sub_total,
-                    'code'        => $sale_detail->product_code,
-                    'stock'       => Product::findOrFail($sale_detail->product_id)->product_quantity,
+                    'sub_total' => $sale_detail->sub_total,
+                    'code' => $sale_detail->product_code,
+                    'stock' => Product::findOrFail($sale_detail->product_id)->product_quantity,
                     'product_tax' => $sale_detail->product_tax_amount,
-                    'unit_price'  => $sale_detail->unit_price
+                    'unit_price' => $sale_detail->unit_price
                 ]
             ]);
         }
@@ -148,7 +153,8 @@ class SaleController extends Controller
     }
 
 
-    public function update(UpdateSaleRequest $request, Sale $sale) {
+    public function update(UpdateSaleRequest $request, Sale $sale)
+    {
         DB::transaction(function () use ($request, $sale) {
 
             $due_amount = $request->total_amount - $request->paid_amount;
@@ -175,7 +181,7 @@ class SaleController extends Controller
                 'date' => $request->date,
                 'reference' => $request->reference,
                 'customer_id' => $request->customer_id,
-                'customer_name' => isset($request->customer_id)? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
@@ -188,6 +194,7 @@ class SaleController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale')->tax() * 100,
                 'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'updated_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale')->content() as $cart_item) {
@@ -222,10 +229,12 @@ class SaleController extends Controller
     }
 
 
-    public function destroy(Sale $sale) {
+    public function destroy(Sale $sale)
+    {
         abort_if(Gate::denies('delete_sales'), 403);
 
         $sale->delete();
+        $sale->salePayments()->delete();
 
         toast('Sale Deleted!', 'warning');
 

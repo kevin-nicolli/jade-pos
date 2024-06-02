@@ -5,25 +5,37 @@ $(document).ready(function () {
             type: 'bar',
             data: {
                 labels: response.sales.original.days,
-                datasets: [{
-                    label: 'Sales',
-                    data: response.sales.original.data,
-                    backgroundColor: [
-                        '#6366F1',
-                    ],
-                    borderColor: [
-                        '#6366F1',
-                    ],
-                    borderWidth: 1
-                },
+                datasets: [
+                    {
+                        label: 'Sales',
+                        data: response.sales.original.data,
+                        backgroundColor: [
+                            '#4f9f40',
+                        ],
+                        borderColor: [
+                            '#4f9f40',
+                        ],
+                        borderWidth: 1
+                    },
                     {
                         label: 'Purchases',
                         data: response.purchases.original.data,
                         backgroundColor: [
-                            '#A5B4FC',
+                            '#0284C7',
                         ],
                         borderColor: [
-                            '#A5B4FC',
+                            '#0284C7',
+                        ],
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Expenses',
+                        data: response.expenses.original.data,
+                        backgroundColor: [
+                            '#EF4444',
+                        ],
+                        borderColor: [
+                            '#EF4444',
                         ],
                         borderWidth: 1
                     }
@@ -48,12 +60,12 @@ $(document).ready(function () {
                 datasets: [{
                     data: [response.sales, response.purchases, response.expenses],
                     backgroundColor: [
-                        '#F59E0B',
+                        '#4f9f40',
                         '#0284C7',
                         '#EF4444',
                     ],
                     hoverBackgroundColor: [
-                        '#F59E0B',
+                        '#4f9f40',
                         '#0284C7',
                         '#EF4444',
                     ],
@@ -97,28 +109,101 @@ $(document).ready(function () {
             datasets: [{
                 data: Object.values(categories),
                 backgroundColor: [
-                    '#e6194B',
-                    '#3cb44b',
-                    '#ffe119',
-                    '#4363d8',
-                    '#f58231',
-                    '#911eb4',
-                    '#42d4f4',
-                    '#f032e6',
-                    '#bfef45',
-                    '#fabed4'
+                    '#E78895',
+                    '#F9F07A',
+                    '#5272F2',
+                    '#1B9C85',
+                    '#e05ddd',
+                    '#AEC2B6',
+                    '#00A9FF',
+                    '#BE5A83',
+                    '#00215E',
+                    '#D20062',
+                    '#F6995C',
+                    '#7469B6',
+                    '#97BE5A',
+                    '#4C4C6D',
+                    '#FFEBAD',
+                    '#007F73',
+                    '#E21818',
+                    '#FF8080',
+                    '#51829B'
                 ],
                 hoverBackgroundColor: [
-                    '#e6194B',
-                    '#3cb44b',
-                    '#ffe119',
-                    '#4363d8',
-                    '#f58231',
-                    '#911eb4',
-                    '#42d4f4',
-                    '#f032e6',
-                    '#bfef45',
-                    '#fabed4'
+                    '#E78895',
+                    '#F9F07A',
+                    '#FF8080',
+                    '#51829B',
+                    '#7469B6',
+                    '#1B9C85',
+                    '#A86464',
+                    '#AEC2B6',
+                    '#00A9FF',
+                    '#5272F2',
+                    '#BE5A83',
+                    '#00215E',
+                    '#D20062',
+                    '#F6995C',
+                    '#97BE5A',
+                    '#4C4C6D',
+                    '#FFEBAD',
+                    '#007F73',
+                    '#E21818',
+                ],
+            }]
+        },
+    });
+
+    let productsChart = document.getElementById('currentMonthProductsChart');
+    let currentMonthProductsChart = new Chart(productsChart, {
+        type: 'bar',
+        data: {
+            labels: Object.keys(products),
+            datasets: [{
+                data: Object.values(products),
+                backgroundColor: [
+                    '#F6995C',
+                    '#51829B',
+                    '#97BE5A',
+                    '#7469B6',
+                    '#00215E',
+                    '#D20062',
+                    '#007F73',
+                    '#E78895',
+                    '#F9F07A',
+                    '#88AB8E',
+                    '#00A9FF',
+                    '#5272F2',
+                    '#FF8080',
+                    '#4C4C6D',
+                    '#1B9C85',
+                    '#BE5A83',
+                    '#E21818',
+                    '#AEC2B6',
+                    '#A86464',
+                    '#FFEBAD',
+                ],
+                hoverBackgroundColor: [
+                    '#F6995C',
+                    '#51829B',
+                    '#97BE5A',
+                    '#7469B6',
+                    '#00215E',
+                    '#D20062',
+                    '#007F73',
+                    '#E78895',
+                    '#F9F07A',
+                    '#88AB8E',
+                    '#00A9FF',
+                    '#5272F2',
+                    '#FF8080',
+                    '#4C4C6D',
+                    '#1B9C85',
+                    '#BE5A83',
+                    '#E21818',
+                    '#AEC2B6',
+                    '#A86464',
+                    '#FFEBAD',
                 ],
             }]
         },

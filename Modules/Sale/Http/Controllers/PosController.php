@@ -45,7 +45,7 @@ class PosController extends Controller
                 'date' => now()->format('Y-m-d'),
                 'reference' => 'PSL',
                 'customer_id' => $request->customer_id,
-                'customer_name' => isset($request->customer_id)? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
@@ -58,6 +58,7 @@ class PosController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale')->tax() * 100,
                 'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale')->content() as $cart_item) {

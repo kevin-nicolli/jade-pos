@@ -20,6 +20,7 @@
     },
     "dependencies": {
         "autoprefixer": "^10.3.1",
+        "chart.js": "^4.4.3",
         "jquery": "^3.7.1",
         "onscan.js": "^1.5.2"
     },

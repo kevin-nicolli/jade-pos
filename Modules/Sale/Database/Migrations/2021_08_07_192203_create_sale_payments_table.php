@@ -22,6 +22,7 @@ class CreateSalePaymentsTable extends Migration
             $table->string('payment_method');
             $table->text('note')->nullable();
             $table->foreign('sale_id')->references('id')->on('sales')->cascadeOnDelete();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

@@ -18,6 +18,9 @@ class CreateAdjustmentsTable extends Migration
             $table->date('date');
             $table->string('reference');
             $table->text('note')->nullable();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

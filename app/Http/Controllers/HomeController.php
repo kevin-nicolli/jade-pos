@@ -22,8 +22,13 @@ class HomeController extends Controller
     {
         $sales = Sale::completed()->sum('total_amount');
         $sale_returns = SaleReturn::completed()->sum('total_amount');
+        $prev_sales = Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
+            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
+        $prev_sale_returns = SaleReturn::completed()->whereMonth('date', date('m', strtotime("-1 months")))
+            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
         $purchase_returns = PurchaseReturn::completed()->sum('total_amount');
         $product_costs = 0;
+        $prev_product_costs = 0;
 
         foreach (Sale::completed()->with('saleDetails')->get() as $sale) {
             foreach ($sale->saleDetails as $saleDetail) {
@@ -33,25 +38,50 @@ class HomeController extends Controller
             }
         }
 
-        $revenue = ($sales - $sale_returns) / 100;
-        $profit = $revenue - $product_costs;
+        foreach (Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
+                     ->whereYear('date', date('Y', strtotime("-1 months")))->with('saleDetails')->get() as $prev_sale) {
+            foreach ($prev_sale->saleDetails as $saleDetail) {
+                if (!is_null($saleDetail->product)) {
+                    $prev_product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
+                }
+            }
+        }
 
-        $top_products = SaleDetails::with(['sale', 'product'])
-            ->selectRaw('products.product_name, SUM(products.product_price * sale_details.quantity) AS total_sales,
-             SUM(products.product_price - products.product_cost) AS profit,
-             SUM(sale_details.quantity) AS total_quantity, products.product_unit')
+        $revenue = ($sales - $sale_returns) / 100;
+        $prev_revenue = ($prev_sales - $prev_sale_returns) / 100;
+        $profit = $revenue - $product_costs;
+        $prev_profit = $prev_revenue - $prev_product_costs;
+
+        $top_products = SaleDetails::select([
+                'products.product_name',
+                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
+                DB::raw("SUM(products.product_price - products.product_cost) AS profit"),
+                DB::raw("SUM(sale_details.quantity) AS total_quantity"),
+                'products.product_unit',
+            ])
+            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
             ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->where('deleted_at', null)
+            ->where('status', 'Completed')
+            ->whereMonth('date', date('m'))
+            ->whereYear('date', date('Y'))
             ->groupBy('product_name', 'product_unit')
             ->orderByDesc('profit')
-            ->limit(20)
+            ->limit(25)
             ->get();
 
 
-        $top_categories = SaleDetails::with(['sale'])
-            ->selectRaw('categories.category_name, SUM(products.product_price * sale_details.quantity) AS total_sales,
-             SUM(products.product_price - products.product_cost) AS profit')
+        $top_categories = SaleDetails::select([
+                'categories.category_name',
+                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
+                DB::raw("SUM(products.product_price - products.product_cost) AS profit")
+            ])
+            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
             ->join('products', 'sale_details.product_id', '=', 'products.id')
             ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->where('deleted_at', null)
+            ->whereMonth('date', date('m'))
+            ->whereYear('date', date('Y'))
             ->groupBy('category_name')
             ->orderByDesc('profit')
             ->limit(5)
@@ -60,9 +90,11 @@ class HomeController extends Controller
 
         return view('home', [
             'revenue' => $revenue,
+            'prev_revenue' => $prev_revenue,
             'sale_returns' => $sale_returns / 100,
             'purchase_returns' => $purchase_returns / 100,
             'profit' => $profit,
+            'prev_profit' => $prev_profit,
             'top_products' => $top_products,
             'top_categories' => $top_categories
         ]);
@@ -105,22 +137,14 @@ class HomeController extends Controller
         dd($currentMonthTopProducts);
     }
 
-    public function monthlyTopProducts()
-    {
-        abort_if(!request()->ajax(), 404);
-
-
-    }
-
-
     public function salesPurchasesChart()
     {
         abort_if(!request()->ajax(), 404);
 
         $sales = $this->salesChartData();
         $purchases = $this->purchasesChartData();
-
-        return response()->json(['sales' => $sales, 'purchases' => $purchases]);
+        $expenses = $this->expensesChartData();
+        return response()->json(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]);
     }
 
 
@@ -256,6 +280,37 @@ class HomeController extends Controller
             ->pluck('count', 'date');
 
         $dates = $dates->merge($purchases);
+
+        $data = [];
+        $days = [];
+        foreach ($dates as $key => $value) {
+            $data[] = $value / 100;
+            $days[] = $key;
+        }
+
+        return response()->json(['data' => $data, 'days' => $days]);
+    }
+
+    public function expensesChartData()
+    {
+        $dates = collect();
+        foreach (range(-5, 0) as $i) {
+            $date = Carbon::now()->addDays($i)->format('d-m-y');
+            $dates->put($date, 0);
+        }
+
+        $date_range = Carbon::today()->subDays(5);
+
+        $expenses = Expense::where('date', '>=', $date_range)
+            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
+            ->orderBy('date')
+            ->get([
+                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
+                DB::raw('SUM(amount) AS count'),
+            ])
+            ->pluck('count', 'date');
+
+        $dates = $dates->merge($expenses);
 
         $data = [];
         $days = [];

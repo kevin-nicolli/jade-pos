@@ -15,14 +15,14 @@ Route::group(['middleware' => 'auth'], function () {
     //Generate PDF
     Route::get('/sale-returns/pdf/{id}', function ($id) {
         $saleReturn = \Modules\SalesReturn\Entities\SaleReturn::findOrFail($id);
-        $customer = \Modules\People\Entities\Customer::findOrFail($saleReturn->customer_id);
+        $customer = $saleReturn->customer_id ? \Modules\People\Entities\Customer::findOrFail($saleReturn->customer_id) : 0;
 
         $pdf = \PDF::loadView('salesreturn::print', [
             'sale_return' => $saleReturn,
             'customer' => $customer,
         ])->setPaper('a4');
 
-        return $pdf->stream('sale-return-'. $saleReturn->reference .'.pdf');
+        return $pdf->stream('sale-return-' . $saleReturn->reference . '.pdf');
     })->name('sale-returns.pdf');
 
     //Sale Returns

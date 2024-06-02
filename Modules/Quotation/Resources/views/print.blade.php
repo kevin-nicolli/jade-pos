@@ -22,7 +22,8 @@
                 <div class="card-body">
                     <div class="row mb-4">
                         <div class="col-xs-4 mb-3 mb-md-0">
-                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Company Info:</h4>
+                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Company
+                                Info:</h4>
                             <div><strong>{{ settings()->company_name }}</strong></div>
                             <div>{{ settings()->company_address }}</div>
                             <div>Email: {{ settings()->company_email }}</div>
@@ -30,15 +31,17 @@
                         </div>
 
                         <div class="col-xs-4 mb-3 mb-md-0">
-                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Customer Info:</h4>
-                            <div><strong>{{ $customer->customer_name }}</strong></div>
-                            <div>{{ $customer->address }}</div>
-                            <div>Email: {{ $customer->customer_email }}</div>
-                            <div>Phone: {{ $customer->customer_phone }}</div>
+                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Customer
+                                Info:</h4>
+                            <div><strong>{{ $customer->customer_name?? '-' }}</strong></div>
+                            <div>{{ $customer->address?? '-' }}</div>
+                            <div>Email: {{ $customer->customer_email?? '-' }}</div>
+                            <div>Phone: {{ $customer->customer_phone?? '-' }}</div>
                         </div>
 
                         <div class="col-xs-4 mb-3 mb-md-0">
-                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Invoice Info:</h4>
+                            <h4 class="mb-2" style="border-bottom: 1px solid #dddddd;padding-bottom: 10px;">Invoice
+                                Info:</h4>
                             <div>Invoice: <strong>INV/{{ $quotation->reference }}</strong></div>
                             <div>Date: {{ \Carbon\Carbon::parse($quotation->date)->format('d M, Y') }}</div>
                             <div>
@@ -100,7 +103,8 @@
                             <table class="table">
                                 <tbody>
                                 <tr>
-                                    <td class="left"><strong>Discount ({{ $quotation->discount_percentage }}%)</strong></td>
+                                    <td class="left"><strong>Discount ({{ $quotation->discount_percentage }}%)</strong>
+                                    </td>
                                     <td class="right">{{ format_currency($quotation->discount_amount) }}</td>
                                 </tr>
                                 <tr>
@@ -113,7 +117,8 @@
                                 </tr>
                                 <tr>
                                     <td class="left"><strong>Grand Total</strong></td>
-                                    <td class="right"><strong>{{ format_currency($quotation->total_amount) }}</strong></td>
+                                    <td class="right"><strong>{{ format_currency($quotation->total_amount) }}</strong>
+                                    </td>
                                 </tr>
                                 </tbody>
                             </table>
@@ -121,7 +126,8 @@
                     </div>
                     <div class="row" style="margin-top: 25px;">
                         <div class="col-xs-12">
-                            <p style="font-style: italic;text-align: center">{{ settings()->company_name }} &copy; {{ date('Y') }}</p>
+                            <p style="font-style: italic;text-align: center">
+                                {{ settings()->company_name }} &copy; {{ date('Y') }}</p>
                         </div>
                     </div>
                 </div>
