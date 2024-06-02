@@ -28,7 +28,10 @@ class CreateProductsTable extends Migration
             $table->tinyInteger('product_tax_type')->nullable();
             $table->text('product_note')->nullable();
             $table->foreign('category_id')->references('id')->on('categories')->restrictOnDelete();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 

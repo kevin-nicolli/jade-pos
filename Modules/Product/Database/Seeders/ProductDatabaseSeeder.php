@@ -135,6 +135,7 @@ class ProductDatabaseSeeder extends Seeder
             $category = new Category();
             $category->category_code = $categoryData['category_code'];
             $category->category_name = $categoryData['category_name'];
+            $category->created_by = 1;
             $category->save();
         }
 
@@ -191,6 +192,7 @@ class ProductDatabaseSeeder extends Seeder
             $product->product_price = $faker->randomFloat(2, 101, 120);
             $product->product_unit = $faker->randomElement($units);
             $product->product_stock_alert = $faker->randomNumber(1);
+            $product->created_by = 1;
             $product->save();
         }
     }

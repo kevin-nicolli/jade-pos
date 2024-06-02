@@ -11,15 +11,16 @@ use Modules\Product\DataTables\ProductCategoriesDataTable;
 
 class CategoriesController extends Controller
 {
-
-    public function index(ProductCategoriesDataTable $dataTable) {
+    public function index(ProductCategoriesDataTable $dataTable)
+    {
         abort_if(Gate::denies('access_product_categories'), 403);
 
         return $dataTable->render('product::categories.index');
     }
 
 
-    public function store(Request $request) {
+    public function store(Request $request)
+    {
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $request->validate([
@@ -30,6 +31,7 @@ class CategoriesController extends Controller
         Category::create([
             'category_code' => $request->category_code,
             'category_name' => $request->category_name,
+            'created_by' => auth()->id()
         ]);
 
         toast('Product Category Created!', 'success');
@@ -38,7 +40,8 @@ class CategoriesController extends Controller
     }
 
 
-    public function edit($id) {
+    public function edit($id)
+    {
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $category = Category::findOrFail($id);
@@ -47,7 +50,8 @@ class CategoriesController extends Controller
     }
 
 
-    public function update(Request $request, $id) {
+    public function update(Request $request, $id)
+    {
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $request->validate([
@@ -58,6 +62,7 @@ class CategoriesController extends Controller
         Category::findOrFail($id)->update([
             'category_code' => $request->category_code,
             'category_name' => $request->category_name,
+            'updated_by' => auth()->id()
         ]);
 
         toast('Product Category Updated!', 'info');
@@ -66,7 +71,8 @@ class CategoriesController extends Controller
     }
 
 
-    public function destroy($id) {
+    public function destroy($id)
+    {
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $category = Category::findOrFail($id);
@@ -75,6 +81,8 @@ class CategoriesController extends Controller
             return back()->withErrors('Can\'t delete because there are products associated with this category.');
         }
 
+        $category->updated_by = auth()->id();
+        $category->save();
         $category->delete();
 
         toast('Product Category Deleted!', 'warning');

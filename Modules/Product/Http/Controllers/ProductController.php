@@ -15,13 +15,11 @@ use Modules\Upload\Entities\Upload;
 
 class ProductController extends Controller
 {
-
     public function index(ProductDataTable $dataTable) {
         abort_if(Gate::denies('access_products'), 403);
 
         return $dataTable->render('product::products.index');
     }
-
 
     public function create() {
         abort_if(Gate::denies('create_products'), 403);
@@ -29,10 +27,22 @@ class ProductController extends Controller
         return view('product::products.create');
     }
 
-
     public function store(StoreProductRequest $request) {
-        $product = Product::create($request->except('document'));
-
+        $product = Product::create([
+            'product_name' => $request->product_name,
+            'product_code' => $request->product_code,
+            'category_id' => $request->category_id,
+            'product_barcode_symbology' => $request->product_barcode_symbology,
+            'product_cost' => $request->product_cost,
+            'product_price' => $request->product_price,
+            'product_quantity' => $request->product_quantity,
+            'product_stock_alert' => $request->product_stock_alert,
+            'product_order_tax' => $request->product_order_tax,
+            'product_tax_type' => $request->product_tax_type,
+            'product_unit' => $request->product_unit,
+            'product_note' => $request->product_note,
+            'created_by' => auth()->id()
+        ]);
         if ($request->has('document')) {
             foreach ($request->input('document', []) as $file) {
                 $product->addMedia(Storage::path('temp/dropzone/' . $file))->toMediaCollection('images');
@@ -44,22 +54,33 @@ class ProductController extends Controller
         return redirect()->route('products.index');
     }
 
-
     public function show(Product $product) {
         abort_if(Gate::denies('show_products'), 403);
 
         return view('product::products.show', compact('product'));
     }
 
-
     public function edit(Product $product) {
         abort_if(Gate::denies('edit_products'), 403);
         return view('product::products.edit', compact('product'));
     }
 
-
     public function update(UpdateProductRequest $request, Product $product) {
-        $product->update($request->except('document'));
+        $product->update([
+            'product_name' => $request->product_name,
+            'product_code' => $request->product_code,
+            'category_id' => $request->category_id,
+            'product_barcode_symbology' => $request->product_barcode_symbology,
+            'product_cost' => $request->product_cost,
+            'product_price' => $request->product_price,
+            'product_quantity' => $request->product_quantity,
+            'product_stock_alert' => $request->product_stock_alert,
+            'product_order_tax' => $request->product_order_tax,
+            'product_tax_type' => $request->product_tax_type,
+            'product_unit' => $request->product_unit,
+            'product_note' => $request->product_note,
+            'updated_by' => auth()->id()
+        ]);
 
         if ($request->has('document')) {
             if (count($product->getMedia('images')) > 0) {
@@ -84,10 +105,10 @@ class ProductController extends Controller
         return redirect()->route('products.index');
     }
 
-
     public function destroy(Product $product) {
         abort_if(Gate::denies('delete_products'), 403);
-
+        $product->updated_by = auth()->id();
+        $product->save();
         $product->delete();
 
         toast('Product Deleted!', 'warning');
