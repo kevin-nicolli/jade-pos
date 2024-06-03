@@ -33,6 +33,9 @@ class CreatePurchaseReturnsTable extends Migration
             $table->text('note')->nullable();
             $table->foreign('supplier_id')->references('id')->on('suppliers')->nullOnDelete();
             $table->timestamps();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
         });
     }
 

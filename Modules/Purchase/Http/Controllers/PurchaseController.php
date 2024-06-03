@@ -64,6 +64,7 @@ class PurchaseController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('purchase')->tax() * 100,
                 'discount_amount' => Cart::instance('purchase')->discount() * 100,
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('purchase')->content() as $cart_item) {
@@ -190,6 +191,7 @@ class PurchaseController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('purchase')->tax() * 100,
                 'discount_amount' => Cart::instance('purchase')->discount() * 100,
+                'updated_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('purchase')->content() as $cart_item) {
@@ -227,7 +229,8 @@ class PurchaseController extends Controller
     public function destroy(Purchase $purchase)
     {
         abort_if(Gate::denies('delete_purchases'), 403);
-
+        $purchase->updated_by = auth()->id();
+        $purchase->save();
         $purchase->delete();
 
         toast('Purchase Deleted!', 'warning');

@@ -232,7 +232,8 @@ class SaleController extends Controller
     public function destroy(Sale $sale)
     {
         abort_if(Gate::denies('delete_sales'), 403);
-
+        $sale->updated_by = auth()->id();
+        $sale->save();
         $sale->delete();
         $sale->salePayments()->delete();
 

@@ -62,6 +62,7 @@ class PurchasesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('purchase_return')->tax() * 100,
                 'discount_amount' => Cart::instance('purchase_return')->discount() * 100,
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('purchase_return')->content() as $cart_item) {
@@ -186,6 +187,8 @@ class PurchasesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('purchase_return')->tax() * 100,
                 'discount_amount' => Cart::instance('purchase_return')->discount() * 100,
+                'updated_by' => auth()->id()
+
             ]);
 
             foreach (Cart::instance('purchase_return')->content() as $cart_item) {
@@ -222,7 +225,8 @@ class PurchasesReturnController extends Controller
 
     public function destroy(PurchaseReturn $purchase_return) {
         abort_if(Gate::denies('delete_purchase_returns'), 403);
-
+        $purchase_return->updated_by = auth()->id();
+        $purchase_return->save();
         $purchase_return->delete();
 
         toast('Purchase Return Deleted!', 'warning');

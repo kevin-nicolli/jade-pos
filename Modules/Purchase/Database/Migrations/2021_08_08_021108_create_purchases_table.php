@@ -32,7 +32,10 @@ class CreatePurchasesTable extends Migration
             $table->string('payment_method');
             $table->text('note')->nullable();
             $table->foreign('supplier_id')->references('id')->on('suppliers')->nullOnDelete();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 
