@@ -139,45 +139,9 @@ class ProductDatabaseSeeder extends Seeder
             $category->save();
         }
 
-        Unit::create(
-            [
-                'name' => 'Piece',
-                'short_name' => 'piece',
-                'operator' => '*',
-                'operation_value' => 1
-            ],
-            [
-                'name' => 'Dozen',
-                'short_name' => 'dozen',
-                'operator' => '*',
-                'operation_value' => 1
-            ],
-            [
-                'name' => 'Package',
-                'short_name' => 'package',
-                'operator' => '*',
-                'operation_value' => 1
-            ],
-            [
-                'name' => 'Case',
-                'short_name' => 'case',
-                'operator' => '*',
-                'operation_value' => 1
-            ]
-        );
-
-//        Product::create([
-//            'product_code' => 'PR_01',
-//            'product_name' => Faker\Factory::create(),
-//            'category_id' => 1,
-//            'product_cost' => Str::random(2),
-//            'product_price' => Str::random(2),
-//            'unit_id' => 1,
-//            'product_stock_alert' => 5,
-//        ]);
 
         // Define categories and units
-        $units = ['piece(s)', 'box', 'pack', 'dozen']; // Example unit IDs
+        $units = ['piece(s)', 'case', 'box', 'pack', 'dozen'];
         $barcodeSymbologies = ['PDF417', 'C39', 'C39+', 'C39E', 'C39E+', 'C93', 'S25', 'S25+', 'I25', 'I25+', 'C128', 'C128A', 'C128B', 'C128C'];
 
 

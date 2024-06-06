@@ -19,6 +19,9 @@ class CreateUnitsTable extends Migration
             $table->string('short_name')->nullable();
             $table->string('operator')->nullable();
             $table->integer('operation_value')->nullable();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

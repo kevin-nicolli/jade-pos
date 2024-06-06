@@ -34,6 +34,7 @@ class SettingDatabaseSeeder extends Seeder
             $unit = new Unit();
             $unit->name = $u;
             $unit->short_name = $u;
+            $unit->created_by = 1;
             $unit->save();
         }
 

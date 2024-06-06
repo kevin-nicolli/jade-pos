@@ -21,6 +21,9 @@ class CreateSuppliersTable extends Migration
             $table->string('city');
             $table->string('country');
             $table->text('address');
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

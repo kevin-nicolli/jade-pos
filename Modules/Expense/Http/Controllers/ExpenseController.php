@@ -42,7 +42,8 @@ class ExpenseController extends Controller
             'date' => $request->date,
             'category_id' => $request->category_id,
             'amount' => $request->amount,
-            'details' => $request->details
+            'details' => $request->details,
+            'created_by' => auth()->id()
         ]);
 
         toast('Expense Created!', 'success');
@@ -74,7 +75,8 @@ class ExpenseController extends Controller
             'reference' => $request->reference,
             'category_id' => $request->category_id,
             'amount' => $request->amount,
-            'details' => $request->details
+            'details' => $request->details,
+            'updated_by' => auth()->id()
         ]);
 
         toast('Expense Updated!', 'info');
@@ -86,6 +88,8 @@ class ExpenseController extends Controller
     public function destroy(Expense $expense) {
         abort_if(Gate::denies('delete_expenses'), 403);
 
+        $expense->updated_by = auth()->id();
+        $expense->save();
         $expense->delete();
 
         toast('Expense Deleted!', 'warning');

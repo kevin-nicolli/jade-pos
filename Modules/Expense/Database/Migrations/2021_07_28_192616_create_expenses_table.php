@@ -21,6 +21,9 @@ class CreateExpensesTable extends Migration
             $table->text('details')->nullable();
             $table->integer('amount');
             $table->foreign('category_id')->references('id')->on('expense_categories')->restrictOnDelete();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

@@ -62,6 +62,7 @@ class SalesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale_return')->tax() * 100,
                 'discount_amount' => Cart::instance('sale_return')->discount() * 100,
+                'updated_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale_return')->content() as $cart_item) {
@@ -186,6 +187,7 @@ class SalesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale_return')->tax() * 100,
                 'discount_amount' => Cart::instance('sale_return')->discount() * 100,
+                'updated_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale_return')->content() as $cart_item) {
@@ -223,6 +225,8 @@ class SalesReturnController extends Controller
     public function destroy(SaleReturn $sale_return) {
         abort_if(Gate::denies('delete_sale_returns'), 403);
 
+        $sale_return->updated_by = auth()->id();
+        $sale_return->save();
         $sale_return->delete();
 
         toast('Sale Return Deleted!', 'warning');

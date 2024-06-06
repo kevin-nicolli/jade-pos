@@ -27,6 +27,9 @@ class CreateQuotationsTable extends Migration
             $table->integer('total_amount');
             $table->string('status');
             $table->text('note')->nullable();
+            $table->integer('created_by');
+            $table->integer('updated_by')->nullable();
+            $table->softDeletes();
             $table->timestamps();
         });
     }

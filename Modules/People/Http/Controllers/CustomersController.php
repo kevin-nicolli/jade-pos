@@ -44,7 +44,8 @@ class CustomersController extends Controller
             'customer_email' => $request->customer_email,
             'city'           => $request->city,
             'country'        => $request->country,
-            'address'        => $request->address
+            'address'        => $request->address,
+            'created_by' => auth()->id()
         ]);
 
         toast('Customer Created!', 'success');
@@ -85,7 +86,8 @@ class CustomersController extends Controller
             'customer_email' => $request->customer_email,
             'city'           => $request->city,
             'country'        => $request->country,
-            'address'        => $request->address
+            'address'        => $request->address,
+            'updated_by' => auth()->id()
         ]);
 
         toast('Customer Updated!', 'info');
@@ -96,7 +98,8 @@ class CustomersController extends Controller
 
     public function destroy(Customer $customer) {
         abort_if(Gate::denies('delete_customers'), 403);
-
+        $customer->updated_by = auth()->id();
+        $customer->save();
         $customer->delete();
 
         toast('Customer Deleted!', 'warning');

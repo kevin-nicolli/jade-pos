@@ -48,6 +48,7 @@ class QuotationController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('quotation')->tax() * 100,
                 'discount_amount' => Cart::instance('quotation')->discount() * 100,
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('quotation')->content() as $cart_item) {
@@ -135,6 +136,7 @@ class QuotationController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('quotation')->tax() * 100,
                 'discount_amount' => Cart::instance('quotation')->discount() * 100,
+                'updated_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('quotation')->content() as $cart_item) {
@@ -164,7 +166,8 @@ class QuotationController extends Controller
 
     public function destroy(Quotation $quotation) {
         abort_if(Gate::denies('delete_quotations'), 403);
-
+        $quotation->updated_by = auth()->id();
+        $quotation->save();
         $quotation->delete();
 
         toast('Quotation Deleted!', 'warning');

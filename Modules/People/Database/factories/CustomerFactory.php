@@ -25,7 +25,8 @@ class CustomerFactory extends Factory
             'customer_phone' => $this->faker->phoneNumber(),
             'city' => $this->faker->city(),
             'country' => $this->faker->country(),
-            'address' => $this->faker->streetAddress()
+            'address' => $this->faker->streetAddress(),
+            'created_by' => 1
         ];
     }
 }

@@ -44,7 +44,8 @@ class SuppliersController extends Controller
             'supplier_email' => $request->supplier_email,
             'city'           => $request->city,
             'country'        => $request->country,
-            'address'        => $request->address
+            'address'        => $request->address,
+            'created_by' => auth()->id()
         ]);
 
         toast('Supplier Created!', 'success');
@@ -85,7 +86,8 @@ class SuppliersController extends Controller
             'supplier_email' => $request->supplier_email,
             'city'           => $request->city,
             'country'        => $request->country,
-            'address'        => $request->address
+            'address'        => $request->address,
+            'updated_by' => auth()->id()
         ]);
 
         toast('Supplier Updated!', 'info');
@@ -96,7 +98,8 @@ class SuppliersController extends Controller
 
     public function destroy(Supplier $supplier) {
         abort_if(Gate::denies('delete_suppliers'), 403);
-
+        $supplier->updated_by = auth()->id();
+        $supplier->save();
         $supplier->delete();
 
         toast('Supplier Deleted!', 'warning');
