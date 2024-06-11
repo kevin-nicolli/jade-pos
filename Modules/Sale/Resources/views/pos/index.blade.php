@@ -55,17 +55,17 @@
         onScan.attachTo(document, {
             suffixKeyCodes: [13], // enter-key expected at the end of a scan
             reactToPaste: true, // Compatibility to built-in scanners in paste-mode (as opposed to keyboard-mode)
+            reactToKeyDown : false,
+            ignoreIfFocusOn: ['input'],
+            captureEvents: false,
             onScan: function (sCode, iQty) { // Alternative to document.addEventListener('scan')
-                console.log('Scanned: ' + iQty + 'x ' + sCode);
                 scanning(sCode)
             },
-            onKeyDetect: function (iKeyCode) { // output all potentially relevant key events - great for debugging!
-                console.log('Pressed: ' + iKeyCode);
-
-                $('#product-search').focus().trigger('keydown');
-
+            onKeyDetect: function (iKeyCode, oEvent) { // output all potentially relevant key events - great for debugging!
+                if(oEvent.target.nodeName !== 'INPUT') {
+                    $('#product-search').focus().trigger('keydown');
+                }
             },
-            // reactToKeydown: false,
         });
 
 
