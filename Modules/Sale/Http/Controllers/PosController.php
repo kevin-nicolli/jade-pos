@@ -30,7 +30,7 @@ class PosController extends Controller
 
     public function store(StorePosSaleRequest $request) {
 
-        DB::transaction(function () use ($request) {
+        DB::transaction(function () use ($request, &$sale) {
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -96,6 +96,6 @@ class PosController extends Controller
         });
 
         toast('POS Sale Created!', 'success');
-        return redirect()->route('sales.index');
+        return redirect()->route('sales.show', $sale->id);
     }
 }
