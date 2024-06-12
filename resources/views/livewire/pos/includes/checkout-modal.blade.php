@@ -32,18 +32,32 @@
                             <div class="form-row">
                                 <div class="col-lg-6">
                                     <div class="form-group">
-                                        <label for="total_amount">Total Amount <span
+                                        <label for="paid_amount">Total Amount <span
                                                 class="text-danger">*</span></label>
-                                        <input id="total_amount" type="text" class="form-control" name="total_amount"
-                                               value="{{ $total_amount }}" readonly required>
+                                        <div class="input-group">
+                                            <div class="input-group-prepend">
+                                                <span class="input-group-text">
+                                                    {{ settings()->currency->symbol }}
+                                              </span>
+                                            </div>
+                                            <input id="total_amount" type="text" class="form-control" name="total_amount"
+                                                   value="{{ $total_amount }}" readonly required>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="paid_amount">Received Amount <span
                                                 class="text-danger">*</span></label>
-                                        <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                               value="{{ $total_amount }}" required>
+                                        <div class="input-group">
+                                            <div class="input-group-prepend">
+                                                <span class="input-group-text">
+                                                    {{ settings()->currency->symbol }}
+                                              </span>
+                                            </div>
+                                            <input id="paid_amount" type="text" class="form-control" name="paid_amount"
+                                                   value="{{ $total_amount }}" required>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
