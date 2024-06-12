@@ -2,6 +2,7 @@
 
 namespace Modules\Sale\DataTables;
 
+use Carbon\Carbon;
 use Modules\Sale\Entities\Sale;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use Yajra\DataTables\Html\Button;
@@ -13,43 +14,49 @@ use Yajra\DataTables\Services\DataTable;
 class SalesDataTable extends DataTable
 {
 
-    public function dataTable($query) {
+    public function dataTable($query)
+    {
 
         return datatables()
             ->eloquent($query)
-            ->order(function ($query) {
-                if (request()->has('total_amount')) {
-                    $query->orderBy('total_amount', 'asc');
-                }
-//                if (request()->has('created_at')) {
-//                    $query->orderBy('created_at', 'desc');
+//            ->order(function ($query) {
+//                if (request()->has('total_amount')) {
+//                    $query->orderBy('total_amount', 'asc');
 //                }
-            })
-            ->addColumn('total_amount', function ($data) {
+////                if (request()->has('created_at')) {
+////                    $query->orderBy('created_at', 'desc');
+////                }
+//            })
+            ->editColumn('total_amount', function ($data) {
                 return format_currency($data->total_amount);
             })
-            ->addColumn('paid_amount', function ($data) {
+            ->editColumn('paid_amount', function ($data) {
                 return format_currency($data->paid_amount);
             })
-            ->addColumn('due_amount', function ($data) {
+            ->editColumn('due_amount', function ($data) {
                 return format_currency($data->due_amount);
             })
-            ->addColumn('status', function ($data) {
+            ->editColumn('status', function ($data) {
                 return view('sale::partials.status', compact('data'));
             })
-            ->addColumn('payment_status', function ($data) {
+            ->editColumn('payment_status', function ($data) {
                 return view('sale::partials.payment-status', compact('data'));
             })
-            ->addColumn('action', function ($data) {
+            ->editColumn('created_at', function ($data) {
+                return view('sale::partials.created-at', compact('data'));
+            })
+            ->editColumn('action', function ($data) {
                 return view('sale::partials.actions', compact('data'));
             });
     }
 
-    public function query(Sale $model) {
+    public function query(Sale $model)
+    {
         return $model->newQuery();
     }
 
-    public function html() {
+    public function html()
+    {
         return $this->builder()
             ->setTableId('sales-table')
             ->columns($this->getColumns())
@@ -70,7 +77,8 @@ class SalesDataTable extends DataTable
             );
     }
 
-    protected function getColumns() {
+    protected function getColumns()
+    {
         return [
             Column::make('reference')
                 ->className('text-center align-middle'),
@@ -79,22 +87,24 @@ class SalesDataTable extends DataTable
                 ->title('Customer')
                 ->className('text-center align-middle'),
 
-            Column::computed('status')
+            Column::make('status')
                 ->className('text-center align-middle'),
 
-            Column::computed('total_amount')
+            Column::make('total_amount')
                 ->className('text-center align-middle'),
 
-            Column::computed('paid_amount')
+            Column::make('paid_amount')
                 ->className('text-center align-middle'),
 
-            Column::computed('due_amount')
+            Column::make('due_amount')
                 ->className('text-center align-middle'),
 
-            Column::computed('payment_status')
+            Column::make('payment_status')
                 ->className('text-center align-middle'),
 
-            Column::make('created_at')->exportFormat('mm/dd/yyyy'),
+            Column::make('created_at')
+                ->exportFormat('mm/dd/yyyy')
+                ->className('text-center align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)
@@ -103,7 +113,8 @@ class SalesDataTable extends DataTable
         ];
     }
 
-    protected function filename(): string {
+    protected function filename(): string
+    {
         return 'Sales_' . date('YmdHis');
     }
 }
