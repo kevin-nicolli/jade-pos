@@ -2,13 +2,9 @@
 
 namespace Modules\Sale\DataTables;
 
-use Carbon\Carbon;
 use Modules\Sale\Entities\Sale;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class SalesDataTable extends DataTable
@@ -43,7 +39,7 @@ class SalesDataTable extends DataTable
                 return view('sale::partials.payment-status', compact('data'));
             })
             ->editColumn('created_at', function ($data) {
-                return view('sale::partials.created-at', compact('data'));
+                return date_format($data->created_at, 'Y-m-d h:i:s A');
             })
             ->editColumn('action', function ($data) {
                 return view('sale::partials.actions', compact('data'));
