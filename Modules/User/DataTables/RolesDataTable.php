@@ -5,8 +5,6 @@ namespace Modules\User\DataTables;
 use Spatie\Permission\Models\Role;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class RolesDataTable extends DataTable
@@ -15,10 +13,10 @@ class RolesDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
-            ->addColumn('action', function ($data) {
+            ->editColumn('action', function ($data) {
                 return view('user::roles.partials.actions', compact('data'));
             })
-            ->addColumn('permissions', function ($data) {
+            ->editColumn('permissions', function ($data) {
                 return view('user::roles.partials.permissions', [
                     'data' => $data
                 ]);

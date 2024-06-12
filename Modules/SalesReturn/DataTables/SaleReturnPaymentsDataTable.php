@@ -5,8 +5,6 @@ namespace Modules\SalesReturn\DataTables;
 use Modules\SalesReturn\Entities\SaleReturnPayment;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class SaleReturnPaymentsDataTable extends DataTable
@@ -15,7 +13,7 @@ class SaleReturnPaymentsDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
-            ->addColumn('amount', function ($data) {
+            ->editColumn('amount', function ($data) {
                 return format_currency($data->amount);
             })
             ->addColumn('action', function ($data) {

@@ -5,8 +5,6 @@ namespace Modules\Quotation\DataTables;
 use Modules\Quotation\Entities\Quotation;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class QuotationsDataTable extends DataTable
@@ -15,13 +13,16 @@ class QuotationsDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
-            ->addColumn('total_amount', function ($data) {
+            ->editColumn('total_amount', function ($data) {
                 return format_currency($data->total_amount);
             })
-            ->addColumn('status', function ($data) {
+            ->editColumn('status', function ($data) {
                 return view('quotation::partials.status', compact('data'));
             })
-            ->addColumn('action', function ($data) {
+            ->editColumn('created_at', function ($data) {
+                return date_format($data->created_at, 'Y-m-d h:i:s A');
+            })
+            ->editColumn('action', function ($data) {
                 return view('quotation::partials.actions', compact('data'));
             });
     }
@@ -63,19 +64,19 @@ class QuotationsDataTable extends DataTable
                 ->title('Customer')
                 ->className('text-center align-middle'),
 
-            Column::computed('status')
+            Column::make('status')
                 ->className('text-center align-middle'),
 
-            Column::computed('total_amount')
+            Column::make('total_amount')
                 ->className('text-center align-middle'),
 
+            Column::make('created_at')
+                ->exportFormat('mm/dd/yyyy')
+                ->className('text-center align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)
                 ->className('text-center align-middle'),
-
-            Column::make('created_at')
-                ->visible(false)
         ];
     }
 

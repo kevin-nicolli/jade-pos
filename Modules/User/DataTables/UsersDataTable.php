@@ -5,8 +5,6 @@ namespace Modules\User\DataTables;
 use App\Models\User;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class UsersDataTable extends DataTable
@@ -15,7 +13,7 @@ class UsersDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
-            ->addColumn('role', function ($data) {
+            ->editColumn('role', function ($data) {
                 return view('user::users.partials.roles', [
                     'roles' => $data->getRoleNames()
                 ]);
@@ -23,7 +21,7 @@ class UsersDataTable extends DataTable
             ->addColumn('action', function ($data) {
                 return view('user::users.partials.actions', compact('data'));
             })
-            ->addColumn('status', function ($data) {
+            ->editColumn('status', function ($data) {
                 if ($data->is_active == 1) {
                     $html = '<span class="badge badge-success">Active</span>';
                 } else {
@@ -80,10 +78,10 @@ class UsersDataTable extends DataTable
             Column::make('email')
                 ->className('text-center align-middle'),
 
-            Column::computed('role')
+            Column::make('role')
                 ->className('text-center align-middle'),
 
-            Column::computed('status')
+            Column::make('status')
                 ->className('text-center align-middle'),
 
             Column::computed('action')

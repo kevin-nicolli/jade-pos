@@ -5,8 +5,6 @@ namespace Modules\Expense\DataTables;
 use Modules\Expense\Entities\Expense;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class ExpensesDataTable extends DataTable
@@ -15,8 +13,11 @@ class ExpensesDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
-            ->addColumn('amount', function ($data) {
+            ->editColumn('amount', function ($data) {
                 return format_currency($data->amount);
+            })
+            ->editColumn('created_at', function ($data) {
+                return date_format($data->created_at, 'Y-m-d h:i:s A');
             })
             ->addColumn('action', function ($data) {
                 return view('expense::expenses.partials.actions', compact('data'));
@@ -60,19 +61,19 @@ class ExpensesDataTable extends DataTable
                 ->title('Category')
                 ->className('text-center align-middle'),
 
-            Column::computed('amount')
+            Column::make('amount')
                 ->className('text-center align-middle'),
 
             Column::make('details')
                 ->className('text-center align-middle'),
 
+            Column::make('created_at')
+                ->exportFormat('mm/dd/yyyy')
+                ->className('text-center align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)
                 ->className('text-center align-middle'),
-
-            Column::make('created_at')
-                ->visible(false)
         ];
     }
 

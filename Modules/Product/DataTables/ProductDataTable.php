@@ -5,8 +5,6 @@ namespace Modules\Product\DataTables;
 use Modules\Product\Entities\Product;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Editor\Editor;
-use Yajra\DataTables\Html\Editor\Fields;
 use Yajra\DataTables\Services\DataTable;
 
 class ProductDataTable extends DataTable
@@ -16,23 +14,26 @@ class ProductDataTable extends DataTable
     {
         return datatables()
             ->eloquent($query)->with('category')
-            ->addColumn('action', function ($data) {
+            ->editColumn('action', function ($data) {
                 return view('product::products.partials.actions', compact('data'));
             })
-            ->addColumn('product_image', function ($data) {
+            ->editColumn('product_image', function ($data) {
                 $url = $data->getFirstMediaUrl('images', 'thumb');
                 return '<img src="' . $url . '" border="0" width="50" class="img-thumbnail" align="center"/>';
             })
-            ->addColumn('product_price', function ($data) {
+            ->editColumn('product_price', function ($data) {
                 return format_currency($data->product_price);
             })
-            ->addColumn('product_cost', function ($data) {
+            ->editColumn('product_cost', function ($data) {
                 return format_currency($data->product_cost);
             })
-            ->addColumn('product_quantity', function ($data) {
+            ->editColumn('product_quantity', function ($data) {
                 return $data->product_quantity . ' ' . $data->product_unit;
             })
 
+            ->editColumn('created_at', function ($data) {
+                return date_format($data->created_at, 'Y-m-d h:i:s A');
+            })
             ->rawColumns(['product_image']);
     }
 
@@ -83,25 +84,25 @@ class ProductDataTable extends DataTable
                 ->title('Name')
                 ->className('text-center align-middle'),
 
-            Column::computed('product_cost')
+            Column::make('product_cost')
                 ->title('Cost')
                 ->className('text-center align-middle'),
 
-            Column::computed('product_price')
+            Column::make('product_price')
                 ->title('Price')
                 ->className('text-center align-middle'),
 
-            Column::computed('product_quantity')
+            Column::make('product_quantity')
                 ->title('Quantity')
                 ->className('text-center align-middle'),
-
+            Column::make('created_at')
+                ->exportFormat('mm/dd/yyyy')
+                ->className('text-center align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)
                 ->className('text-center align-middle'),
 
-            Column::make('created_at')
-                ->visible(false)
         ];
     }
 
