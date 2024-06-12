@@ -2,13 +2,13 @@
 
 namespace Modules\SalesReturn\Http\Controllers;
 
-use Modules\SalesReturn\DataTables\SaleReturnsDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Product;
+use Modules\SalesReturn\DataTables\SaleReturnsDataTable;
 use Modules\SalesReturn\Entities\SaleReturn;
 use Modules\SalesReturn\Entities\SaleReturnDetail;
 use Modules\SalesReturn\Entities\SaleReturnPayment;
@@ -23,16 +23,6 @@ class SalesReturnController extends Controller
 
         return $dataTable->render('salesreturn::index');
     }
-
-
-    public function create() {
-        abort_if(Gate::denies('create_sale_returns'), 403);
-
-        Cart::instance('sale_return')->destroy();
-
-        return view('salesreturn::create');
-    }
-
 
     public function store(StoreSaleReturnRequest $request) {
         DB::transaction(function () use ($request) {
@@ -62,7 +52,7 @@ class SalesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale_return')->tax() * 100,
                 'discount_amount' => Cart::instance('sale_return')->discount() * 100,
-                'updated_by' => auth()->id()
+                'created_by' => auth()->id()
             ]);
 
             foreach (Cart::instance('sale_return')->content() as $cart_item) {
@@ -106,47 +96,25 @@ class SalesReturnController extends Controller
         return redirect()->route('sale-returns.index');
     }
 
-
-    public function show(SaleReturn $sale_return) {
-        abort_if(Gate::denies('show_sale_returns'), 403);
-
-        $customer = Customer::findOrFail($sale_return->customer_id);
-
-        return view('salesreturn::show', compact('sale_return', 'customer'));
-    }
-
-
-    public function edit(SaleReturn $sale_return) {
-        abort_if(Gate::denies('edit_sale_returns'), 403);
-
-        $sale_return_details = $sale_return->saleReturnDetails;
+    public function create() {
+        abort_if(Gate::denies('create_sale_returns'), 403);
 
         Cart::instance('sale_return')->destroy();
 
-        $cart = Cart::instance('sale_return');
-
-        foreach ($sale_return_details as $sale_return_detail) {
-            $cart->add([
-                'id'      => $sale_return_detail->product_id,
-                'name'    => $sale_return_detail->product_name,
-                'qty'     => $sale_return_detail->quantity,
-                'price'   => $sale_return_detail->price,
-                'weight'  => 1,
-                'options' => [
-                    'product_discount' => $sale_return_detail->product_discount_amount,
-                    'product_discount_type' => $sale_return_detail->product_discount_type,
-                    'sub_total'   => $sale_return_detail->sub_total,
-                    'code'        => $sale_return_detail->product_code,
-                    'stock'       => Product::findOrFail($sale_return_detail->product_id)->product_quantity,
-                    'product_tax' => $sale_return_detail->product_tax_amount,
-                    'unit_price'  => $sale_return_detail->unit_price
-                ]
-            ]);
-        }
-
-        return view('salesreturn::edit', compact('sale_return'));
+        return view('salesreturn::create');
     }
 
+    public function destroy(SaleReturn $sale_return) {
+        abort_if(Gate::denies('delete_sale_returns'), 403);
+
+        $sale_return->updated_by = auth()->id();
+        $sale_return->save();
+        $sale_return->delete();
+
+        toast('Sale Return Deleted!', 'warning');
+
+        return redirect()->route('sale-returns.index');
+    }
 
     public function update(UpdateSaleReturnRequest $request, SaleReturn $sale_return) {
         DB::transaction(function () use ($request, $sale_return) {
@@ -221,16 +189,42 @@ class SalesReturnController extends Controller
         return redirect()->route('sale-returns.index');
     }
 
+    public function show(SaleReturn $sale_return) {
+        abort_if(Gate::denies('show_sale_returns'), 403);
 
-    public function destroy(SaleReturn $sale_return) {
-        abort_if(Gate::denies('delete_sale_returns'), 403);
+        $customer = Customer::findOrFail($sale_return->customer_id);
 
-        $sale_return->updated_by = auth()->id();
-        $sale_return->save();
-        $sale_return->delete();
+        return view('salesreturn::show', compact('sale_return', 'customer'));
+    }
 
-        toast('Sale Return Deleted!', 'warning');
+    public function edit(SaleReturn $sale_return) {
+        abort_if(Gate::denies('edit_sale_returns'), 403);
 
-        return redirect()->route('sale-returns.index');
+        $sale_return_details = $sale_return->saleReturnDetails;
+
+        Cart::instance('sale_return')->destroy();
+
+        $cart = Cart::instance('sale_return');
+
+        foreach ($sale_return_details as $sale_return_detail) {
+            $cart->add([
+                'id'      => $sale_return_detail->product_id,
+                'name'    => $sale_return_detail->product_name,
+                'qty'     => $sale_return_detail->quantity,
+                'price'   => $sale_return_detail->price,
+                'weight'  => 1,
+                'options' => [
+                    'product_discount' => $sale_return_detail->product_discount_amount,
+                    'product_discount_type' => $sale_return_detail->product_discount_type,
+                    'sub_total'   => $sale_return_detail->sub_total,
+                    'code'        => $sale_return_detail->product_code,
+                    'stock'       => Product::findOrFail($sale_return_detail->product_id)->product_quantity,
+                    'product_tax' => $sale_return_detail->product_tax_amount,
+                    'unit_price'  => $sale_return_detail->unit_price
+                ]
+            ]);
+        }
+
+        return view('salesreturn::edit', compact('sale_return'));
     }
 }
