@@ -1,8 +1,11 @@
-<button class="c-header-toggler c-class-toggler d-lg-none mfe-auto" type="button" data-target="#sidebar" data-class="c-sidebar-show">
+@php use Modules\Product\Entities\Product; @endphp
+<button class="c-header-toggler c-class-toggler d-lg-none mfe-auto" type="button" data-target="#sidebar"
+        data-class="c-sidebar-show">
     <i class="bi bi-list" style="font-size: 2rem;"></i>
 </button>
 
-<button class="c-header-toggler c-class-toggler mfs-3 d-md-down-none" type="button" data-target="#sidebar" data-class="c-sidebar-lg-show" responsive="true">
+<button class="c-header-toggler c-class-toggler mfs-3 d-md-down-none" type="button" data-target="#sidebar"
+        data-class="c-sidebar-lg-show" responsive="true">
     <i class="bi bi-list" style="font-size: 2rem;"></i>
 </button>
 
@@ -10,14 +13,24 @@
 
 </ul>
 <ul class="c-header-nav ml-auto mr-4">
-    @can('create_pos_sales')
+    @can('show_dashboard')
         <li class="c-header-nav-item mr-3">
-            <a class="btn btn-primary btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
-               href="{{ route('app.pos.index') }}">
-                <i class="bi bi-cart mr-1"></i> POS System
+            <a class="btn btn-info btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
+               href="{{ route('dashboard') }}">
+                <i class="bi bi-bar-chart mr-1"></i> Dashboard
             </a>
         </li>
     @endcan
+    @if(settings()->enable_pos)
+        @can('create_pos_sales')
+            <li class="c-header-nav-item mr-3">
+                <a class="btn btn-primary btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
+                   href="{{ route('app.pos.index') }}">
+                    <i class="bi bi-cart mr-1"></i> POS System
+                </a>
+            </li>
+        @endcan
+    @endif
 
     @can('show_notifications')
         <li class="c-header-nav-item dropdown d-md-down-none mr-2">
@@ -25,7 +38,7 @@
                aria-expanded="false">
                 <i class="bi bi-bell" style="font-size: 20px;"></i>
                 @php
-                    $low_quantity_products = \Modules\Product\Entities\Product::select('id', 'product_quantity', 'product_stock_alert', 'product_code')->whereColumn('product_quantity', '<=', 'product_stock_alert')->get();
+                    $low_quantity_products = Product::select('id', 'product_quantity', 'product_stock_alert', 'product_code')->whereColumn('product_quantity', '<=', 'product_stock_alert')->get();
                     $cnt = $low_quantity_products->count();
                     if($cnt > 0) {
                         echo '<span class="badge badge-pill badge-danger">';
@@ -68,7 +81,7 @@
         <div class="dropdown-menu dropdown-menu-right pt-0">
             <div class="dropdown-header bg-light py-2"><strong>Account</strong></div>
             <a class="dropdown-item" href="{{ route('profile.edit') }}">
-                <i class="mfe-2  bi bi-person" style="font-size: 1.2rem;"></i> Profile
+                <i class="mfe-2 bi bi-person" style="font-size: 1.2rem;"></i> Profile
             </a>
             <a class="dropdown-item" href="#"
                onclick="event.preventDefault(); document.getElementById('logout-form').submit();">

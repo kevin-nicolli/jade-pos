@@ -64,6 +64,14 @@
                                                 <div class="col-6">
                                                     <div class="custom-control custom-switch">
                                                         <input type="checkbox" class="custom-control-input"
+                                                               id="access_dashboard" name="permissions[]"
+                                                               value="access_dashboard" {{ $role->hasPermissionTo('access_dashboard') ? 'checked' : '' }}>
+                                                        <label class="custom-control-label" for="access_dashboard">Access</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-6">
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input"
                                                                id="show_total_stats" name="permissions[]"
                                                                value="show_total_stats" {{ $role->hasPermissionTo('show_total_stats') ? 'checked' : '' }}>
                                                         <label class="custom-control-label" for="show_total_stats">Total Stats</label>
@@ -107,6 +115,22 @@
                                                                id="show_monthly_cashflow" name="permissions[]"
                                                                value="show_monthly_cashflow" {{ $role->hasPermissionTo('show_monthly_cashflow') ? 'checked' : '' }}>
                                                         <label class="custom-control-label" for="show_monthly_cashflow">Monthly Cashflow</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-12">
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input"
+                                                               id="show_top_categories" name="permissions[]"
+                                                               value="show_top_categories" {{ $role->hasPermissionTo('show_top_categories') ? 'checked' : '' }}>
+                                                        <label class="custom-control-label" for="show_top_categories">Top Categories</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-12">
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input"
+                                                               id="show_top_products" name="permissions[]"
+                                                               value="show_top_products" {{ $role->hasPermissionTo('show_top_products') ? 'checked' : '' }}>
+                                                        <label class="custom-control-label" for="show_top_products">Top Products</label>
                                                     </div>
                                                 </div>
                                             </div>
@@ -269,7 +293,7 @@
                                 <div class="col-lg-4 col-md-6 mb-3">
                                     <div class="card h-100 border-0 shadow">
                                         <div class="card-header">
-                                            Quotaions
+                                            Quotations
                                         </div>
                                         <div class="card-body">
                                             <div class="row">

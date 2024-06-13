@@ -3,7 +3,6 @@
 namespace Modules\User\Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Database\Eloquent\Model;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -21,11 +20,14 @@ class PermissionsTableSeeder extends Seeder
             'edit_own_profile',
             'access_user_management',
             //Dashboard
+            'access_dashboard',
             'show_total_stats',
             'show_week_overview',
             'show_month_overview',
             'show_weekly_sales_purchases',
             'show_monthly_cashflow',
+            'show_top_categories',
+            'show_top_products',
             'show_notifications',
             //Products
             'access_products',
@@ -43,7 +45,7 @@ class PermissionsTableSeeder extends Seeder
             'show_adjustments',
             'edit_adjustments',
             'delete_adjustments',
-            //Quotaions
+            //Quotations
             'access_quotations',
             'create_quotations',
             'show_quotations',

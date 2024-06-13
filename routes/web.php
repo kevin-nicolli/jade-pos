@@ -17,6 +17,8 @@ Auth::routes(['register' => false]);
 Route::group(['middleware' => 'auth'], function () {
     Route::get('/home', 'HomeController@index')
         ->name('home');
+    Route::get('/dashboard', 'DashboardController@index')
+        ->name('dashboard');
 
     Route::get('/current-top-products/chart-data', 'HomeController@currentTopProducts')
         ->name('current-top-products.chart');

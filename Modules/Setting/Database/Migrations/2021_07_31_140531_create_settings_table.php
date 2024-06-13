@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreateSettingsTable extends Migration
 {
@@ -24,6 +24,7 @@ class CreateSettingsTable extends Migration
             $table->string('notification_email');
             $table->text('footer_text');
             $table->text('company_address');
+            $table->boolean('enable_pos')->default(1);
             $table->integer('updated_by')->nullable();
             $table->timestamps();
         });
