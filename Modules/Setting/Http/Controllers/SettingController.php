@@ -2,13 +2,13 @@
 
 namespace Modules\Setting\Http\Controllers;
 
-use Illuminate\Contracts\Support\Renderable;
-use Illuminate\Http\Request;
+use Exception;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Modules\Setting\Entities\Setting;
+use Modules\Setting\Http\Requests\StoreInfoSettingsRequest;
 use Modules\Setting\Http\Requests\StoreSettingsRequest;
 use Modules\Setting\Http\Requests\StoreSmtpSettingsRequest;
 
@@ -22,7 +22,7 @@ class SettingController extends Controller
         return view('setting::index', compact('settings'));
     }
 
-    public function update(StoreSettingsRequest $request)
+    public function updateInfo(StoreInfoSettingsRequest $request)
     {
         Setting::firstOrFail()->update([
             'company_name' => $request->company_name,
@@ -30,17 +30,28 @@ class SettingController extends Controller
             'company_phone' => $request->company_phone,
             'notification_email' => $request->notification_email,
             'company_address' => $request->company_address,
-            'default_currency_id' => $request->default_currency_id,
-            'default_currency_position' => $request->default_currency_position,
             'updated_by' => auth()->id()
         ]);
 
         cache()->forget('settings');
-        toast('Settings Updated!', 'info');
+        toast('Company Info Updated!', 'info');
 
         return redirect()->route('settings.index');
     }
 
+    public function update(StoreSettingsRequest $request)
+    {
+        Setting::firstOrFail()->update([
+            'enable_pos' => $request->enable_pos ?? 0,
+            'default_currency_id' => $request->default_currency_id,
+            'default_currency_position' => $request->default_currency_position,
+        ]);
+
+        cache()->forget('settings');
+        toast('General Settings Updated!', 'info');
+
+        return redirect()->route('settings.index');
+    }
 
     public function updateSmtp(StoreSmtpSettingsRequest $request)
     {
@@ -71,7 +82,7 @@ class SettingController extends Controller
             Artisan::call('cache:clear');
 
             toast('Mail Settings Updated!', 'info');
-        } catch (\Exception $exception) {
+        } catch (Exception $exception) {
             Log::error($exception);
             session()->flash('settings_smtp_message', 'Something Went Wrong!');
         }

@@ -17,6 +17,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::patch('/settings/smtp', 'SettingController@updateSmtp')->name('settings.smtp.update');
     //General Settings
     Route::get('/settings', 'SettingController@index')->name('settings.index');
+    Route::patch('/settings/info', 'SettingController@updateInfo')->name('settings.info.update');
     Route::patch('/settings', 'SettingController@update')->name('settings.update');
     // Units
     Route::resource('units', 'UnitsController')->except('show');
