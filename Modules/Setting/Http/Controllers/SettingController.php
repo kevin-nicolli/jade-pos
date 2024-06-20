@@ -45,6 +45,7 @@ class SettingController extends Controller
             'enable_pos' => $request->enable_pos ?? 0,
             'default_currency_id' => $request->default_currency_id,
             'default_currency_position' => $request->default_currency_position,
+            'pos_redirect_route' => $request->pos_redirect_route,
         ]);
 
         cache()->forget('settings');

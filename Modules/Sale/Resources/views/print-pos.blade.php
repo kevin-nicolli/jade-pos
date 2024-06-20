@@ -1,4 +1,6 @@
-<!DOCTYPE html>
+@php use Carbon\Carbon; @endphp
+@php use Milon\Barcode\Facades\DNS1DFacade; @endphp
+    <!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
@@ -6,42 +8,74 @@
     <title></title>
     <meta name="description" content="">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
+    <style rel="stylesheet" media="print">
+        body {
+            color: #000;
+        }
+
         * {
             font-size: 12px;
             line-height: 18px;
             font-family: 'Ubuntu', sans-serif;
         }
+
         h2 {
             font-size: 16px;
         }
+
         td,
         th,
         tr,
         table {
             border-collapse: collapse;
         }
-        tr {border-bottom: 1px dashed #ddd;}
-        td,th {padding: 7px 0;width: 50%;}
 
-        table {width: 100%;}
-        tfoot tr th:first-child {text-align: left;}
+        tr {
+            border-bottom: 1px dashed #ddd;
+        }
+
+        td, th {
+            padding: 7px 0;
+            width: 50%;
+        }
+
+        table {
+            width: 100%;
+        }
+
+        tfoot tr th:first-child {
+            text-align: left;
+        }
 
         .centered {
             text-align: center;
             align-content: center;
         }
-        small{font-size:11px;}
+
+        small {
+            font-size: 11px;
+        }
 
         @media print {
+            body {
+                color: #000;
+                padding: 0 40px 0 0;
+                margin: 0 !important;
+            }
+
             * {
-                font-size:12px;
+                font-size: 12px;
                 line-height: 20px;
             }
-            td,th {padding: 5px 0;}
+
+            td, th {
+                padding: 5px 0;
+            }
+
             .hidden-print {
                 display: none !important;
             }
+
             tbody::after {
                 content: '';
                 display: block;
@@ -54,7 +88,7 @@
 </head>
 <body>
 
-<div style="max-width:400px;margin:0 auto">
+<div style="max-width:380px;margin:0 auto">
     <div id="receipt-data">
         <div class="centered">
             <h2 style="margin-bottom: 5px">{{ settings()->company_name }}</h2>
@@ -65,7 +99,7 @@
             </p>
         </div>
         <p>
-            Date: {{ \Carbon\Carbon::parse($sale->date)->format('d M, Y') }}<br>
+            Date: {{ Carbon::parse($sale->date)->format('d M, Y') }}<br>
             Reference: {{ $sale->reference }}<br>
             Name: {{ $sale->customer_name }}
         </p>
@@ -107,25 +141,32 @@
         </table>
         <table>
             <tbody>
-                <tr style="background-color:#ddd;">
-                    <td class="centered" style="padding: 5px;">
-                        Paid By: {{ $sale->payment_method }}
-                    </td>
-                    <td class="centered" style="padding: 5px;">
-                        Amount: {{ format_currency($sale->paid_amount) }}
-                    </td>
-                </tr>
-                <tr style="border-bottom: 0;">
-                    <td class="centered" colspan="3">
-                        <div style="margin-top: 10px;">
-                            {!! \Milon\Barcode\Facades\DNS1DFacade::getBarcodeSVG($sale->reference, 'C128', 1, 25, 'black', false) !!}
-                        </div>
-                    </td>
-                </tr>
+            <tr style="background-color:#ddd;">
+                <td class="centered" style="padding: 5px;">
+                    Paid By: {{ $sale->payment_method }}
+                </td>
+                <td class="centered" style="padding: 5px;">
+                    Amount: {{ format_currency($sale->paid_amount) }}
+                </td>
+            </tr>
+            <tr style="border-bottom: 0;">
+                <td class="centered" colspan="3">
+                    <div style="margin-top: 10px;">
+                        {!! DNS1DFacade::getBarcodeSVG($sale->reference, 'C128', 1, 25, 'black', false) !!}
+                    </div>
+                </td>
+            </tr>
             </tbody>
         </table>
     </div>
 </div>
 
 </body>
+@push('page_scripts')
+    <script type="text/javascript">
+        window.onload = function() {
+            window.print();
+        };
+    </script>
+@endpush
 </html>

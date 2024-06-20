@@ -48,7 +48,7 @@
                                     </div>
                                 </div>
 
-                                <div class="col-lg-4">
+                                <div class="col-lg-4 col-lg-offset-4">
                                     <div class="form-group">
                                         <label for="default_currency_position">Default Currency Position <span
                                                 class="text-danger">*</span></label>
@@ -61,6 +61,38 @@
                                             <option
                                                 {{ $settings->default_currency_position == 'suffix' ? 'selected' : '' }} value="suffix">
                                                 Suffix
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                            </div>
+                            <div class="form-row">
+
+                                <div class="col-lg-4">
+                                    <div class="form-group">
+                                        <label for="pos_redirect_route">POS Success Redirect Route</label>
+                                        <select name="pos_redirect_route" id="pos_redirect_route"
+                                                class="form-control" required>
+                                            <option
+                                                {{ $settings->pos_redirect_route == 'sale_index' ? 'selected' : '' }} value="sale_index">
+                                                Sale Index
+                                            </option>
+                                            <option
+                                                {{ $settings->pos_redirect_route == 'sale_details' ? 'selected' : '' }} value="sale_details">
+                                                Sale Details
+                                            </option>
+                                            <option
+                                                {{ $settings->pos_redirect_route == 'sale_invoice' ? 'selected' : '' }} value="sale_invoice">
+                                                Sale Invoice
+                                            </option>
+                                            <option
+                                                {{ $settings->pos_redirect_route == 'sale_invoice_full' ? 'selected' : '' }} value="sale_invoice_full">
+                                                Sale Invoice Full
+                                            </option>
+                                            <option
+                                                {{ $settings->pos_redirect_route == 'pos_index' ? 'selected' : '' }} value="pos_index">
+                                                POS Index
                                             </option>
                                         </select>
                                     </div>

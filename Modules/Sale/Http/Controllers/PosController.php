@@ -3,10 +3,9 @@
 namespace Modules\Sale\Http\Controllers;
 
 use Gloudemans\Shoppingcart\Facades\Cart;
-use Illuminate\Contracts\Support\Renderable;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Category;
 use Modules\Product\Entities\Product;
@@ -14,11 +13,14 @@ use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SaleDetails;
 use Modules\Sale\Entities\SalePayment;
 use Modules\Sale\Http\Requests\StorePosSaleRequest;
+use Modules\Setting\Entities\Setting;
 
 class PosController extends Controller
 {
 
     public function index() {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
         Cart::instance('sale')->destroy();
 
         $customers = Customer::all();
@@ -96,6 +98,16 @@ class PosController extends Controller
         });
 
         toast('POS Sale Created!', 'success');
-        return redirect()->route('sales.show', $sale->id);
+        $setting = Setting::first();
+        $route = $setting->pos_redirect_route;
+
+        $page = match ($route) {
+            'pos_index' => 'pos.index',
+            'sale_invoice' => 'sales.pos.pdf',
+            'sale_invoice_full' => 'sales.pdf',
+            'sale_index' => 'sales.index',
+            default => 'sales.show',
+        };
+        return redirect()->route($page, $sale->id);
     }
 }

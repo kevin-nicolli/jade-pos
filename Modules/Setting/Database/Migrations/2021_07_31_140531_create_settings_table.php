@@ -26,6 +26,7 @@ class CreateSettingsTable extends Migration
             $table->text('company_address');
             $table->boolean('enable_pos')->default(1);
             $table->integer('updated_by')->nullable();
+            $table->string('pos_redirect_route')->nullable();
             $table->timestamps();
         });
     }
