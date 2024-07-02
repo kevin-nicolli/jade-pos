@@ -1,3 +1,4 @@
+@php use Modules\Expense\Entities\ExpenseCategory; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Expense')
@@ -19,7 +20,7 @@
                 <div class="col-lg-12">
                     @include('utils.alerts')
                     <div class="form-group">
-                        <button class="btn btn-primary">Update Expense <i class="bi bi-check"></i></button>
+                        <button class="btn btn-md btn-primary">Update Expense <i class="bi bi-check"></i></button>
                     </div>
                 </div>
                 <div class="col-lg-12">
@@ -29,13 +30,15 @@
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required value="{{ $expense->reference }}" readonly>
+                                        <input type="text" class="form-control" name="reference" required
+                                               value="{{ $expense->reference }}" readonly>
                                     </div>
                                 </div>
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="date">Date <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="date" required value="{{ $expense->getAttributes()['date'] }}">
+                                        <input type="date" class="form-control" name="date" required
+                                               value="{{ $expense->getAttributes()['date'] }}">
                                     </div>
                                 </div>
                             </div>
@@ -45,8 +48,9 @@
                                     <div class="form-group">
                                         <label for="category_id">Category <span class="text-danger">*</span></label>
                                         <select name="category_id" id="category_id" class="form-control" required>
-                                            @foreach(\Modules\Expense\Entities\ExpenseCategory::all() as $category)
-                                                <option {{ $category->id == $expense->category_id ? 'selected' : '' }} value="{{ $category->id }}">{{ $category->category_name }}</option>
+                                            @foreach(ExpenseCategory::all() as $category)
+                                                <option
+                                                    {{ $category->id == $expense->category_id ? 'selected' : '' }} value="{{ $category->id }}">{{ $category->category_name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -54,14 +58,16 @@
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="amount">Amount <span class="text-danger">*</span></label>
-                                        <input id="amount" type="text" class="form-control" name="amount" required value="{{ $expense->amount }}">
+                                        <input id="amount" type="text" class="form-control" name="amount" required
+                                               value="{{ $expense->amount }}">
                                     </div>
                                 </div>
                             </div>
 
                             <div class="form-group">
                                 <label for="details">Details</label>
-                                <textarea class="form-control" rows="6" name="details">{{ $expense->details }}</textarea>
+                                <textarea class="form-control" rows="6"
+                                          name="details">{{ $expense->details }}</textarea>
                             </div>
                         </div>
                     </div>
@@ -76,9 +82,9 @@
     <script>
         $(document).ready(function () {
             $('#amount').maskMoney({
-                prefix:'{{ settings()->currency->symbol }}',
-                thousands:'{{ settings()->currency->thousand_separator }}',
-                decimal:'{{ settings()->currency->decimal_separator }}',
+                prefix: '{{ settings()->currency->symbol }}',
+                thousands: '{{ settings()->currency->thousand_separator }}',
+                decimal: '{{ settings()->currency->decimal_separator }}',
             });
 
             $('#amount').maskMoney('mask');

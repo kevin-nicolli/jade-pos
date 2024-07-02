@@ -1,3 +1,4 @@
+@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Quotation')
@@ -30,7 +31,8 @@
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly value="QT">
+                                        <input type="text" class="form-control" name="reference" required readonly
+                                               value="QT">
                                     </div>
                                 </div>
                                 <div class="col-lg-4">
@@ -39,8 +41,9 @@
                                             <label for="customer_id">Customer</label>
                                             <select class="form-control" name="customer_id" id="customer_id" required>
                                                 <option value="0">Select Customer</option>
-                                                @foreach(\Modules\People\Entities\Customer::all() as $customer)
-                                                    <option value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
+                                                @foreach(Customer::all() as $customer)
+                                                    <option
+                                                        value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -50,7 +53,8 @@
                                     <div class="from-group">
                                         <div class="form-group">
                                             <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required value="{{ now()->format('Y-m-d') }}">
+                                            <input type="date" class="form-control" name="date" required
+                                                   value="{{ now()->format('Y-m-d') }}">
                                         </div>
                                     </div>
                                 </div>
@@ -76,7 +80,7 @@
                             </div>
 
                             <div class="mt-3">
-                                <button type="submit" class="btn btn-primary">
+                                <button type="submit" class="btn btn-md btn-primary">
                                     Create Quotation <i class="bi bi-check"></i>
                                 </button>
                             </div>

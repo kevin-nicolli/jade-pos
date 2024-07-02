@@ -20,16 +20,16 @@
                         <div>
                             Reference: <strong>{{ $quotation->reference }}</strong>
                         </div>
-                        <a target="_blank" class="btn btn-sm btn-secondary mfs-auto mfe-1 d-print-none"
+                        <a target="_blank" class="btn btn-md btn-sm btn-secondary mfs-auto mfe-1 d-print-none"
                            href="{{ route('quotations.pdf', $quotation->id) }}">
                             <i class="bi bi-printer"></i> Print
                         </a>
-                        <a target="_blank" class="btn btn-sm btn-info mfe-1 d-print-none"
+                        <a target="_blank" class="btn btn-md btn-sm btn-info mfe-1 d-print-none"
                            href="{{ route('quotations.pdf', $quotation->id) }}">
                             <i class="bi bi-save"></i> Save
                         </a>
                         @can('send_quotation_mails')
-                        <a target="_blank" href="{{ route('quotation.email', $quotation->id) }}" class="btn btn-sm btn-warning mfe-1 d-print-none">
+                        <a target="_blank" href="{{ route('quotation.email', $quotation->id) }}" class="btn btn-md btn-sm btn-warning mfe-1 d-print-none">
                             <i class="bi bi-cursor"></i> Send On Email
                         </a>
                         @endcan

@@ -1,3 +1,4 @@
+@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Edit Sale Return')
@@ -23,14 +24,16 @@
                 <div class="card">
                     <div class="card-body">
                         @include('utils.alerts')
-                        <form id="sale-return-form" action="{{ route('sale-returns.update', $sale_return) }}" method="POST">
+                        <form id="sale-return-form" action="{{ route('sale-returns.update', $sale_return) }}"
+                              method="POST">
                             @csrf
                             @method('patch')
                             <div class="form-row">
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required value="{{ $sale_return->reference }}" readonly>
+                                        <input type="text" class="form-control" name="reference" required
+                                               value="{{ $sale_return->reference }}" readonly>
                                     </div>
                                 </div>
                                 <div class="col-lg-4">
@@ -39,8 +42,9 @@
                                             <label for="customer_id">Customer</label>
                                             <select class="form-control" name="customer_id" id="customer_id" required>
                                                 <option value="0">Select Customer</option>
-                                                @foreach(\Modules\People\Entities\Customer::all() as $customer)
-                                                    <option {{ $sale_return->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
+                                                @foreach(Customer::all() as $customer)
+                                                    <option
+                                                        {{ $sale_return->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -50,7 +54,8 @@
                                     <div class="from-group">
                                         <div class="form-group">
                                             <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required value="{{ $sale_return->date }}">
+                                            <input type="date" class="form-control" name="date" required
+                                                   value="{{ $sale_return->date }}">
                                         </div>
                                     </div>
                                 </div>
@@ -63,35 +68,48 @@
                                     <div class="form-group">
                                         <label for="status">Status <span class="text-danger">*</span></label>
                                         <select class="form-control" name="status" id="status" required>
-                                            <option {{ $sale_return->status == 'Pending' ? 'selected' : '' }} value="Pending">Pending</option>
-                                            <option {{ $sale_return->status == 'Shipped' ? 'selected' : '' }} value="Shipped">Shipped</option>
-                                            <option {{ $sale_return->status == 'Completed' ? 'selected' : '' }} value="Completed">Completed</option>
+                                            <option
+                                                {{ $sale_return->status == 'Pending' ? 'selected' : '' }} value="Pending">
+                                                Pending
+                                            </option>
+                                            <option
+                                                {{ $sale_return->status == 'Shipped' ? 'selected' : '' }} value="Shipped">
+                                                Shipped
+                                            </option>
+                                            <option
+                                                {{ $sale_return->status == 'Completed' ? 'selected' : '' }} value="Completed">
+                                                Completed
+                                            </option>
                                         </select>
                                     </div>
                                 </div>
                                 <div class="col-lg-4">
                                     <div class="from-group">
                                         <div class="form-group">
-                                            <label for="payment_method">Payment Method <span class="text-danger">*</span></label>
-                                            <input type="text" class="form-control" name="payment_method" required value="{{ $sale_return->payment_method }}" readonly>
+                                            <label for="payment_method">Payment Method <span
+                                                    class="text-danger">*</span></label>
+                                            <input type="text" class="form-control" name="payment_method" required
+                                                   value="{{ $sale_return->payment_method }}" readonly>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="paid_amount">Amount Paid <span class="text-danger">*</span></label>
-                                        <input id="paid_amount" type="text" class="form-control" name="paid_amount" required value="{{ $sale_return->paid_amount }}" readonly>
+                                        <input id="paid_amount" type="text" class="form-control" name="paid_amount"
+                                               required value="{{ $sale_return->paid_amount }}" readonly>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="form-group">
                                 <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control">{{ $sale_return->note }}</textarea>
+                                <textarea name="note" id="note" rows="5"
+                                          class="form-control">{{ $sale_return->note }}</textarea>
                             </div>
 
                             <div class="mt-3">
-                                <button type="submit" class="btn btn-primary">
+                                <button type="submit" class="btn btn-md btn-primary">
                                     Update Sale Return <i class="bi bi-check"></i>
                                 </button>
                             </div>
@@ -108,9 +126,9 @@
     <script>
         $(document).ready(function () {
             $('#paid_amount').maskMoney({
-                prefix:'{{ settings()->currency->symbol }}',
-                thousands:'{{ settings()->currency->thousand_separator }}',
-                decimal:'{{ settings()->currency->decimal_separator }}',
+                prefix: '{{ settings()->currency->symbol }}',
+                thousands: '{{ settings()->currency->thousand_separator }}',
+                decimal: '{{ settings()->currency->decimal_separator }}',
                 allowZero: true,
             });
 

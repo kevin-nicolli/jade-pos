@@ -99,7 +99,7 @@
                                 </div>
                             </div>
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
                                 </button>
                             </div>
                         </form>
@@ -163,7 +163,7 @@
                             </div>
 
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
                                 </button>
                             </div>
                         </form>
@@ -264,7 +264,7 @@
                             </div>
 
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
                                 </button>
                             </div>
                         </form>

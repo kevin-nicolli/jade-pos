@@ -1,3 +1,4 @@
+@php use Carbon\Carbon; @endphp
 <div>
     <div class="row">
         <div class="col-12">
@@ -39,7 +40,8 @@
                             <div class="col-lg-6">
                                 <div class="form-group">
                                     <label>Status</label>
-                                    <select wire:model="sale_return_status" class="form-control" name="sale_return_status">
+                                    <select wire:model="sale_return_status" class="form-control"
+                                            name="sale_return_status">
                                         <option value="">Select Status</option>
                                         <option value="Pending">Pending</option>
                                         <option value="Shipped">Shipped</option>
@@ -60,8 +62,9 @@
                             </div>
                         </div>
                         <div class="form-group mb-0">
-                            <button type="submit" class="btn btn-primary">
-                                <span wire:target="generateReport" wire:loading class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            <button type="submit" class="btn btn-md btn-primary">
+                                <span wire:target="generateReport" wire:loading class="spinner-border spinner-border-sm"
+                                      role="status" aria-hidden="true"></span>
                                 <i wire:target="generateReport" wire:loading.remove class="bi bi-shuffle"></i>
                                 Filter Report
                             </button>
@@ -77,7 +80,9 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
                     <table class="table table-bordered table-striped text-center mb-0">
-                        <div wire:loading.flex class="col-12 position-absolute justify-content-center align-items-center" style="top:0;right:0;left:0;bottom:0;background-color: rgba(255,255,255,0.5);z-index: 99;">
+                        <div wire:loading.flex
+                             class="col-12 position-absolute justify-content-center align-items-center"
+                             style="top:0;right:0;left:0;bottom:0;background-color: rgba(255,255,255,0.5);z-index: 99;">
                             <div class="spinner-border text-primary" role="status">
                                 <span class="sr-only">Loading...</span>
                             </div>
@@ -97,7 +102,7 @@
                         <tbody>
                         @forelse($sale_returns as $sale_return)
                             <tr>
-                                <td>{{ \Carbon\Carbon::parse($sale_return->date)->format('d M, Y') }}</td>
+                                <td>{{ Carbon::parse($sale_return->date)->format('d M, Y') }}</td>
                                 <td>{{ $sale_return->reference }}</td>
                                 <td>{{ $sale_return->customer_name }}</td>
                                 <td>
@@ -105,12 +110,12 @@
                                         <span class="badge badge-info">
                                             {{ $sale_return->status }}
                                         </span>
-                                            @elseif ($sale_return->status == 'Shipped')
-                                                <span class="badge badge-primary">
+                                    @elseif ($sale_return->status == 'Shipped')
+                                        <span class="badge badge-primary">
                                             {{ $sale_return->status }}
                                         </span>
-                                            @else
-                                                <span class="badge badge-success">
+                                    @else
+                                        <span class="badge badge-success">
                                             {{ $sale_return->status }}
                                         </span>
                                     @endif

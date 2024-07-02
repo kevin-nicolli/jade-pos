@@ -22,7 +22,7 @@
                 <div class="card">
                     <div class="card-body">
                         <!-- Button trigger modal -->
-                        <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#categoryCreateModal">
+                        <button type="button" class="btn btn-md btn-primary" data-toggle="modal" data-target="#categoryCreateModal">
                             Add Category <i class="bi bi-plus"></i>
                         </button>
 
@@ -60,7 +60,7 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary">Create <i class="bi bi-check"></i></button>
+                        <button type="submit" class="btn btn-md btn-primary">Create <i class="bi bi-check"></i></button>
                     </div>
                 </form>
             </div>

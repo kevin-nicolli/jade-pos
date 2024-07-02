@@ -30,7 +30,7 @@
                                 <input class="form-control" type="text" name="category_name" required value="{{ $category->category_name }}">
                             </div>
                             <div class="form-group">
-                                <button type="submit" class="btn btn-primary">Update <i class="bi bi-check"></i></button>
+                                <button type="submit" class="btn btn-md btn-primary">Update <i class="bi bi-check"></i></button>
                             </div>
                         </form>
                     </div>

@@ -1,3 +1,4 @@
+@php use Spatie\Permission\Models\Role; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create User')
@@ -24,7 +25,7 @@
                 <div class="col-lg-12">
                     @include('utils.alerts')
                     <div class="form-group">
-                        <button class="btn btn-primary">Create User <i class="bi bi-check"></i></button>
+                        <button class="btn btn-md btn-primary">Create User <i class="bi bi-check"></i></button>
                     </div>
                 </div>
                 <div class="col-md-8">
@@ -64,7 +65,7 @@
                                 <label for="role">Role <span class="text-danger">*</span></label>
                                 <select class="form-control" name="role" id="role" required>
                                     <option value="" selected disabled>Select Role</option>
-                                    @foreach(\Spatie\Permission\Models\Role::where('name', '!=', 'Super Admin')->get() as $role)
+                                    @foreach(Role::where('name', '!=', 'Super Admin')->get() as $role)
                                         <option value="{{ $role->name }}">{{ $role->name }}</option>
                                     @endforeach
                                 </select>

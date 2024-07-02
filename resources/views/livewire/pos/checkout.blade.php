@@ -17,7 +17,7 @@
                     <label for="customer_id">Customer</label>
                     <div class="input-group">
                         <div class="input-group-prepend">
-                            <a href="{{ route('customers.create') }}" class="btn btn-primary">
+                            <a href="{{ route('customers.create') }}" class="btn btn-md btn-primary">
                                 <i class="bi bi-person-plus"></i>
                             </a>
                         </div>
@@ -137,11 +137,11 @@
             </div>
 
             <div class="form-group d-flex justify-content-center flex-wrap mb-0">
-                <button wire:click="resetCart" type="button" class="btn btn-pill btn-danger mr-3"><i
+                <button wire:click="resetCart" type="button" class="btn btn-md btn-pill btn-danger mr-3"><i
                         class="bi bi-x"></i> Reset
                 </button>
                 <button wire:loading.attr="disabled" wire:click="proceed" type="button"
-                        class="btn btn-pill btn-primary" {{  $total_amount == 0 ? 'disabled' : '' }}><i
+                        class="btn btn-md btn-pill btn-primary" {{  $total_amount == 0 ? 'disabled' : '' }}><i
                         class="bi bi-check"></i> Proceed
                 </button>
             </div>

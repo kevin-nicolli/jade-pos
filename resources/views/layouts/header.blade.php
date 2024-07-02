@@ -15,7 +15,7 @@
 <ul class="c-header-nav ml-auto mr-4">
     @can('show_dashboard')
         <li class="c-header-nav-item mr-3">
-            <a class="btn btn-info btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
+            <a class="btn btn-md btn-info btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
                href="{{ route('dashboard') }}">
                 <i class="bi bi-bar-chart mr-1"></i> Dashboard
             </a>
@@ -24,7 +24,7 @@
     @if(settings()->enable_pos)
         @can('create_pos_sales')
             <li class="c-header-nav-item mr-3">
-                <a class="btn btn-primary btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
+                <a class="btn btn-md btn-primary btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
                    href="{{ route('app.pos.index') }}">
                     <i class="bi bi-cart mr-1"></i> POS System
                 </a>

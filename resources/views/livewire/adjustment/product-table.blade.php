@@ -64,7 +64,7 @@
                             @endif
                         </td>
                         <td class="align-middle text-center">
-                            <button type="button" class="btn btn-danger" wire:click="removeProduct({{ $key }})">
+                            <button type="button" class="btn btn-md btn-danger" wire:click="removeProduct({{ $key }})">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </td>

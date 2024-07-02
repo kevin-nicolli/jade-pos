@@ -19,7 +19,7 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <a href="{{ route('products.create') }}" class="btn btn-primary">
+                        <a href="{{ route('products.create') }}" class="btn btn-md btn-primary">
                             Add Product <i class="bi bi-plus"></i>
                         </a>
 

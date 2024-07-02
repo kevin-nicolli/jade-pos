@@ -1,3 +1,5 @@
+@php use Carbon\Carbon; @endphp
+@php use Modules\Expense\Entities\ExpenseCategory; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Expense')
@@ -18,7 +20,7 @@
                 <div class="col-lg-12">
                     @include('utils.alerts')
                     <div class="form-group">
-                        <button class="btn btn-primary">Create Expense <i class="bi bi-check"></i></button>
+                        <button class="btn btn-md btn-primary">Create Expense <i class="bi bi-check"></i></button>
                     </div>
                 </div>
                 <div class="col-lg-12">
@@ -28,13 +30,15 @@
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly value="EXP">
+                                        <input type="text" class="form-control" name="reference" required readonly
+                                               value="EXP">
                                     </div>
                                 </div>
                                 <div class="col-lg-6">
                                     <div class="form-group">
                                         <label for="date">Date <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="date" required value="{{ \Carbon\Carbon::now()->format('Y-m-d') }}">
+                                        <input type="date" class="form-control" name="date" required
+                                               value="{{ Carbon::now()->format('Y-m-d') }}">
                                     </div>
                                 </div>
                             </div>
@@ -45,8 +49,9 @@
                                         <label for="category_id">Category <span class="text-danger">*</span></label>
                                         <select name="category_id" id="category_id" class="form-control" required>
                                             <option value="" selected>Select Category</option>
-                                            @foreach(\Modules\Expense\Entities\ExpenseCategory::all() as $category)
-                                                <option value="{{ $category->id }}">{{ $category->category_name }}</option>
+                                            @foreach(ExpenseCategory::all() as $category)
+                                                <option
+                                                    value="{{ $category->id }}">{{ $category->category_name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -76,9 +81,9 @@
     <script>
         $(document).ready(function () {
             $('#amount').maskMoney({
-                prefix:'{{ settings()->currency->symbol }}',
-                thousands:'{{ settings()->currency->thousand_separator }}',
-                decimal:'{{ settings()->currency->decimal_separator }}',
+                prefix: '{{ settings()->currency->symbol }}',
+                thousands: '{{ settings()->currency->thousand_separator }}',
+                decimal: '{{ settings()->currency->decimal_separator }}',
             });
 
             $('#expense-form').submit(function () {

@@ -19,7 +19,7 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <a href="{{ route('expenses.create') }}" class="btn btn-primary">
+                        <a href="{{ route('expenses.create') }}" class="btn btn-md btn-primary">
                             Add Expense <i class="bi bi-plus"></i>
                         </a>
 

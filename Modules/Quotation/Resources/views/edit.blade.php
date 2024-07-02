@@ -1,3 +1,4 @@
+@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Edit Quotation')
@@ -30,7 +31,8 @@
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required value="{{ $quotation->reference }}" readonly>
+                                        <input type="text" class="form-control" name="reference" required
+                                               value="{{ $quotation->reference }}" readonly>
                                     </div>
                                 </div>
                                 <div class="col-lg-4">
@@ -39,8 +41,9 @@
                                             <label for="customer_id">Customer</label>
                                             <select class="form-control" name="customer_id" id="customer_id" required>
                                                 <option value="0">Select Customer</option>
-                                                @foreach(\Modules\People\Entities\Customer::all() as $customer)
-                                                    <option {{ $quotation->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
+                                                @foreach(Customer::all() as $customer)
+                                                    <option
+                                                        {{ $quotation->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -50,7 +53,8 @@
                                     <div class="from-group">
                                         <div class="form-group">
                                             <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required value="{{ $quotation->getAttributes()['date'] }}">
+                                            <input type="date" class="form-control" name="date" required
+                                                   value="{{ $quotation->getAttributes()['date'] }}">
                                         </div>
                                     </div>
                                 </div>
@@ -63,8 +67,13 @@
                                     <div class="form-group">
                                         <label for="status">Status <span class="text-danger">*</span></label>
                                         <select class="form-control" name="status" id="status" required>
-                                            <option {{ $quotation->status == 'Pending' ? 'selected' : '' }} value="Pending">Pending</option>
-                                            <option {{ $quotation->status == 'Sent' ? 'selected' : '' }} value="Sent">Sent</option>
+                                            <option
+                                                {{ $quotation->status == 'Pending' ? 'selected' : '' }} value="Pending">
+                                                Pending
+                                            </option>
+                                            <option {{ $quotation->status == 'Sent' ? 'selected' : '' }} value="Sent">
+                                                Sent
+                                            </option>
                                         </select>
                                     </div>
                                 </div>
@@ -72,11 +81,12 @@
 
                             <div class="form-group">
                                 <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control">{{ $quotation->note }}</textarea>
+                                <textarea name="note" id="note" rows="5"
+                                          class="form-control">{{ $quotation->note }}</textarea>
                             </div>
 
                             <div class="mt-3">
-                                <button type="submit" class="btn btn-primary">
+                                <button type="submit" class="btn btn-md btn-primary">
                                     Update Quotation <i class="bi bi-check"></i>
                                 </button>
                             </div>

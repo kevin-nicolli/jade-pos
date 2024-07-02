@@ -1,3 +1,4 @@
+@php use Carbon\Carbon; @endphp
 @extends('layouts.app')
 
 @section('title', 'Sales Details')
@@ -19,10 +20,12 @@
                         <div>
                             Reference: <strong>{{ $sale_return->reference }}</strong>
                         </div>
-                        <a target="_blank" class="btn btn-sm btn-secondary mfs-auto mfe-1 d-print-none" href="{{ route('sale-returns.pdf', $sale_return->id) }}">
+                        <a target="_blank" class="btn btn-md btn-sm btn-secondary mfs-auto mfe-1 d-print-none"
+                           href="{{ route('sale-returns.pdf', $sale_return->id) }}">
                             <i class="bi bi-printer"></i> Print
                         </a>
-                        <a target="_blank" class="btn btn-sm btn-info mfe-1 d-print-none" href="{{ route('sale-returns.pdf', $sale_return->id) }}">
+                        <a target="_blank" class="btn btn-md btn-sm btn-info mfe-1 d-print-none"
+                           href="{{ route('sale-returns.pdf', $sale_return->id) }}">
                             <i class="bi bi-save"></i> Save
                         </a>
                     </div>
@@ -47,7 +50,7 @@
                             <div class="col-sm-4 mb-3 mb-md-0">
                                 <h5 class="mb-2 border-bottom pb-2">Invoice Info:</h5>
                                 <div>Invoice: <strong>INV/{{ $sale_return->reference }}</strong></div>
-                                <div>Date: {{ \Carbon\Carbon::parse($sale_return->date)->format('d M, Y') }}</div>
+                                <div>Date: {{ Carbon::parse($sale_return->date)->format('d M, Y') }}</div>
                                 <div>
                                     Status: <strong>{{ $sale_return->status }}</strong>
                                 </div>
@@ -107,7 +110,8 @@
                                 <table class="table">
                                     <tbody>
                                     <tr>
-                                        <td class="left"><strong>Discount ({{ $sale_return->discount_percentage }}%)</strong></td>
+                                        <td class="left"><strong>Discount ({{ $sale_return->discount_percentage }}
+                                                %)</strong></td>
                                         <td class="right">{{ format_currency($sale_return->discount_amount) }}</td>
                                     </tr>
                                     <tr>
@@ -120,7 +124,8 @@
                                     </tr>
                                     <tr>
                                         <td class="left"><strong>Grand Total</strong></td>
-                                        <td class="right"><strong>{{ format_currency($sale_return->total_amount) }}</strong></td>
+                                        <td class="right">
+                                            <strong>{{ format_currency($sale_return->total_amount) }}</strong></td>
                                     </tr>
                                     </tbody>
                                 </table>

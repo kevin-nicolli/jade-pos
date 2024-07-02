@@ -1,3 +1,4 @@
+@php use Carbon\Carbon; @endphp
 @extends('layouts.app')
 
 @section('title', 'Purchases Details')
@@ -19,10 +20,12 @@
                         <div>
                             Reference: <strong>{{ $purchase->reference }}</strong>
                         </div>
-                        <a target="_blank" class="btn btn-sm btn-secondary mfs-auto mfe-1 d-print-none" href="{{ route('purchases.pdf', $purchase->id) }}">
+                        <a target="_blank" class="btn btn-md btn-sm btn-secondary mfs-auto mfe-1 d-print-none"
+                           href="{{ route('purchases.pdf', $purchase->id) }}">
                             <i class="bi bi-printer"></i> Print
                         </a>
-                        <a target="_blank" class="btn btn-sm btn-info mfe-1 d-print-none" href="{{ route('purchases.pdf', $purchase->id) }}">
+                        <a target="_blank" class="btn btn-md btn-sm btn-info mfe-1 d-print-none"
+                           href="{{ route('purchases.pdf', $purchase->id) }}">
                             <i class="bi bi-save"></i> Save
                         </a>
                     </div>
@@ -47,7 +50,7 @@
                             <div class="col-sm-4 mb-3 mb-md-0">
                                 <h5 class="mb-2 border-bottom pb-2">Invoice Info:</h5>
                                 <div>Invoice: <strong>INV/{{ $purchase->reference }}</strong></div>
-                                <div>Date: {{ \Carbon\Carbon::parse($purchase->date)->format('d M, Y') }}</div>
+                                <div>Date: {{ Carbon::parse($purchase->date)->format('d M, Y') }}</div>
                                 <div>
                                     Status: <strong>{{ $purchase->status }}</strong>
                                 </div>
@@ -107,7 +110,8 @@
                                 <table class="table">
                                     <tbody>
                                     <tr>
-                                        <td class="left"><strong>Discount ({{ $purchase->discount_percentage }}%)</strong></td>
+                                        <td class="left"><strong>Discount ({{ $purchase->discount_percentage }}
+                                                %)</strong></td>
                                         <td class="right">{{ format_currency($purchase->discount_amount) }}</td>
                                     </tr>
                                     <tr>
@@ -120,7 +124,8 @@
                                     </tr>
                                     <tr>
                                         <td class="left"><strong>Grand Total</strong></td>
-                                        <td class="right"><strong>{{ format_currency($purchase->total_amount) }}</strong></td>
+                                        <td class="right">
+                                            <strong>{{ format_currency($purchase->total_amount) }}</strong></td>
                                     </tr>
                                     </tbody>
                                 </table>

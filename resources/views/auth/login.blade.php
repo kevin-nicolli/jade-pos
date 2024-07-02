@@ -63,7 +63,7 @@
                         </div>
                         <div class="row">
                             <div class="col-4">
-                                <button id="submit" class="btn btn-primary px-4 d-flex align-items-center"
+                                <button id="submit" class="btn btn-lg btn-primary px-4 d-flex align-items-center"
                                         type="submit">
                                     Login
                                     <div id="spinner" class="spinner-border text-info" role="status"
@@ -73,7 +73,7 @@
                                 </button>
                             </div>
                             <div class="col-8 text-right">
-                                <a class="btn btn-link px-0" href="{{ route('password.request') }}">
+                                <a class="btn btn-md btn-link px-0" href="{{ route('password.request') }}">
                                     Forgot password?
                                 </a>
                             </div>
