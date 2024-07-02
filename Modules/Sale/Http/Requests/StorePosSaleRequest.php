@@ -34,4 +34,12 @@ class StorePosSaleRequest extends FormRequest
     {
         return Gate::allows('create_pos_sales');
     }
+
+    protected function prepareForValidation()
+    {
+        $this->merge([
+            'total_amount' => str_replace(',', '', $this->total_amount),
+            'paid_amount' => str_replace(',', '', $this->paid_amount),
+        ]);
+    }
 }

@@ -41,7 +41,7 @@
                                               </span>
                                             </div>
                                             <input id="total_amount" type="text" class="form-control" name="total_amount"
-                                                   value="{{ $total_amount }}" readonly required>
+                                                   value="{{ number_format($total_amount, 2) }}" readonly required>
                                         </div>
                                     </div>
                                 </div>
@@ -56,7 +56,7 @@
                                               </span>
                                             </div>
                                             <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                                   value="{{ $total_amount }}" required>
+                                                   value="{{ number_format($total_amount, 2) }}" required>
                                         </div>
                                     </div>
                                 </div>
