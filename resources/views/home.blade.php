@@ -98,7 +98,7 @@
             <div class="row">
                 <div class="col-md-4 col-lg-4">
                     <a href="/sales" class="btn btn-custom btn-sales">
-                        <i class="bi bi-receipt"></i><br>
+                        <i class="bi bi-cart-check"></i><br>
                         Sales
                     </a>
                 </div>
@@ -121,7 +121,7 @@
                 <div class="col-md-4 col-lg-4">
 
                     <a href="/quotations" class="btn btn-md btn-custom btn-quotations">
-                        <i class="bi bi-cart-check"></i><br>
+                        <i class="bi bi-receipt"></i><br>
                         Quotations
                     </a>
                 </div>
@@ -144,7 +144,7 @@
                 <div class="col-md-4 col-lg-4">
 
                     <a href="/sale-returns" class="btn btn-md btn-custom btn-sale-returns">
-                        <i class="bi bi-arrow-return-right"></i><br>
+                        <i class="bi bi-arrow-return-left"></i><br>
                         Sale Returns
                     </a>
                 </div>
