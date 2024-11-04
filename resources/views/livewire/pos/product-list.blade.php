@@ -13,12 +13,13 @@
                         <div class="card border-0 shadow h-100">
                             <div class="position-relative">
                                 <img height="200" src="{{ $product->getFirstMediaUrl('images') }}" class="card-img-top" alt="Product Image">
-                                <div class="badge badge-info mb-3 position-absolute" style="left:10px;top: 10px;">Stock: {{ $product->product_quantity }}</div>
+                                <div class="badge @if($product->product_quantity > $product->product_stock_alert) badge-success @elseif($product->product_quantity == 0) badge-danger @else badge-warning  @endif mb-3 position-absolute" style="left:10px;top: 10px;color:#fff;">Stock: {{ $product->product_quantity }}</div>
+                                <div class="badge badge-info font-sm mb-3 position-absolute" style="left:10px;bottom: 0px;color: #fff;">{{ strtoupper($product->product_unit) }}</div>
                             </div>
                             <div class="card-body">
                                 <div class="mb-2">
                                     <h6 style="font-size: 13px;" class="card-title mb-0">{{ $product->product_name }}</h6>
-                                    <span class="badge badge-success">
+                                    <span class="badge badge-primary">
                                     {{ $product->product_code }}
                                 </span>
                                 </div>
