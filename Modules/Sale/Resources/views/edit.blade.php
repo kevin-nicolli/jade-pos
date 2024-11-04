@@ -95,7 +95,7 @@
                                         <label for="paid_amount">Amount Received <span
                                                 class="text-danger">*</span></label>
                                         <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                               required value="{{ $sale->paid_amount }}" readonly>
+                                               required value="{{ $sale->paid_amount }}">
                                     </div>
                                 </div>
                             </div>
