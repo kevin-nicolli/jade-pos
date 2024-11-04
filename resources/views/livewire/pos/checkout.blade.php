@@ -37,6 +37,7 @@
                             <th class="align-middle">Product</th>
                             <th class="align-middle">Price</th>
                             <th class="align-middle">Quantity</th>
+                            <th class="align-middle">Unit</th>
                             <th class="align-middle">Action</th>
                         </tr>
                         </thead>
@@ -60,6 +61,9 @@
                                         @include('livewire.includes.product-cart-quantity')
                                     </td>
 
+                                    <td class="align-middle">
+                                        {{ ucfirst($cart_item->options->unit) }}
+                                    </td>
                                     <td class="align-middle text-center">
                                         <a href="#" wire:click.prevent="removeItem('{{ $cart_item->rowId }}')">
                                             <i class="bi bi-x-circle font-2xl text-danger"></i>
