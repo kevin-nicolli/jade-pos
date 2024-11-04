@@ -116,7 +116,7 @@
                                         <label for="product_quantity">Quantity <span
                                                 class="text-danger">*</span></label>
                                         <input type="number" class="form-control" name="product_quantity" required
-                                               value="{{ $product->product_quantity }}" min="1">
+                                               value="{{ $product->product_quantity }}" min="0">
                                     </div>
                                 </div>
                                 <div class="col-md-6">
