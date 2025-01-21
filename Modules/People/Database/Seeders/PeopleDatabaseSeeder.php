@@ -16,7 +16,7 @@ class PeopleDatabaseSeeder extends Seeder
      */
     public function run()
     {
-        Customer::factory()->count(15)->create();
-        Supplier::factory()->count(6)->create();
+//        Customer::factory()->count(15)->create();
+//        Supplier::factory()->count(6)->create();
     }
 }
