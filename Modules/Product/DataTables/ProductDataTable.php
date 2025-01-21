@@ -27,6 +27,9 @@ class ProductDataTable extends DataTable
             ->editColumn('product_cost', function ($data) {
                 return format_currency($data->product_cost);
             })
+            ->editColumn('product_wholesale_price', function ($data) {
+                return format_currency($data->product_wholesale_price);
+            })
             ->editColumn('product_quantity', function ($data) {
                 return $data->product_quantity . ' ' . $data->product_unit;
             })
@@ -90,6 +93,10 @@ class ProductDataTable extends DataTable
 
             Column::make('product_price')
                 ->title('Price')
+                ->className('text-center align-middle'),
+
+            Column::make('product_wholesale_price')
+                ->title('Wholesale Price')
                 ->className('text-center align-middle'),
 
             Column::make('product_quantity')

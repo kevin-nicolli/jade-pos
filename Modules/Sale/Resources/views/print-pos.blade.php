@@ -105,25 +105,44 @@
         </p>
         <table class="table-data">
             <tbody>
+
+            @php
+                $total_product_tax_amount = 0;
+                $total_product_discount_amount = 0;
+            @endphp
             @foreach($sale->saleDetails as $saleDetail)
                 <tr>
                     <td colspan="2">
                         {{ $saleDetail->product->product_name }}
                         ({{ $saleDetail->quantity }} x {{ format_currency($saleDetail->price) }})
                     </td>
+
+                    @php
+                        $total_product_tax_amount += $saleDetail->product_tax_amount;
+                        $total_product_discount_amount += $saleDetail->product_discount_amount;
+
+                    @endphp
                     <td style="text-align:right;vertical-align:bottom">{{ format_currency($saleDetail->sub_total) }}</td>
                 </tr>
             @endforeach
+            <tr>
+                <th colspan="2" style="text-align:left">Discount</th>
+                <th style="text-align:right">{{ format_currency($total_product_discount_amount) }}</th>
+            </tr>
+            <tr>
+                <th colspan="2" style="text-align:left">VAT ({{ config('cart.product_tax') }}%)</th>
+                <th style="text-align:right">{{ format_currency($total_product_tax_amount) }}</th>
+            </tr>
 
             @if($sale->tax_percentage)
                 <tr>
-                    <th colspan="2" style="text-align:left">Tax ({{ $sale->tax_percentage }}%)</th>
+                    <th colspan="2" style="text-align:left">Checkout VAT ({{ $sale->tax_percentage }}%)</th>
                     <th style="text-align:right">{{ format_currency($sale->tax_amount) }}</th>
                 </tr>
             @endif
             @if($sale->discount_percentage)
                 <tr>
-                    <th colspan="2" style="text-align:left">Discount ({{ $sale->discount_percentage }}%)</th>
+                    <th colspan="2" style="text-align:left">Checkout Discount ({{ $sale->discount_percentage }}%)</th>
                     <th style="text-align:right">{{ format_currency($sale->discount_amount) }}</th>
                 </tr>
             @endif
@@ -133,20 +152,33 @@
                     <th style="text-align:right">{{ format_currency($sale->shipping_amount) }}</th>
                 </tr>
             @endif
-            <tr>
-                <th colspan="2" style="text-align:left">Grand Total</th>
-                <th style="text-align:right">{{ format_currency($sale->total_amount) }}</th>
+            <tr style="background-color:#ddd;">
+                <th colspan="2" style="text-align:left;padding: 5px;">Grand Total</th>
+                <th style="text-align:right;padding: 5px;">{{ format_currency($sale->total_amount) }}</th>
             </tr>
             </tbody>
         </table>
         <table>
             <tbody>
-            <tr style="background-color:#ddd;">
-                <td class="centered" style="padding: 5px;">
-                    Paid By: {{ $sale->payment_method }}
+            <tr>
+                <td colspan="2" style="text-align:left">Paid By: {{ $sale->payment_method }}</td>
+                <td style="text-align:right">{{ format_currency($sale->paid_amount) }}</td>
+            </tr>
+
+            <tr>
+                <?php
+                $change = $sale->paid_amount - $sale->total_amount;
+                ?>
+                <td colspan="2">
+                    <strong>
+                        @if($change>=0)
+                            Change
+                        @else
+                            Due Amount
+                        @endif
+                    </strong>
                 </td>
-                <td class="centered" style="padding: 5px;">
-                    Amount: {{ format_currency($sale->paid_amount) }}
+                <td style="text-align:right">{{ format_currency($change) }}
                 </td>
             </tr>
             <tr style="border-bottom: 0;">

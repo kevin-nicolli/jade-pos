@@ -65,10 +65,12 @@
                                     <div class="from-group">
                                         <div class="form-group">
                                             <label for="payment_method">Payment Method <span class="text-danger">*</span></label>
-                                            <select class="form-control" name="payment_method" id="payment_method" required>
-                                                <option {{ $saleReturnPayment->payment_method == 'Cash' ? 'selected' : '' }} value="Cash">Cash</option>
-                                                <option {{ $saleReturnPayment->payment_method == 'Other' ? 'selected' : '' }} value="Other">Other</option>
-                                            </select>
+                                                <select class="form-control" name="payment_method" id="payment_method" required>
+                                                    <option {{ $salePayment->payment_method == 'Cash' ? 'selected' : '' }} value="Cash">Cash</option>
+                                                    <option {{ $salePayment->payment_method == 'GCash' ? 'selected' : '' }} value="GCash">GCash</option>
+                                                    <option {{ $salePayment->payment_method == 'Store Credit' ? 'selected' : '' }} value="Store Credit">Store Credit</option>
+                                                    <option {{ $salePayment->payment_method == 'Other' ? 'selected' : '' }} value="Other">Other</option>
+                                                </select>
                                         </div>
                                     </div>
                                 </div>

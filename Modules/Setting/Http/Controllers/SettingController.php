@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Modules\Setting\Entities\Setting;
 use Modules\Setting\Http\Requests\StoreInfoSettingsRequest;
+use Modules\Setting\Http\Requests\StorePOSSettingsRequest;
 use Modules\Setting\Http\Requests\StoreSettingsRequest;
 use Modules\Setting\Http\Requests\StoreSmtpSettingsRequest;
 
@@ -42,14 +43,27 @@ class SettingController extends Controller
     public function update(StoreSettingsRequest $request)
     {
         Setting::firstOrFail()->update([
-            'enable_pos' => $request->enable_pos ?? 0,
             'default_currency_id' => $request->default_currency_id,
             'default_currency_position' => $request->default_currency_position,
-            'pos_redirect_route' => $request->pos_redirect_route,
         ]);
 
         cache()->forget('settings');
         toast('General Settings Updated!', 'info');
+
+        return redirect()->route('settings.index');
+    }
+    public function updatePOS(StorePOSSettingsRequest $request)
+    {
+        Setting::firstOrFail()->update([
+            'enable_pos' => $request->enable_pos ?? 0,
+            'enable_order_tax' => $request->enable_order_tax ?? 0,
+            'enable_order_discount' => $request->enable_order_discount ?? 0,
+            'enable_shipping' => $request->enable_shipping ?? 0,
+            'pos_redirect_route' => $request->pos_redirect_route,
+        ]);
+
+        cache()->forget('settings');
+        toast('POS Settings Updated!', 'info');
 
         return redirect()->route('settings.index');
     }

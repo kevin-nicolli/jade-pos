@@ -25,7 +25,7 @@
             text-align: center; /* Center text horizontally */
             line-height: 2; /* Vertically center text */
             width: 100% !important; /* Dynamic width based on content */
-            min-width: 350px; /* Minimum width for consistency */
+            min-width: 270px; /* Minimum width for consistency */
             height: 150px;
         }
 
@@ -86,15 +86,16 @@
 
 @section('content')
     <div class="container-fluid">
-        <div class="row mb-1 border-light bg-white p-lg-5">
-            <div class="row">
-                <div class="col-lg-12">
-                    <h4 class="text-justify text">
-                        {{--                        <i class="bi bi-sun"></i>--}}
-                        {{$greeting}}, <strong class="text-info">{{ auth()->user()->name }}</strong>
-                    </h4>
-                </div>
+        <div class="row bg-white p-lg-4">
+            <div class="col-lg-12">
+                <h4 class="text-justify text">
+                    {{--                        <i class="bi bi-sun"></i>--}}
+                    {{$greeting}}, <strong class="text-info">{{ auth()->user()->name }}</strong>
+                </h4>
             </div>
+        </div>
+        <div class="row border-light bg-white p-lg-5">
+
             <div class="row">
                 <div class="col-md-4 col-lg-4">
                     <a href="/sales" class="btn btn-custom btn-sales">

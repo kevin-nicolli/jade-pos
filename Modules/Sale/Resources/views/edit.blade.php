@@ -70,9 +70,12 @@
                                             <option {{ $sale->status == 'Pending' ? 'selected' : '' }} value="Pending">
                                                 Pending
                                             </option>
-                                            <option {{ $sale->status == 'Shipped' ? 'selected' : '' }} value="Shipped">
-                                                Shipped
-                                            </option>
+                                            @if(settings()->enable_shipping)
+                                                <option
+                                                    {{ $sale->status == 'Shipped' ? 'selected' : '' }} value="Shipped">
+                                                    Shipped
+                                                </option>
+                                            @endif
                                             <option
                                                 {{ $sale->status == 'Completed' ? 'selected' : '' }} value="Completed">
                                                 Completed

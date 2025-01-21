@@ -22,10 +22,13 @@ class CreateSaleDetailsTable extends Migration
             $table->integer('quantity');
             $table->integer('price');
             $table->integer('unit_price');
+            $table->integer('wholesale_price')->default(0);
             $table->integer('sub_total');
             $table->integer('product_discount_amount');
             $table->string('product_discount_type')->default('fixed');
             $table->integer('product_tax_amount');
+            $table->string('product_tax_type')->default('inclusive');
+            $table->boolean('is_wholesale')->default(0);
             $table->foreign('sale_id')->references('id')
                 ->on('sales')->cascadeOnDelete();
             $table->foreign('product_id')->references('id')

@@ -20,7 +20,13 @@ class StorePosSaleRequest extends FormRequest
             'discount_percentage' => 'required|integer|min:0|max:100',
             'shipping_amount' => 'required|numeric',
             'total_amount' => 'required|numeric',
-            'paid_amount' => 'required|numeric',
+            'paid_amount' => ['required', 'numeric',
+//                function ($attribute, $value, $fail) {
+//                    if ($value < request()->input('total_amount')) {
+//                        $fail('The paid amount must be greater than the total amount.');
+//                    }
+//                },
+            ],
             'note' => 'nullable|string|max:1000'
         ];
     }

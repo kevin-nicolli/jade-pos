@@ -50,7 +50,7 @@
                                     <div class="input-group">
                                         <select class="form-control" name="category_id" id="category_id" required>
                                             <option value="" selected disabled>Select Category</option>
-                                            @foreach(Category::all() as $category)
+                                            @foreach(Category::orderBy('category_name')->get() as $category)
                                                 <option
                                                     value="{{ $category->id }}">{{ $category->category_name }}</option>
                                             @endforeach
@@ -118,6 +118,24 @@
                             </div>
 
                             <div class="form-row">
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="product_minimum_purchase_as_wholesale">Minimum Purchase As Wholesale</label>
+                                        <input type="number" id="product_minimum_purchase_as_wholesale" class="form-control" name="product_minimum_purchase_as_wholesale" required
+                                               value="{{ old('product_minimum_purchase_as_wholesale') }}" min="0">
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="product_wholesale_price">Wholesale Price</label>
+                                        <input type="text" id="product_wholesale_price" class="form-control" name="product_wholesale_price" required
+                                               value="{{ old('product_wholesale_price', 0) }}" min="0" max="100">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-row">
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label for="product_order_tax">Tax (%)</label>
@@ -141,7 +159,7 @@
                                                                           data-toggle="tooltip" data-placement="top"
                                                                           title="This short text will be placed after Product Quantity."></i>
                                             <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="product_unit" id="product_unit">
+                                        <select class="form-control" name="product_unit" id="product_unit" required>
                                             <option value="" selected>Select Unit</option>
                                             @foreach(Unit::all() as $unit)
                                                 <option
@@ -248,7 +266,14 @@
                 thousands: '{{ settings()->currency->thousand_separator }}',
                 decimal: '{{ settings()->currency->decimal_separator }}',
             });
+
             $('#product_price').maskMoney({
+                prefix: '{{ settings()->currency->symbol }}',
+                thousands: '{{ settings()->currency->thousand_separator }}',
+                decimal: '{{ settings()->currency->decimal_separator }}',
+            });
+
+            $('#product_wholesale_price').maskMoney({
                 prefix: '{{ settings()->currency->symbol }}',
                 thousands: '{{ settings()->currency->thousand_separator }}',
                 decimal: '{{ settings()->currency->decimal_separator }}',
@@ -257,8 +282,10 @@
             $('#product-form').submit(function () {
                 var product_cost = $('#product_cost').maskMoney('unmasked')[0];
                 var product_price = $('#product_price').maskMoney('unmasked')[0];
+                var product_wholesale_price = $('#product_wholesale_price').maskMoney('unmasked')[0];
                 $('#product_cost').val(product_cost);
                 $('#product_price').val(product_price);
+                $('#product_wholesale_price').val(product_wholesale_price);
             });
         });
     </script>

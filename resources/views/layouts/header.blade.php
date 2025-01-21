@@ -13,9 +13,9 @@
 
 </ul>
 <ul class="c-header-nav ml-auto mr-4">
-    @can('show_dashboard')
+    @can('access_dashboard')
         <li class="c-header-nav-item mr-3">
-            <a class="btn btn-md btn-info btn-pill {{ request()->routeIs('app.pos.index') ? 'disabled' : '' }}"
+            <a class="btn btn-md btn-info btn-pill {{ request()->routeIs('dashboard') ? 'disabled' : '' }}"
                href="{{ route('dashboard') }}">
                 <i class="bi bi-bar-chart mr-1"></i> Dashboard
             </a>

@@ -130,6 +130,23 @@
                             </div>
 
                             <div class="form-row">
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="product_minimum_purchase_as_wholesale">Minimum Purchase As Wholesale</label>
+                                        <input type="number" class="form-control" id="product_minimum_purchase_as_wholesale" name="product_minimum_purchase_as_wholesale"
+                                               value="{{ $product->product_minimum_purchase_as_wholesale }}" min="0">
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="product_wholesale_price">Wholesale Price</label>
+                                        <input type="text" class="form-control" id="product_wholesale_price" name="product_wholesale_price"
+                                               value="{{ $product->product_wholesale_price }}" min="0">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-row">
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label for="product_order_tax">Tax (%)</label>
@@ -257,15 +274,23 @@
                 thousands: '{{ settings()->currency->thousand_separator }}',
                 decimal: '{{ settings()->currency->decimal_separator }}',
             });
+            $('#product_wholesale_price').maskMoney({
+                prefix: '{{ settings()->currency->symbol }}',
+                thousands: '{{ settings()->currency->thousand_separator }}',
+                decimal: '{{ settings()->currency->decimal_separator }}',
+            });
 
             $('#product_cost').maskMoney('mask');
             $('#product_price').maskMoney('mask');
+            $('#product_wholesale_price').maskMoney('mask');
 
             $('#product-form').submit(function () {
                 var product_cost = $('#product_cost').maskMoney('unmasked')[0];
                 var product_price = $('#product_price').maskMoney('unmasked')[0];
+                var product_wholesale_price = $('#product_wholesale_price').maskMoney('unmasked')[0];
                 $('#product_cost').val(product_cost);
                 $('#product_price').val(product_price);
+                $('#product_wholesale_price').val(product_wholesale_price);
             });
         });
     </script>

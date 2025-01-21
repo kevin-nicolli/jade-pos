@@ -69,7 +69,9 @@
                                         <label for="status">Status <span class="text-danger">*</span></label>
                                         <select class="form-control" name="status" id="status" required>
                                             <option value="Pending">Pending</option>
-                                            <option value="Shipped">Shipped</option>
+                                            @if(settings()->enable_shipping)
+                                                <option value="Shipped">Shipped</option>
+                                            @endif
                                             <option value="Completed">Completed</option>
                                         </select>
                                     </div>
@@ -82,6 +84,8 @@
                                             <select class="form-control" name="payment_method" id="payment_method"
                                                     required>
                                                 <option value="Cash">Cash</option>
+                                                <option value="GCash">GCash</option>
+                                                <option value="Store Credit">Store Credit</option>
                                                 <option value="Other">Other</option>
                                             </select>
                                         </div>

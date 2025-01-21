@@ -78,7 +78,7 @@
             @can('show_month_overview')
                 <div class="col-lg-4">
                     <div class="card border-0 shadow-sm mh-100" style="height: 100%;">
-                        <div class="card-header">
+                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
                             Overview of {{ now()->format('F Y') }}
                         </div>
                         <div class="card-body d-flex justify-content-center">
@@ -93,7 +93,7 @@
                 <div class="col-lg-8">
                     @can('show_weekly_sales_purchases')
                         <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header">
+                            <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
                                 Overview of Last 7 Days
                             </div>
                             <div class="card-body">
@@ -110,7 +110,7 @@
             <div class="row mb-4">
                 <div class="col-lg-12">
                     <div class="card border-0 shadow-sm" style="height: 100%;">
-                        <div class="card-header">
+                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
                             Monthly Cash Flow (Payment Sent & Received)
                         </div>
                         <div class="card-body">
@@ -128,7 +128,7 @@
             @can('show_top_categories')
                 <div class="col-lg-6">
                     <div class="card border-0 shadow-sm mh-400" style="height: 100%;">
-                        <div class="card-header">
+                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
                             Top product categories of {{ now()->format('F Y') }}
                         </div>
 
@@ -177,7 +177,7 @@
             @can('show_top_products')
                 <div class="col-lg-6">
                     <div class="card border-0 shadow-sm mh-400" style="height: 100%;">
-                        <div class="card-header">
+                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
                             Top products of {{ now()->format('F Y') }}
                         </div>
                         <div class="card-body d-flex justify-content-center">
@@ -188,9 +188,9 @@
                                 {{--                            </div>--}}
                                 <div>
 
-                                    <table>
+                                    <table class="table-striped table-hover table-responsive">
                                         <thead>
-                                        <tr class="border-bottom">
+                                        <tr class="text-center">
                                             <th>Product Name</th>
                                             <th>Sales</th>
                                             <th>Profit</th>
@@ -207,11 +207,13 @@
                                                 $products[$product->product_name] = $product->profit / 100;
                                                 $i += 1;
                                             @endphp
-                                            <tr>
-                                                <td>{{ $i . '. ' .  $product->product_name }}</td>
-                                                <td>{{ format_currency($product->total_sales / 100) }}</td>
-                                                <td>{{ format_currency($product->profit / 100) }}</td>
-                                                <td>{{ $product->total_quantity . ' ' . $product->product_unit }}</td>
+                                            <tr class="">
+                                                <td style="padding: 5px;"><strong>{{ $i }}. </strong><a
+                                                        href="{{ route('products.show', $product->id) }}" class="text-decoration-none text-dark">{{ $product->product_name }}</a>
+                                                </td>
+                                                <td style="padding: 5px;">{{ format_currency($product->total_sales / 100) }}</td>
+                                                <td style="padding: 5px;">{{ format_currency($product->profit / 100) }}</td>
+                                                <td style="padding: 5px;">{{ $product->total_quantity . ' ' . $product->product_unit }}</td>
                                             </tr>
                                         @endforeach
                                         </tbody>

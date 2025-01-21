@@ -24,16 +24,6 @@
                             @csrf
                             @method('patch')
                             <div class="form-row">
-                                <div class="col-lg-12">
-                                    <div class="form-group">
-                                        <div class="custom-control custom-switch">
-                                            <input type="checkbox" class="custom-control-input"
-                                                   id="enable_pos" name="enable_pos"
-                                                   value="1" {{ $settings->enable_pos ? 'checked' : '' }}>
-                                            <label class="custom-control-label" for="enable_pos">Enable POS</label>
-                                        </div>
-                                    </div>
-                                </div>
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="default_currency_id">Default Currency <span
@@ -67,8 +57,35 @@
                                 </div>
 
                             </div>
+                            <div class="form-group mb-0">
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save
+                                    Changes
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">POS Settings</h5>
+                    </div>
+                    <div class="card-body">
+                        <form action="{{ route('settings.pos.update') }}" method="POST">
+                            @csrf
+                            @method('patch')
                             <div class="form-row">
-
+                                <div class="col-lg-12">
+                                    <div class="form-group">
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input"
+                                                   id="enable_pos" name="enable_pos"
+                                                   value="1" {{ $settings->enable_pos ? 'checked' : '' }}>
+                                            <label class="custom-control-label" for="enable_pos">Enable POS</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-row">
                                 <div class="col-lg-4">
                                     <div class="form-group">
                                         <label for="pos_redirect_route">POS Success Redirect Route</label>
@@ -98,8 +115,33 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="form-row">
+                                <div class="col-lg-12">
+                                    <div class="form-group">
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input"
+                                                   id="enable_order_tax" name="enable_order_tax"
+                                                   value="1" {{ $settings->enable_order_tax ? 'checked' : '' }}>
+                                            <label class="custom-control-label" for="enable_order_tax">Enable Order Tax</label>
+                                        </div>
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input"
+                                                   id="enable_order_discount" name="enable_order_discount"
+                                                   value="1" {{ $settings->enable_order_discount ? 'checked' : '' }}>
+                                            <label class="custom-control-label" for="enable_order_discount">Enable Order Discount</label>
+                                        </div>
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input"
+                                                   id="enable_shipping" name="enable_shipping"
+                                                   value="1" {{ $settings->enable_shipping ? 'checked' : '' }}>
+                                            <label class="custom-control-label" for="enable_shipping">Enable Shipping</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i>
+                                    Save Changes
                                 </button>
                             </div>
                         </form>
@@ -155,7 +197,8 @@
                             <div class="form-row">
                                 <div class="col-lg-12">
                                     <div class="form-group">
-                                        <label for="company_address">Company Address <span class="text-danger">*</span></label>
+                                        <label for="company_address">Company Address <span
+                                                class="text-danger">*</span></label>
                                         <input type="text" class="form-control" name="company_address"
                                                value="{{ $settings->company_address }}">
                                     </div>
@@ -163,7 +206,8 @@
                             </div>
 
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save
+                                    Changes
                                 </button>
                             </div>
                         </form>
@@ -264,7 +308,8 @@
                             </div>
 
                             <div class="form-group mb-0">
-                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save Changes
+                                <button type="submit" class="btn btn-md btn-primary"><i class="bi bi-check"></i> Save
+                                    Changes
                                 </button>
                             </div>
                         </form>

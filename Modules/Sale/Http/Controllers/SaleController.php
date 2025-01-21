@@ -55,7 +55,7 @@ class SaleController extends Controller
                 'discount_amount' => Cart::instance('sale')->discount() * 100,
                 'created_by' => auth()->id()
             ]);
-            
+
             foreach (Cart::instance('sale')->content() as $cart_item) {
                 SaleDetails::create([
                     'sale_id' => $sale->id,
@@ -65,10 +65,12 @@ class SaleController extends Controller
                     'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
-                    'sub_total' => ($cart_item->options->sub_total) * 100,
+                    'wholesale_price' => $cart_item->options->wholesale_price * 100,
+                    'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
+                    'is_wholesale' => $cart_item->qty >= $cart_item->options->wholesale_min_qty,
                 ]);
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
@@ -173,10 +175,12 @@ class SaleController extends Controller
                     'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
-                    'sub_total' => ($cart_item->options->sub_total) * 100,
+                    'wholesale_price' => $cart_item->options->wholesale_price * 100,
+                    'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
+                    'is_wholesale' => $cart_item->qty >= $cart_item->options->wholesale_min_qty,
                 ]);
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
@@ -198,9 +202,7 @@ class SaleController extends Controller
     public function show(Sale $sale)
     {
         abort_if(Gate::denies('show_sales'), 403);
-
         $customer = $sale->customer_id ? Customer::findOrFail($sale->customer_id)->customer_name : null;
-
         return view('sale::show', compact('sale', 'customer'));
     }
 

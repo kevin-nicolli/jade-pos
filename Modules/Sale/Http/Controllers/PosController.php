@@ -72,10 +72,12 @@ class PosController extends Controller
                     'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
-                    'sub_total' => ($cart_item->options->sub_total * $cart_item->qty) * 100,
+                    'wholesale_price' => $cart_item->options->wholesale_price * 100,
+                    'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
+                    'is_wholesale' => $cart_item->qty >= $cart_item->options->wholesale_min_qty,
                 ]);
 
                 $product = Product::findOrFail($cart_item->id);
@@ -108,6 +110,9 @@ class PosController extends Controller
             'sale_index' => 'sales.index',
             default => 'sales.show',
         };
+
+        toast('Sale Created!', 'success');
+
         return redirect()->route($page, $sale->id);
     }
 }

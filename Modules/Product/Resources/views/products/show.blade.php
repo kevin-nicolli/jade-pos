@@ -17,10 +17,18 @@
                 {!! \Milon\Barcode\Facades\DNS1DFacade::getBarCodeSVG($product->product_code, $product->product_barcode_symbology, 2, 110) !!}
             </div>
         </div>
+
         <div class="row">
             <div class="col-lg-9">
                 <div class="card h-100">
                     <div class="card-body">
+                        <div class="text-right">
+                            @can('edit_products')
+                                <a href="{{ route('products.edit', $product->id) }}" class="btn btn-group-lg btn-info btn-sm mb-2">
+                                    <i class="bi bi-pencil"></i> Edit this product
+                                </a>
+                            @endcan
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-bordered table-striped mb-0">
                                 <tr>
@@ -48,6 +56,10 @@
                                     <td>{{ format_currency($product->product_price) }}</td>
                                 </tr>
                                 <tr>
+                                    <th>Wholesale Price</th>
+                                    <td>{{ format_currency($product->product_wholesale_price) }}</td>
+                                </tr>
+                                <tr>
                                     <th>Quantity</th>
                                     <td>{{ $product->product_quantity . ' ' . $product->product_unit }}</td>
                                 </tr>
@@ -55,12 +67,17 @@
                                     <th>Stock Worth</th>
                                     <td>
                                         COST:: {{ format_currency($product->product_cost * $product->product_quantity) }} /
-                                        PRICE:: {{ format_currency($product->product_price * $product->product_quantity) }}
+                                        REG. PRICE:: {{ format_currency($product->product_price * $product->product_quantity) }} /
+                                        WS. PRICE:: {{ format_currency($product->product_wholesale_price * $product->product_quantity) }}
                                     </td>
                                 </tr>
                                 <tr>
                                     <th>Alert Quantity</th>
                                     <td>{{ $product->product_stock_alert }}</td>
+                                </tr>
+                                <tr>
+                                    <th>Minimum Purchase As Wholesale</th>
+                                    <td>{{ $product->product_minimum_purchase_as_wholesale }}</td>
                                 </tr>
                                 <tr>
                                     <th>Tax (%)</th>
@@ -99,6 +116,7 @@
                     </div>
                 </div>
             </div>
+
         </div>
     </div>
 @endsection

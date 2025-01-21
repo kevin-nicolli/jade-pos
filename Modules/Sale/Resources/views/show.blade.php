@@ -68,35 +68,64 @@
                                     <th class="align-middle">Net Unit Price</th>
                                     <th class="align-middle">Quantity</th>
                                     <th class="align-middle">Discount</th>
-                                    <th class="align-middle">Tax</th>
+                                    <th class="align-middle">VAT</th>
                                     <th class="align-middle">Sub Total</th>
                                 </tr>
                                 </thead>
                                 <tbody>
+                                @php
+                                    $total_product_tax_amount = 0;
+                                    $total_product_discount_amount = 0;
+                                    $net_amount = 0;
+                                @endphp
                                 @foreach($sale->saleDetails as $item)
                                     <tr>
                                         <td class="align-middle">
-                                            {{ $item->product_name }} <br>
-                                            <span class="badge badge-success">
+                                            <a
+                                                href="{{ route('products.show', $item->product_id) }}" class="text-decoration-none text-dark">{{ $item->product_name }}</a>
+                                           <br>
+                                            <span class="badge badge-primary">
                                                 {{ $item->product_code }}
                                             </span>
                                         </td>
 
-                                        <td class="align-middle">{{ format_currency($item->unit_price) }}</td>
+                                        <td class="align-middle">
+                                            @if($item->is_wholesale)
+                                                <span
+                                                    style="text-decoration: line-through;">{{ format_currency($item->unit_price) }}</span>
+                                                <strong>{{ format_currency($item->price) }}</strong><br>
+                                                <div class="badge badge-pill badge-success">Wholesale Price</div>
+                                            @else
+                                                {{ format_currency($item->price) }}
+                                            @endif
+                                        </td>
 
                                         <td class="align-middle">
                                             {{ $item->quantity }}
                                         </td>
 
                                         <td class="align-middle">
+                                            @php
+                                                $total_product_discount_amount += $item->product_discount_amount;
+                                            @endphp
                                             {{ format_currency($item->product_discount_amount) }}
                                         </td>
 
                                         <td class="align-middle">
+                                            @php
+                                                $total_product_tax_amount += $item->product_tax_amount;
+                                            @endphp
                                             {{ format_currency($item->product_tax_amount) }}
+{{--                                            @if($item->product_tax_amount)--}}
+{{--                                                <span--}}
+{{--                                                    class="badge badge-pill badge-info">{{ ucfirst($item->product_tax_type) }}</span>--}}
+{{--                                            @endif--}}
                                         </td>
 
                                         <td class="align-middle">
+                                            @php
+                                                $net_amount += $item->sub_total;
+                                            @endphp
                                             {{ format_currency($item->sub_total) }}
                                         </td>
                                     </tr>
@@ -109,21 +138,66 @@
                                 <table class="table">
                                     <tbody>
                                     <tr>
-                                        <td class="left"><strong>Discount ({{ $sale->discount_percentage }}%)</strong>
+                                        <td class="left"><strong>Discount</strong></td>
+                                        <td class="right">{{ format_currency($total_product_discount_amount) }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="left"><strong>VAT  ({{ config('cart.product_tax') }}%)</strong></td>
+                                        <td class="right">{{ format_currency($total_product_tax_amount) }}</td>
+                                    </tr>
+                                    @if(settings()->enable_order_discount)
+                                        <tr>
+                                            <td class="left"><strong>Checkout Discount ({{ $sale->discount_percentage }}
+                                                    %)</strong>
+                                            </td>
+                                            <td class="right">{{ format_currency($sale->discount_amount) }}</td>
+                                        </tr>
+                                    @endif
+                                    @if(settings()->enable_order_tax)
+
+                                        <tr>
+                                            <td class="left"><strong>Checkout VAT ({{ $sale->tax_percentage }}
+                                                    %)</strong>
+                                            </td>
+                                            <td class="right">{{ format_currency($sale->tax_amount) }}</td>
+                                        </tr>
+                                    @endif
+                                    @if(settings()->enable_shipping)
+                                        <tr>
+                                            <td class="left"><strong>Shipping</strong></td>
+                                            <td class="right">{{ format_currency($sale->shipping_amount) }}</td>
+                                        </tr>
+                                    @endif
+
+                                    <tr class="bg-gray-600">
+                                        <td class="left font-xl"><strong>Grand Total</strong></td>
+                                        <td class="right font-xl">
+                                            <strong>{{ format_currency($sale->total_amount) }}</strong>
                                         </td>
-                                        <td class="right">{{ format_currency($sale->discount_amount) }}</td>
                                     </tr>
-                                    <tr>
-                                        <td class="left"><strong>Tax ({{ $sale->tax_percentage }}%)</strong></td>
-                                        <td class="right">{{ format_currency($sale->tax_amount) }}</td>
+
+                                    <tr style="background-color:#ddd;">
+                                        <td class="left">
+                                            <strong>Paid By:</strong> <span>{{ $sale->payment_method }}</span>
+                                        </td>
+                                        <td class="right">
+                                            {{ format_currency($sale->paid_amount) }}
+                                        </td>
                                     </tr>
-                                    <tr>
-                                        <td class="left"><strong>Shipping</strong></td>
-                                        <td class="right">{{ format_currency($sale->shipping_amount) }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="left"><strong>Grand Total</strong></td>
-                                        <td class="right"><strong>{{ format_currency($sale->total_amount) }}</strong>
+                                    <tr style="background-color:#ddd;">
+                                        <?php
+                                        $change = $sale->paid_amount - $sale->total_amount;
+                                        ?>
+                                        <td class="left">
+                                            <strong>
+                                                @if($change>=0)
+                                                    Change
+                                                @else
+                                                    Due Amount
+                                                @endif
+                                            </strong>
+                                        </td>
+                                        <td class="right @if($change<0) text-danger @endif">{{ format_currency($change) }}
                                         </td>
                                     </tr>
                                     </tbody>

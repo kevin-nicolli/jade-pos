@@ -145,19 +145,19 @@ class ProductDatabaseSeeder extends Seeder
         $barcodeSymbologies = ['PDF417', 'C39', 'C39+', 'C39E', 'C39E+', 'C93', 'S25', 'S25+', 'I25', 'I25+', 'C128', 'C128A', 'C128B', 'C128C'];
 
 
-        foreach (range(1, 50) as $index) {
-            $product = new Product();
-            $product->category_id = $faker->numberBetween(1, 26);
-            $product->product_name = $faker->word;
-            $product->product_code = $faker->unique()->ean13;
-            $product->product_barcode_symbology = $faker->randomElement($barcodeSymbologies);
-            $product->product_quantity = $faker->numberBetween(1, 20);
-            $product->product_cost = $faker->randomFloat(2, 80, 100);
-            $product->product_price = $faker->randomFloat(2, 101, 120);
-            $product->product_unit = $faker->randomElement($units);
-            $product->product_stock_alert = $faker->randomNumber(1);
-            $product->created_by = 1;
-            $product->save();
-        }
+        // foreach (range(1, 50) as $index) {
+        //     $product = new Product();
+        //     $product->category_id = $faker->numberBetween(1, 26);
+        //     $product->product_name = $faker->word;
+        //     $product->product_code = $faker->unique()->ean13;
+        //     $product->product_barcode_symbology = $faker->randomElement($barcodeSymbologies);
+        //     $product->product_quantity = $faker->numberBetween(1, 20);
+        //     $product->product_cost = $faker->randomFloat(2, 80, 100);
+        //     $product->product_price = $faker->randomFloat(2, 101, 120);
+        //     $product->product_unit = $faker->randomElement($units);
+        //     $product->product_stock_alert = $faker->randomNumber(1);
+        //     $product->created_by = 1;
+        //     $product->save();
+        // }
     }
 }

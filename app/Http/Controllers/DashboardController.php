@@ -53,6 +53,7 @@ class DashboardController extends Controller
         $prev_profit = $prev_revenue - $prev_product_costs;
 
         $top_products = SaleDetails::select([
+                'products.id',
                 'products.product_name',
                 DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
                 DB::raw("SUM(products.product_price - products.product_cost) AS profit"),
@@ -65,7 +66,7 @@ class DashboardController extends Controller
             ->where('status', 'Completed')
             ->whereMonth('date', date('m'))
             ->whereYear('date', date('Y'))
-            ->groupBy('product_name', 'product_unit')
+            ->groupBy('product_id', 'product_name', 'product_unit')
             ->orderByDesc('profit')
             ->limit(25)
             ->get();
