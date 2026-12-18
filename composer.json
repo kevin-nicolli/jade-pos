@@ -5,23 +5,23 @@
     "keywords": ["framework", "laravel"],
     "license": "MIT",
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "anayarojo/shoppingcart": "^4.2",
         "barryvdh/laravel-snappy": "^1.0",
         "guzzlehttp/guzzle": "^7.8.2",
         "h4cc/wkhtmltopdf-amd64": "^0.12.4",
-        "laravel/framework": "^12.0",
+        "laravel/framework": "^13.0",
         "laravel/tinker": "^3.2",
         "laravel/ui": "^4.6",
         "livewire/livewire": "^3.4",
         "maatwebsite/excel": "^4.0",
         "milon/barcode": "^13.0",
-        "nwidart/laravel-modules": "^12.0",
+        "nwidart/laravel-modules": "^13.0",
         "openai-php/laravel": "^0.22",
         "realrashid/sweet-alert": "^8.0",
         "spatie/laravel-medialibrary": "^11.23",
-        "spatie/laravel-permission": "^6.25",
-        "yajra/laravel-datatables": "^12.0"
+        "spatie/laravel-permission": "^8.0",
+        "yajra/laravel-datatables": "^13.0"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.0",
@@ -30,7 +30,7 @@
         "laravel/sail": "^1.26",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "phpunit/phpunit": "^11.5"
+        "phpunit/phpunit": "^12.5"
     },
     "autoload": {
         "psr-4": {
