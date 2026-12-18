@@ -14,6 +14,17 @@ class SaleDetails extends Model
 
     protected $with = ['product'];
 
+    protected $casts = [
+        'quantity' => 'decimal:3',
+        'base_quantity' => 'decimal:3',
+        'conversion_factor' => 'decimal:6',
+    ];
+
+    public function unit()
+    {
+        return $this->belongsTo(\Modules\Setting\Entities\Unit::class, 'unit_id', 'id');
+    }
+
     public function product() {
         return $this->belongsTo(Product::class, 'product_id', 'id');
     }

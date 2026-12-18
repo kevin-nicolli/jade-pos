@@ -4,6 +4,7 @@ namespace Modules\Product\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Modules\Setting\Entities\Unit;
 
 class StoreProductRequest extends FormRequest
 {
@@ -19,7 +20,7 @@ class StoreProductRequest extends FormRequest
             'product_code' => ['required', 'string', 'max:255', 'unique:products,product_code'],
             'product_barcode_symbology' => ['required', 'string', 'max:255'],
             'product_unit' => ['required', 'string', 'max:255'],
-            'product_quantity' => ['required', 'integer', 'min:0'],
+            'product_quantity' => ['required', 'numeric', 'min:0', 'max:999999999.999', $this->quantityUnitRule()],
             'product_cost' => ['required', 'numeric', 'max:2147483647'],
             'product_price' => ['required', 'numeric', 'max:2147483647'],
             'product_stock_alert' => ['required', 'integer', 'min:0'],
@@ -35,6 +36,18 @@ class StoreProductRequest extends FormRequest
      *
      * @return bool
      */
+    protected function quantityUnitRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            $unit = Unit::where('short_name', (string) $this->input('product_unit'))->first();
+            $allowDecimal = (bool) ($unit?->allow_decimal ?? false);
+
+            if (!$allowDecimal && abs((float) $value - round((float) $value)) > 0.0001) {
+                $fail('The product quantity must be a whole number for this unit.');
+            }
+        };
+    }
+
     public function authorize()
     {
         return Gate::allows('create_products');

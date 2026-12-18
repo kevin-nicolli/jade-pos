@@ -159,6 +159,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-md btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" formaction="{{ route('app.pos.hold') }}" formnovalidate class="btn btn-md btn-warning">Hold Sale</button>
                     <button type="button" id="confirm-sale" class="btn btn-md btn-primary"><i class="bi bi-check"></i>
                         Confirm Sale
                     </button>

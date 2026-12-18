@@ -20,6 +20,14 @@ class Sale extends Model
         return $this->hasMany(SalePayment::class, 'sale_id', 'id');
     }
 
+    public function saleAudits() {
+        return $this->hasMany(SaleAudit::class, 'sale_id', 'id');
+    }
+
+    public function audits() {
+        return $this->saleAudits();
+    }
+
     public static function boot() {
         parent::boot();
 

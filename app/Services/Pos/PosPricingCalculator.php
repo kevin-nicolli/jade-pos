@@ -12,20 +12,48 @@ class PosPricingCalculator
         float|int|string $quantity = 1,
         float|int|string $discount = 0,
         string $discountType = 'fixed',
-        float|int|string|null $priceOverride = null
+        float|int|string|null $priceOverride = null,
+        array $unitInfo = []
     ): array {
         $qty = max(0.0, (float) $quantity);
-        $regularPrice = (float) $this->field($product, 'product_price', 0);
-        $threshold = $this->field($product, 'product_minimum_purchase_as_wholesale');
-        $wholesalePrice = $this->field($product, 'product_wholesale_price');
-        $cost = (float) $this->field($product, 'product_cost', 0);
+        $conversionFactor = max(0.000001, (float) ($unitInfo['conversion_factor'] ?? 1));
+        $allowDecimal = (bool) ($unitInfo['allow_decimal'] ?? false);
+        $isBaseUnit = (bool) ($unitInfo['is_base_unit'] ?? true);
+
+        $productPrice = (float) $this->field($product, 'product_price', 0);
+        $productThreshold = $this->field($product, 'product_minimum_purchase_as_wholesale');
+        $legacyWholesalePrice = $this->field($product, 'product_wholesale_price');
+        $productCost = (float) $this->field($product, 'product_cost', 0);
         $taxRate = (float) ($this->field($product, 'product_order_tax') ?? 0);
         $taxType = $this->field($product, 'product_tax_type');
 
         $isPurchase = in_array($cartInstance, ['purchase', 'purchase_return'], true);
         $isSale = in_array($cartInstance, ['sale', 'sale_return'], true);
 
-        $baseUnitPrice = $isPurchase ? $cost : $regularPrice;
+        $unitRegularPrice = $unitInfo['b2c_price'] ?? null;
+        $regularPrice = $unitRegularPrice !== null
+            ? (float) $unitRegularPrice
+            : $productPrice * $conversionFactor;
+
+        $unitB2bPrice = $unitInfo['b2b_price'] ?? null;
+        $wholesalePrice = $unitB2bPrice !== null
+            ? (float) $unitB2bPrice
+            : ($legacyWholesalePrice !== null && $legacyWholesalePrice !== ''
+                ? (float) $legacyWholesalePrice * $conversionFactor
+                : null);
+
+        $unitThreshold = $unitInfo['b2b_min_qty'] ?? null;
+        if ($unitThreshold !== null) {
+            $threshold = $unitThreshold;
+        } elseif ($productThreshold !== null && $productThreshold !== '') {
+            $threshold = $isBaseUnit
+                ? $productThreshold
+                : ((float) $productThreshold / $conversionFactor);
+        } else {
+            $threshold = null;
+        }
+
+        $baseUnitPrice = $isPurchase ? $productCost * $conversionFactor : $regularPrice;
         $isWholesale = false;
 
         if ($priceOverride !== null && $priceOverride !== '') {
@@ -74,6 +102,11 @@ class PosPricingCalculator
             'is_wholesale' => $isWholesale,
             'wholesale_min_qty' => $threshold,
             'wholesale_price' => $wholesalePrice,
+            'conversion_factor' => $conversionFactor,
+            'base_quantity' => round($qty * $conversionFactor, 3, PHP_ROUND_HALF_UP),
+            'allow_decimal' => $allowDecimal,
+            'unit_id' => $unitInfo['unit_id'] ?? null,
+            'unit_short_name' => $unitInfo['unit_short_name'] ?? null,
         ];
     }
 

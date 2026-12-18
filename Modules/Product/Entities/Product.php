@@ -19,6 +19,42 @@ class Product extends Model implements HasMedia
 
     protected $with = ['media'];
 
+    protected $casts = [
+        'product_quantity' => 'decimal:3',
+        'product_minimum_purchase_as_wholesale' => 'decimal:3',
+    ];
+
+    protected static function booted(): void
+    {
+        static::saved(function (Product $product) {
+            if ($product->wasRecentlyCreated
+                || $product->wasChanged([
+                    'product_unit',
+                    'product_price',
+                    'product_wholesale_price',
+                    'product_minimum_purchase_as_wholesale',
+                ])
+                || !$product->base_unit_id) {
+                app(\App\Services\Pos\ProductUnitService::class)->syncDefaultUnit($product);
+            }
+        });
+    }
+
+    public function baseUnit()
+    {
+        return $this->belongsTo(\Modules\Setting\Entities\Unit::class, 'base_unit_id', 'id');
+    }
+
+    public function productUnits()
+    {
+        return $this->hasMany(ProductUnit::class, 'product_id', 'id');
+    }
+
+    public function unitPrices()
+    {
+        return $this->productUnits()->with('unit');
+    }
+
     public function category() {
         return $this->belongsTo(Category::class, 'category_id', 'id');
     }

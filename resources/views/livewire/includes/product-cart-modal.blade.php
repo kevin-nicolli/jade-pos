@@ -1,10 +1,15 @@
+@php
+    $lineKey = ($cart_item->options->is_base_unit ?? ((float) ($cart_item->options->conversion_factor ?? 1) === 1.0))
+        ? (string) $cart_item->id
+        : $cart_item->id . ':' . ($cart_item->options->unit_id ?? $cart_item->options->unit_short_name);
+@endphp
 <div class="d-inline-block">
     <!-- Button trigger Discount Modal -->
-    <span wire:click="$dispatch('discountModalRefresh', { product_id: {{ $cart_item->id }}, row_id: '{{ $cart_item->rowId }}' })" role="button" class="badge badge-warning pointer-event" data-toggle="modal" data-target="#discountModal{{ $cart_item->id }}">
+    <span wire:click="$dispatch('discountModalRefresh', { product_id: {{ $cart_item->id }}, row_id: '{{ $cart_item->rowId }}' })" role="button" class="badge badge-warning pointer-event" data-toggle="modal" data-target="#discountModal{{ $cart_item->rowId }}">
         <i class="bi bi-pencil-square text-white"></i>
     </span>
     <!-- Discount Modal -->
-    <div wire:ignore.self class="modal fade" id="discountModal{{ $cart_item->id }}" tabindex="-1" role="dialog" aria-labelledby="discountModalLabel" aria-hidden="true">
+    <div wire:ignore.self class="modal fade" id="discountModal{{ $cart_item->rowId }}" tabindex="-1" role="dialog" aria-labelledby="discountModalLabel" aria-hidden="true">
         <div class="modal-dialog" role="document">
             <div class="modal-content">
                 <div class="modal-header">
@@ -42,18 +47,18 @@
                     @endif
                     <div class="form-group">
                         <label>Discount Type <span class="text-danger">*</span></label>
-                        <select wire:model.live="discount_type.{{ $cart_item->id }}" class="form-control" required>
+                        <select wire:model.live="discount_type.{{ $lineKey }}" class="form-control" required>
                             <option value="fixed">Fixed</option>
                             <option value="percentage">Percentage</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        @if($discount_type[$cart_item->id] == 'percentage')
+                        @if(($discount_type[$lineKey] ?? 'fixed') == 'percentage')
                             <label>Discount(%) <span class="text-danger">*</span></label>
-                            <input wire:model="item_discount.{{ $cart_item->id }}" type="number" class="form-control" value="{{ $item_discount[$cart_item->id] }}" min="0" max="100">
-                        @elseif($discount_type[$cart_item->id] == 'fixed')
+                            <input wire:model="item_discount.{{ $lineKey }}" type="number" class="form-control" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0" max="100">
+                        @elseif(($discount_type[$lineKey] ?? 'fixed') == 'fixed')
                             <label>Discount <span class="text-danger">*</span></label>
-                            <input wire:model="item_discount.{{ $cart_item->id }}" type="number" class="form-control" value="{{ $item_discount[$cart_item->id] }}" min="0">
+                            <input wire:model="item_discount.{{ $lineKey }}" type="number" class="form-control" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0">
                         @endif
                     </div>
                 </div>

@@ -2,6 +2,7 @@
 
 namespace Modules\Quotation\Http\Controllers;
 
+use App\Services\Pos\UnitConversionService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -52,19 +53,19 @@ class QuotationController extends Controller
             ]);
 
             foreach (Cart::instance('quotation')->content() as $cart_item) {
-                QuotationDetails::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                QuotationDetails::create(array_merge([
                     'quotation_id' => $quotation->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
             }
 
             Cart::instance('quotation')->destroy();
@@ -95,21 +96,23 @@ class QuotationController extends Controller
         $cart = Cart::instance('quotation');
 
         foreach ($quotation_details as $quotation_detail) {
+            $unit = app(UnitConversionService::class)->detailUnitFields($quotation_detail);
             $cart->add([
                 'id'      => $quotation_detail->product_id,
                 'name'    => $quotation_detail->product_name,
-                'qty'     => $quotation_detail->quantity,
+                'qty'     => $unit['quantity'],
                 'price'   => $quotation_detail->price,
                 'weight'  => 1,
-                'options' => [
+                'options' => array_merge([
                     'product_discount' => $quotation_detail->product_discount_amount,
                     'product_discount_type' => $quotation_detail->product_discount_type,
                     'sub_total'   => $quotation_detail->sub_total,
                     'code'        => $quotation_detail->product_code,
                     'stock'       => Product::findOrFail($quotation_detail->product_id)->product_quantity,
                     'product_tax' => $quotation_detail->product_tax_amount,
-                    'unit_price'  => $quotation_detail->unit_price
-                ]
+                    'unit_price'  => $quotation_detail->unit_price,
+                    'unit'        => $unit['unit_short_name'],
+                ], $unit)
             ]);
         }
 
@@ -140,19 +143,19 @@ class QuotationController extends Controller
             ]);
 
             foreach (Cart::instance('quotation')->content() as $cart_item) {
-                QuotationDetails::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                QuotationDetails::create(array_merge([
                     'quotation_id' => $quotation->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
             }
 
             Cart::instance('quotation')->destroy();

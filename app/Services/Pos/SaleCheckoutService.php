@@ -5,6 +5,7 @@ namespace App\Services\Pos;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Support\Collection;
 use Modules\Sale\Entities\Sale;
+use Modules\Sale\Entities\SaleAudit;
 use Modules\Sale\Entities\SaleDetails;
 
 class SaleCheckoutService
@@ -39,12 +40,21 @@ class SaleCheckoutService
                 && $wholesalePrice !== null;
         }
 
+        $conversionFactor = (float) ($options->conversion_factor ?? 1);
+        $baseQuantity = isset($options->base_quantity)
+            ? (float) $options->base_quantity
+            : ((float) $cartItem->qty * $conversionFactor);
+
         return [
             'sale_id' => $sale->id,
             'product_id' => $cartItem->id,
             'product_name' => $cartItem->name,
             'product_code' => $options->code ?? '',
-            'quantity' => $cartItem->qty,
+            'quantity' => round((float) $cartItem->qty, 3),
+            'unit_id' => $options->unit_id ?? null,
+            'unit_short_name' => $options->unit_short_name ?? ($options->unit ?? null),
+            'conversion_factor' => $conversionFactor,
+            'base_quantity' => round($baseQuantity, 3),
             'price' => $this->cents($cartItem->price),
             'unit_price' => $this->cents($options->unit_price ?? $cartItem->price),
             'wholesale_price' => $this->cents($options->wholesale_price ?? 0),
@@ -55,6 +65,25 @@ class SaleCheckoutService
             'product_tax_type' => $options->product_tax_type ?? 'inclusive',
             'is_wholesale' => (bool) $isWholesale,
         ];
+    }
+
+    public function audit(
+        Sale $sale,
+        string $action,
+        ?string $fromStatus = null,
+        ?string $toStatus = null,
+        ?string $reason = null,
+        array $metadata = []
+    ): SaleAudit {
+        return SaleAudit::create([
+            'sale_id' => $sale->id,
+            'action' => $action,
+            'from_status' => $fromStatus,
+            'to_status' => $toStatus,
+            'user_id' => auth()->id(),
+            'reason' => $reason,
+            'metadata' => $metadata ?: null,
+        ]);
     }
 
     public function deductStockForDetails(Collection $details): void

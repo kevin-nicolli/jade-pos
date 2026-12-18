@@ -620,7 +620,7 @@ class SalesAndStockTest extends TestCase
         $this->assertSame(1, (int) $raw->product_tax_type);
     }
 
-    public function test_product_validation_rejects_decimal_quantity_and_missing_unit(): void
+    public function test_product_validation_allows_decimal_kg_and_rejects_decimal_discrete_units(): void
     {
         $category = $this->createCategory();
 
@@ -636,77 +636,107 @@ class SalesAndStockTest extends TestCase
             'product_stock_alert' => 1,
         ];
 
+        // Decimal quantities are allowed for kg units.
         $this->post(route('products.store'), array_merge($base, [
+            'product_quantity' => '2.5',
+        ]))->assertRedirect(route('products.index'));
+
+        $created = Product::where('product_code', 'FLOUR-1')->firstOrFail();
+        $this->assertEquals(2.5, (float) $created->product_quantity);
+
+        // Fractional quantities remain invalid for discrete units such as pc.
+        $this->post(route('products.store'), array_merge($base, [
+            'product_code' => 'FLOUR-2',
+            'product_unit' => 'pc',
             'product_quantity' => 2.5,
         ]))->assertSessionHasErrors('product_quantity');
 
         $this->post(route('products.store'), array_merge($base, [
+            'product_code' => 'FLOUR-3',
+            'product_unit' => 'pc',
             'product_quantity' => '2.5',
         ]))->assertSessionHasErrors('product_quantity');
 
         $this->post(route('products.store'), array_merge($base, [
+            'product_code' => 'FLOUR-4',
             'product_unit' => '',
         ]))->assertSessionHasErrors('product_unit');
 
         $this->post(route('products.store'), array_merge($base, [
+            'product_code' => 'FLOUR-5',
             'product_unit' => 123,
         ]))->assertSessionHasErrors('product_unit');
 
-        $this->assertSame(0, Product::count());
+        $this->assertSame(1, Product::count());
     }
 
-    public function test_unit_metadata_is_not_applied_to_pricing_quantity_or_stock(): void
+    public function test_unit_metadata_applies_explicit_conversion_factor_to_pricing_and_stock(): void
     {
-        $unit = Unit::where('short_name', 'case')->firstOrFail();
-        $unit->update(['operator' => '*', 'operation_value' => 12]);
+        $pc = Unit::where('short_name', 'pc')->firstOrFail();
+        $case = Unit::where('short_name', 'case')->firstOrFail();
+        $case->update(['conversion_factor' => 12]);
 
         $category = $this->createCategory();
         $product = $this->createProduct([
             'category_id' => $category->id,
             'product_name' => 'Unit Test Product',
             'product_code' => 'UNIT-1',
-            'product_unit' => 'case',
+            'product_unit' => 'pc',
             'product_cost' => 5,
             'product_price' => 10,
-            'product_quantity' => 10,
+            'product_quantity' => 60,
             'product_minimum_purchase_as_wholesale' => 99,
             'product_wholesale_price' => 5,
+        ]);
+
+        \Modules\Product\Entities\ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $case->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 12000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
         ]);
 
         $component = Livewire::test(Checkout::class, [
             'cartInstance' => 'sale',
             'customers' => collect(),
         ]);
-        $component->call('productSelected', $product->toArray());
+        $component->call('productSelected', $product->toArray(), $case->id);
 
         $item = Cart::instance('sale')->content()->first();
         $this->assertSame('case', $item->options->unit);
-        $this->assertEquals(10.0, $item->price);
+        $this->assertEquals(120.0, $item->price);
         $this->assertSame(1, $item->qty);
-        $this->assertSame('10.00', Cart::instance('sale')->total());
+        $this->assertEquals(12.0, $item->options->conversion_factor);
+        $this->assertSame('120.00', Cart::instance('sale')->total());
 
         $this->post(route('app.pos.store'), [
             'customer_id' => null,
             'tax_percentage' => 0,
             'discount_percentage' => 0,
             'shipping_amount' => 0,
-            'total_amount' => 10,
-            'paid_amount' => 10,
+            'total_amount' => 120,
+            'paid_amount' => 120,
             'payment_method' => 'Cash',
             'note' => null,
         ])->assertRedirect();
 
         $detail = SaleDetails::firstOrFail();
-        $this->assertSame(1, (int) $detail->quantity);
-        $this->assertSame(1000, (int) DB::table('sale_details')->where('id', $detail->id)->value('price'));
-        // Stock is deducted by the sold quantity (1), not by any unit factor (12).
-        $this->assertSame(9, (int) $product->fresh()->product_quantity);
+        $this->assertSame(1, (int) DB::table('sale_details')->where('id', $detail->id)->value('quantity'));
+        $this->assertSame(12, (int) DB::table('sale_details')->where('id', $detail->id)->value('base_quantity'));
+        $this->assertSame(12000, (int) DB::table('sale_details')->where('id', $detail->id)->value('price'));
+        // Stock is deducted in base units: 1 case = 12 pieces.
+        $this->assertSame(48, (int) $product->fresh()->product_quantity);
     }
 
-    public function test_hold_and_void_routes_do_not_exist_and_pos_always_creates_completed_sale(): void
+    public function test_hold_and_void_routes_exist_and_pos_store_still_creates_completed_sale(): void
     {
-        $this->assertFalse(Route::has('app.pos.hold'));
-        $this->assertFalse(Route::has('app.pos.void'));
+        $this->assertTrue(Route::has('app.pos.hold'));
+        $this->assertTrue(Route::has('app.pos.held'));
+        $this->assertTrue(Route::has('app.pos.resume'));
+        $this->assertTrue(Route::has('app.pos.void'));
         $this->assertFalse(Route::has('pos.hold'));
         $this->assertFalse(Route::has('pos.void'));
 

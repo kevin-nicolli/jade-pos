@@ -114,7 +114,7 @@
                 <tr>
                     <td colspan="2">
                         {{ $saleDetail->product->product_name }}
-                        ({{ $saleDetail->quantity }} x {{ format_currency($saleDetail->price) }})
+                        ({{ rtrim(rtrim(number_format((float) $saleDetail->quantity, 3, '.', ''), '0'), '.') }} x {{ format_currency($saleDetail->price) }})
                     </td>
 
                     @php

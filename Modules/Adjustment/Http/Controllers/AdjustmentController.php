@@ -57,6 +57,8 @@ class AdjustmentController extends Controller
                     'adjustment_id' => $adjustment->id,
                     'product_id' => $id,
                     'quantity' => $request->quantities[$key],
+                    'conversion_factor' => 1,
+                    'base_quantity' => $request->quantities[$key],
                     'type' => $request->types[$key]
                 ]);
 
@@ -147,6 +149,8 @@ class AdjustmentController extends Controller
                     'adjustment_id' => $adjustment->id,
                     'product_id' => $id,
                     'quantity' => $request->quantities[$key],
+                    'conversion_factor' => 1,
+                    'base_quantity' => $request->quantities[$key],
                     'type' => $request->types[$key]
                 ]);
 

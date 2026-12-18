@@ -3,6 +3,7 @@
 namespace Modules\PurchasesReturn\Http\Controllers;
 
 use App\Services\Pos\StockLockService;
+use App\Services\Pos\UnitConversionService;
 use Modules\PurchasesReturn\DataTables\PurchaseReturnsDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
@@ -70,25 +71,25 @@ class PurchasesReturnController extends Controller
             ]);
 
             foreach (Cart::instance('purchase_return')->content() as $cart_item) {
-                PurchaseReturnDetail::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                PurchaseReturnDetail::create(array_merge([
                     'purchase_return_id' => $purchase_return->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
                     $product = $lockedProducts->get($cart_item->id);
                     if ($product) {
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity - (float) $cart_item->qty
+                            'product_quantity' => (float) $product->product_quantity - (float) $unit['base_quantity']
                         ]);
                     }
                 }
@@ -132,21 +133,23 @@ class PurchasesReturnController extends Controller
         $cart = Cart::instance('purchase_return');
 
         foreach ($purchase_return_details as $purchase_return_detail) {
+            $unit = app(UnitConversionService::class)->detailUnitFields($purchase_return_detail);
             $cart->add([
                 'id'      => $purchase_return_detail->product_id,
                 'name'    => $purchase_return_detail->product_name,
-                'qty'     => $purchase_return_detail->quantity,
+                'qty'     => $unit['quantity'],
                 'price'   => $purchase_return_detail->price,
                 'weight'  => 1,
-                'options' => [
+                'options' => array_merge([
                     'product_discount' => $purchase_return_detail->product_discount_amount,
                     'product_discount_type' => $purchase_return_detail->product_discount_type,
                     'sub_total'   => $purchase_return_detail->sub_total,
                     'code'        => $purchase_return_detail->product_code,
                     'stock'       => Product::findOrFail($purchase_return_detail->product_id)->product_quantity,
                     'product_tax' => $purchase_return_detail->product_tax_amount,
-                    'unit_price'  => $purchase_return_detail->unit_price
-                ]
+                    'unit_price'  => $purchase_return_detail->unit_price,
+                    'unit'        => $unit['unit_short_name'],
+                ], $unit)
             ]);
         }
 
@@ -174,8 +177,9 @@ class PurchasesReturnController extends Controller
                 if ($purchase_return->status == 'Shipped' || $purchase_return->status == 'Completed') {
                     $product = $lockedProducts->get($purchase_return_detail->product_id);
                     if ($product) {
+                        $baseQty = app(UnitConversionService::class)->detailBaseQuantity($purchase_return_detail);
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity + (float) $purchase_return_detail->quantity
+                            'product_quantity' => (float) $product->product_quantity + $baseQty
                         ]);
                     }
                 }
@@ -204,25 +208,25 @@ class PurchasesReturnController extends Controller
             ]);
 
             foreach (Cart::instance('purchase_return')->content() as $cart_item) {
-                PurchaseReturnDetail::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                PurchaseReturnDetail::create(array_merge([
                     'purchase_return_id' => $purchase_return->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
                     $product = $lockedProducts->get($cart_item->id);
                     if ($product) {
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity - (float) $cart_item->qty
+                            'product_quantity' => (float) $product->product_quantity - (float) $unit['base_quantity']
                         ]);
                     }
                 }

@@ -3,6 +3,7 @@
 namespace Modules\Purchase\Http\Controllers;
 
 use App\Services\Pos\StockLockService;
+use App\Services\Pos\UnitConversionService;
 use Modules\Purchase\DataTables\PurchaseDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
@@ -72,25 +73,25 @@ class PurchaseController extends Controller
             ]);
 
             foreach (Cart::instance('purchase')->content() as $cart_item) {
-                PurchaseDetail::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                PurchaseDetail::create(array_merge([
                     'purchase_id' => $purchase->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
 
                 if ($request->status == 'Completed') {
                     $product = $lockedProducts->get($cart_item->id);
                     if ($product) {
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                            'product_quantity' => (float) $product->product_quantity + (float) $unit['base_quantity']
                         ]);
                     }
                 }
@@ -136,21 +137,23 @@ class PurchaseController extends Controller
         $cart = Cart::instance('purchase');
 
         foreach ($purchase_details as $purchase_detail) {
+            $unit = app(UnitConversionService::class)->detailUnitFields($purchase_detail);
             $cart->add([
                 'id' => $purchase_detail->product_id,
                 'name' => $purchase_detail->product_name,
-                'qty' => $purchase_detail->quantity,
+                'qty' => $unit['quantity'],
                 'price' => $purchase_detail->price,
                 'weight' => 1,
-                'options' => [
+                'options' => array_merge([
                     'product_discount' => $purchase_detail->product_discount_amount,
                     'product_discount_type' => $purchase_detail->product_discount_type,
                     'sub_total' => $purchase_detail->sub_total,
                     'code' => $purchase_detail->product_code,
                     'stock' => Product::findOrFail($purchase_detail->product_id)->product_quantity,
                     'product_tax' => $purchase_detail->product_tax_amount,
-                    'unit_price' => $purchase_detail->unit_price
-                ]
+                    'unit_price' => $purchase_detail->unit_price,
+                    'unit' => $unit['unit_short_name'],
+                ], $unit)
             ]);
         }
 
@@ -178,8 +181,9 @@ class PurchaseController extends Controller
                 if ($purchase->status == 'Completed') {
                     $product = $lockedProducts->get($purchase_detail->product_id);
                     if ($product) {
+                        $baseQty = app(UnitConversionService::class)->detailBaseQuantity($purchase_detail);
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity - (float) $purchase_detail->quantity
+                            'product_quantity' => (float) $product->product_quantity - $baseQty
                         ]);
                     }
                 }
@@ -207,25 +211,25 @@ class PurchaseController extends Controller
             ]);
 
             foreach (Cart::instance('purchase')->content() as $cart_item) {
-                PurchaseDetail::create([
+                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+                PurchaseDetail::create(array_merge([
                     'purchase_id' => $purchase->id,
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
                     'price' => $cart_item->price * 100,
                     'unit_price' => $cart_item->options->unit_price * 100,
                     'sub_total' => $cart_item->options->sub_total * 100,
                     'product_discount_amount' => $cart_item->options->product_discount * 100,
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => $cart_item->options->product_tax * 100,
-                ]);
+                ], $unit));
 
                 if ($request->status == 'Completed') {
                     $product = $lockedProducts->get($cart_item->id);
                     if ($product) {
                         $product->update([
-                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                            'product_quantity' => (float) $product->product_quantity + (float) $unit['base_quantity']
                         ]);
                     }
                 }

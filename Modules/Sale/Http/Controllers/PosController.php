@@ -2,9 +2,12 @@
 
 namespace Modules\Sale\Http\Controllers;
 
+use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
+use App\Services\Pos\UnitConversionService;
 use Gloudemans\Shoppingcart\Facades\Cart;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +24,9 @@ class PosController extends Controller
     {
         abort_if(Gate::denies('create_pos_sales'), 403);
 
-        Cart::instance('sale')->destroy();
+        if (!session()->pull('pos_keep_cart', false)) {
+            Cart::instance('sale')->destroy();
+        }
 
         $customers = Customer::all();
         $product_categories = Category::all();
@@ -97,5 +102,215 @@ class PosController extends Controller
         }
 
         return redirect()->route($page, $sale->id);
+    }
+
+    public function hold(Request $request)
+    {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
+        $validated = $request->validate([
+            'customer_id' => 'nullable|integer',
+            'tax_percentage' => 'nullable|numeric|min:0',
+            'discount_percentage' => 'nullable|numeric|min:0',
+            'shipping_amount' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|string|max:50',
+            'note' => 'nullable|string|max:1000',
+        ]);
+
+        $cart = Cart::instance('sale');
+        if ($cart->content()->isEmpty()) {
+            session()->flash('message', 'Cart is empty.');
+            return redirect()->route('app.pos.index');
+        }
+
+        $total = (float) $cart->total() + (float) ($validated['shipping_amount'] ?? 0);
+        $totalCents = (int) round($total * 100);
+
+        $sale = DB::transaction(function () use ($request, $validated, $cart, $totalCents) {
+            $checkout = app(SaleCheckoutService::class);
+            $customer = !empty($validated['customer_id'])
+                ? Customer::find($validated['customer_id'])
+                : null;
+
+            $sale = Sale::create([
+                'date' => now()->format('Y-m-d'),
+                'reference' => 'PSL',
+                'customer_id' => $validated['customer_id'] ?? null,
+                'customer_name' => $customer?->customer_name ?? 'N/A',
+                'tax_percentage' => $validated['tax_percentage'] ?? 0,
+                'discount_percentage' => $validated['discount_percentage'] ?? 0,
+                'shipping_amount' => ((float) ($validated['shipping_amount'] ?? 0)) * 100,
+                'paid_amount' => 0,
+                'total_amount' => $totalCents,
+                'due_amount' => $totalCents,
+                'change_amount' => 0,
+                'status' => 'On Hold',
+                'payment_status' => 'Pending',
+                'payment_method' => $validated['payment_method'] ?? 'Cash',
+                'note' => $validated['note'] ?? null,
+                'tax_amount' => $cart->tax() * 100,
+                'discount_amount' => $cart->discount() * 100,
+                'held_at' => now(),
+                'created_by' => auth()->id(),
+            ]);
+
+            $details = $checkout->createDetails($sale, 'sale');
+            $checkout->audit($sale, 'held', null, 'On Hold', null, [
+                'item_count' => $details->count(),
+                'total_cents' => $totalCents,
+            ]);
+
+            $cart->destroy();
+
+            return $sale;
+        });
+
+        toast('Sale put on hold!', 'success');
+
+        return redirect()->route('app.pos.held');
+    }
+
+    public function held()
+    {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
+        $sales = Sale::with('saleDetails')
+            ->where('status', 'On Hold')
+            ->orderByDesc('held_at')
+            ->get();
+
+        return view('sale::pos.held', compact('sales'));
+    }
+
+    public function resume($id)
+    {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
+        $sale = Sale::with('saleDetails')->findOrFail($id);
+
+        if ($sale->status !== 'On Hold') {
+            toast('Only held sales can be resumed.', 'error');
+            return redirect()->route('app.pos.held');
+        }
+
+        DB::transaction(function () use ($sale) {
+            $cart = Cart::instance('sale');
+            $cart->destroy();
+
+            $units = app(UnitConversionService::class);
+            $pricing = app(PosPricingCalculator::class);
+
+            foreach ($sale->saleDetails as $detail) {
+                $product = $detail->product;
+                if (!$product) {
+                    continue;
+                }
+
+                $unitInfo = $units->resolveProductUnit($product, $detail->unit_id, $detail->unit_short_name);
+                $qty = $units->normalizeQuantity($detail->quantity, $unitInfo);
+                $lineDiscount = (float) $detail->product_discount_amount;
+                $perUnitDiscount = $qty > 0 ? $lineDiscount / $qty : 0;
+
+                $calc = $pricing->calculate(
+                    $product,
+                    'sale',
+                    $qty,
+                    $perUnitDiscount,
+                    'fixed',
+                    null,
+                    $unitInfo
+                );
+
+                $cart->add([
+                    'id' => $product->id,
+                    'name' => $detail->product_name,
+                    'qty' => $qty,
+                    'price' => $calc['price'],
+                    'weight' => 1,
+                    'options' => [
+                        'product_discount' => $calc['product_discount'],
+                        'product_discount_type' => 'fixed',
+                        'sub_total' => $calc['sub_total'],
+                        'code' => $detail->product_code ?? '',
+                        'stock' => $product->product_quantity,
+                        'unit' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
+                        'unit_id' => $unitInfo['unit_id'] ?? $detail->unit_id,
+                        'unit_short_name' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
+                        'conversion_factor' => $unitInfo['conversion_factor'] ?? 1,
+                        'base_quantity' => $calc['base_quantity'],
+                        'allow_decimal' => $unitInfo['allow_decimal'] ?? false,
+                        'product_tax' => $calc['product_tax'],
+                        'unit_price' => $calc['unit_price'],
+                        'base_price' => $calc['base_price'],
+                        'wholesale_min_qty' => $calc['wholesale_min_qty'] ?? null,
+                        'wholesale_price' => $calc['wholesale_price'] ?? null,
+                        'is_wholesale' => $calc['is_wholesale'],
+                    ],
+                ]);
+            }
+
+            if ((float) $sale->tax_percentage > 0) {
+                $cart->setGlobalTax((int) $sale->tax_percentage);
+            }
+            if ((float) $sale->discount_percentage > 0) {
+                $cart->setGlobalDiscount((int) $sale->discount_percentage);
+            }
+
+            $previous = $sale->status;
+            $sale->update([
+                'status' => 'Resumed',
+                'resumed_at' => now(),
+            ]);
+
+            app(SaleCheckoutService::class)->audit($sale, 'resumed', $previous, 'Resumed');
+        });
+
+        session()->put('pos_keep_cart', true);
+        toast('Held sale resumed.', 'success');
+
+        return redirect()->route('app.pos.index');
+    }
+
+    public function void($id, Request $request)
+    {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:1000',
+        ]);
+
+        $alreadyVoided = false;
+
+        DB::transaction(function () use ($id, $validated, &$alreadyVoided) {
+            $sale = Sale::whereKey($id)->lockForUpdate()->firstOrFail();
+            $checkout = app(SaleCheckoutService::class);
+
+            if ($sale->voided_at !== null || $sale->status === 'Void') {
+                $alreadyVoided = true;
+                return;
+            }
+
+            $previous = $sale->status;
+            if (in_array($previous, ['Shipped', 'Completed'], true)) {
+                $checkout->restoreStockForSale($sale);
+            }
+
+            $sale->update([
+                'status' => 'Void',
+                'voided_at' => now(),
+                'voided_by' => auth()->id(),
+                'void_reason' => $validated['reason'] ?? null,
+            ]);
+
+            $checkout->audit($sale, 'voided', $previous, 'Void', $validated['reason'] ?? null);
+        });
+
+        if ($alreadyVoided) {
+            toast('Sale is already voided.', 'error');
+        } else {
+            toast('Sale voided!', 'success');
+        }
+
+        return redirect()->back();
     }
 }
