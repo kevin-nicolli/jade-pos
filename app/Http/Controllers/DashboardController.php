@@ -6,27 +6,21 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Expense\Entities\Expense;
 use Modules\Purchase\Entities\Purchase;
-use Modules\Purchase\Entities\PurchasePayment;
-use Modules\PurchasesReturn\Entities\PurchaseReturn;
-use Modules\PurchasesReturn\Entities\PurchaseReturnPayment;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SaleDetails;
-use Modules\Sale\Entities\SalePayment;
 use Modules\SalesReturn\Entities\SaleReturn;
-use Modules\SalesReturn\Entities\SaleReturnPayment;
 
 class DashboardController extends Controller
 {
-
     public function index()
     {
         $sales = Sale::completed()->sum('total_amount');
         $sale_returns = SaleReturn::completed()->sum('total_amount');
-        $prev_sales = Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
-        $prev_sale_returns = SaleReturn::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
-        $purchase_returns = PurchaseReturn::completed()->sum('total_amount');
+        $prev_sales = Sale::completed()->whereMonth('date', date('m', strtotime('-1 months')))
+            ->whereYear('date', date('Y', strtotime('-1 months')))->sum('total_amount');
+        $prev_sale_returns = SaleReturn::completed()->whereMonth('date', date('m', strtotime('-1 months')))
+            ->whereYear('date', date('Y', strtotime('-1 months')))->sum('total_amount');
+        $purchase_returns = \Modules\PurchasesReturn\Entities\PurchaseReturn::completed()->sum('total_amount');
         $product_costs = 0;
         $prev_product_costs = 0;
 
@@ -38,8 +32,8 @@ class DashboardController extends Controller
             }
         }
 
-        foreach (Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-                     ->whereYear('date', date('Y', strtotime("-1 months")))->with('saleDetails')->get() as $prev_sale) {
+        foreach (Sale::completed()->whereMonth('date', date('m', strtotime('-1 months')))
+                     ->whereYear('date', date('Y', strtotime('-1 months')))->with('saleDetails')->get() as $prev_sale) {
             foreach ($prev_sale->saleDetails as $saleDetail) {
                 if (!is_null($saleDetail->product)) {
                     $prev_product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
@@ -52,42 +46,43 @@ class DashboardController extends Controller
         $profit = $revenue - $product_costs;
         $prev_profit = $prev_revenue - $prev_product_costs;
 
-        $top_products = SaleDetails::select([
-                'products.id',
-                'products.product_name',
-                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
-                DB::raw("SUM(products.product_price - products.product_cost) AS profit"),
-                DB::raw("SUM(sale_details.quantity) AS total_quantity"),
-                'products.product_unit',
-            ])
+        $top_products = DB::table('sale_details')
             ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
             ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->where('sales.deleted_at', null)
-            ->where('status', 'Completed')
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->groupBy('product_id', 'product_name', 'product_unit')
+            ->whereNull('sales.deleted_at')
+            ->where('sales.status', 'Completed')
+            ->whereMonth('sales.date', date('m'))
+            ->whereYear('sales.date', date('Y'))
+            ->select([
+                'products.id',
+                'products.product_name',
+                'products.product_unit',
+                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
+                DB::raw('SUM((sale_details.price - products.product_cost) * sale_details.quantity) AS profit'),
+                DB::raw('SUM(sale_details.quantity) AS total_quantity'),
+            ])
+            ->groupBy('products.id', 'products.product_name', 'products.product_unit')
             ->orderByDesc('profit')
             ->limit(25)
             ->get();
 
-
-        $top_categories = SaleDetails::select([
-                'categories.category_name',
-                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
-                DB::raw("SUM(products.product_price - products.product_cost) AS profit")
-            ])
+        $top_categories = DB::table('sale_details')
             ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
             ->join('products', 'sale_details.product_id', '=', 'products.id')
             ->join('categories', 'products.category_id', '=', 'categories.id')
-            ->where('sales.deleted_at', null)
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->groupBy('category_name')
+            ->whereNull('sales.deleted_at')
+            ->where('sales.status', 'Completed')
+            ->whereMonth('sales.date', date('m'))
+            ->whereYear('sales.date', date('Y'))
+            ->select([
+                'categories.category_name',
+                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
+                DB::raw('SUM((sale_details.price - products.product_cost) * sale_details.quantity) AS profit'),
+            ])
+            ->groupBy('categories.category_name')
             ->orderByDesc('profit')
             ->limit(5)
             ->get();
-
 
         return view('dashboard', [
             'revenue' => $revenue,
@@ -97,10 +92,9 @@ class DashboardController extends Controller
             'profit' => $profit,
             'prev_profit' => $prev_profit,
             'top_products' => $top_products,
-            'top_categories' => $top_categories
+            'top_categories' => $top_categories,
         ]);
     }
-
 
     public function currentMonthChart()
     {
@@ -119,23 +113,34 @@ class DashboardController extends Controller
         return response()->json([
             'sales' => $currentMonthSales,
             'purchases' => $currentMonthPurchases,
-            'expenses' => $currentMonthExpenses
+            'expenses' => $currentMonthExpenses,
         ]);
     }
-
 
     public function currentTopProducts()
     {
         abort_if(!request()->ajax(), 404);
 
-        $currentMonthTopProducts = DB::table('sales')
-            ->join('sale_details', 'sales.id', '=', 'sale_details.sales_id')
-            ->where('status', 'Completed')
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->sum('quantity');
+        $currentMonthTopProducts = DB::table('sale_details')
+            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
+            ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->whereNull('sales.deleted_at')
+            ->where('sales.status', 'Completed')
+            ->whereMonth('sales.date', date('m'))
+            ->whereYear('sales.date', date('Y'))
+            ->select([
+                'products.id',
+                'products.product_name',
+                'products.product_unit',
+                DB::raw('SUM(sale_details.quantity) AS total_quantity'),
+                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
+            ])
+            ->groupBy('products.id', 'products.product_name', 'products.product_unit')
+            ->orderByDesc('total_quantity')
+            ->limit(10)
+            ->get();
 
-        dd($currentMonthTopProducts);
+        return response()->json(['data' => $currentMonthTopProducts]);
     }
 
     public function salesPurchasesChart()
@@ -145,103 +150,36 @@ class DashboardController extends Controller
         $sales = $this->salesChartData();
         $purchases = $this->purchasesChartData();
         $expenses = $this->expensesChartData();
-        return response()->json(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]);
+
+        return response()->json([
+            'sales' => $sales->getData(true),
+            'purchases' => $purchases->getData(true),
+            'expenses' => $expenses->getData(true),
+        ]);
     }
 
     public function salesChartData()
     {
-        $dates = collect();
-        foreach (range(-6, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
+        $dates = $this->dateBuckets(7, 'd-m-y');
+        $sales = $this->dailyTotals('sales', 'total_amount', 'Completed', 7);
 
-        $date_range = Carbon::today()->subDays(6);
-
-        $sales = Sale::where('status', 'Completed')
-            ->where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(total_amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($sales);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
+        return response()->json($this->chartPayload($dates, $sales));
     }
 
     public function purchasesChartData()
     {
-        $dates = collect();
-        foreach (range(-6, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
+        $dates = $this->dateBuckets(7, 'd-m-y');
+        $purchases = $this->dailyTotals('purchases', 'total_amount', 'Completed', 7);
 
-        $date_range = Carbon::today()->subDays(6);
-
-        $purchases = Purchase::where('status', 'Completed')
-            ->where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(total_amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($purchases);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
+        return response()->json($this->chartPayload($dates, $purchases));
     }
 
     public function expensesChartData()
     {
-        $dates = collect();
-        foreach (range(-5, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
+        $dates = $this->dateBuckets(6, 'd-m-y');
+        $expenses = $this->dailyTotals('expenses', 'amount', null, 6);
 
-        $date_range = Carbon::today()->subDays(5);
-
-        $expenses = Expense::where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($expenses);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
-
+        return response()->json($this->chartPayload($dates, $expenses));
     }
 
     public function paymentChart()
@@ -254,47 +192,13 @@ class DashboardController extends Controller
             $dates->put($date, 0);
         }
 
-        $date_range = Carbon::today()->subYear()->format('Y-m-d');
+        $date_range = Carbon::today()->subYear()->toDateString();
 
-        $sale_payments = SalePayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $sale_return_payments = SaleReturnPayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $purchase_payments = PurchasePayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $purchase_return_payments = PurchaseReturnPayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $expenses = Expense::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
+        $sale_payments = $this->monthlyTotals('sale_payments', 'amount', $date_range, true);
+        $sale_return_payments = $this->monthlyTotals('sale_return_payments', 'amount', $date_range);
+        $purchase_payments = $this->monthlyTotals('purchase_payments', 'amount', $date_range);
+        $purchase_return_payments = $this->monthlyTotals('purchase_return_payments', 'amount', $date_range);
+        $expenses = $this->monthlyTotals('expenses', 'amount', $date_range, true);
 
         $payment_received = array_merge_numeric_values($sale_payments, $purchase_return_payments);
         $payment_sent = array_merge_numeric_values($purchase_payments, $sale_return_payments, $expenses);
@@ -320,5 +224,67 @@ class DashboardController extends Controller
             'payment_received' => $received_payments,
             'months' => $months,
         ]);
+    }
+
+    private function dateBuckets(int $days, string $format)
+    {
+        $dates = collect();
+        foreach (range(-($days - 1), 0) as $i) {
+            $date = Carbon::today()->addDays($i)->format($format);
+            $dates->put($date, 0);
+        }
+
+        return $dates;
+    }
+
+    private function dailyTotals(string $table, string $amountColumn, ?string $status, int $days): array
+    {
+        $start = Carbon::today()->subDays($days - 1)->toDateString();
+
+        $query = DB::table($table)
+            ->whereNull('deleted_at')
+            ->where('date', '>=', $start);
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        $totals = [];
+        foreach ($query->get(['date', $amountColumn]) as $row) {
+            $key = Carbon::parse($row->date)->format('d-m-y');
+            $totals[$key] = ($totals[$key] ?? 0) + (int) $row->{$amountColumn};
+        }
+
+        return $totals;
+    }
+
+    private function monthlyTotals(string $table, string $amountColumn, string $dateRange, bool $softDeletes = false): array
+    {
+        $query = DB::table($table)->where('date', '>=', $dateRange);
+        if ($softDeletes) {
+            $query->whereNull('deleted_at');
+        }
+
+        $totals = [];
+        foreach ($query->get(['date', $amountColumn]) as $row) {
+            $key = Carbon::parse($row->date)->format('m-Y');
+            $totals[$key] = ($totals[$key] ?? 0) + ((int) $row->{$amountColumn} / 100);
+        }
+
+        return $totals;
+    }
+
+    private function chartPayload($dates, array $totals): array
+    {
+        $merged = $dates->merge($totals);
+        $data = [];
+        $days = [];
+
+        foreach ($merged as $key => $value) {
+            $data[] = $value / 100;
+            $days[] = $key;
+        }
+
+        return ['data' => $data, 'days' => $days];
     }
 }
