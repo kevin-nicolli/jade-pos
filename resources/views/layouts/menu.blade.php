@@ -1,342 +1,155 @@
-<li class="c-sidebar-nav-item {{ request()->routeIs('home') ? 'c-active' : '' }}">
-    <a class="c-sidebar-nav-link" href="{{ route('home') }}">
-        <i class="c-sidebar-nav-icon bi bi-house" style="line-height: 1;"></i> Home
-    </a>
-</li>
+@php
+    $navClass = fn (bool $active) => 'admin-nav-link'.($active ? ' is-active' : '');
+    $groupClass = 'admin-nav-group-label px-3 pb-1.5 pt-4 text-[10px] font-bold uppercase tracking-[0.14em] text-stone-500 first:pt-1';
+@endphp
 
-@can('access_dashboard')
-<li class="c-sidebar-nav-item {{ request()->routeIs('dashboard') ? 'c-active' : '' }}">
-    <a class="c-sidebar-nav-link" href="{{ route('dashboard') }}">
-        <i class="c-sidebar-nav-icon bi bi-pie-chart" style="line-height: 1;"></i> Dashboard
+<div class="space-y-0.5">
+    <div class="{{ $groupClass }}">Overview</div>
+    <a href="{{ route('home') }}" class="{{ $navClass(request()->routeIs('home')) }}" @if(request()->routeIs('home')) aria-current="page" @endif>
+        <x-ui.icon name="home" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Launcher</span>
     </a>
-</li>
-@endcan
+    @can('access_dashboard')
+        <a href="{{ route('dashboard') }}" class="{{ $navClass(request()->routeIs('dashboard')) }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
+            <x-ui.icon name="dashboard" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Dashboard</span>
+        </a>
+    @endcan
 
-@can('access_products')
-<li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('products.*') || request()->routeIs('product-categories.*') ? 'c-show' : '' }}">
-    <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-        <i class="c-sidebar-nav-icon bi bi-journal-bookmark" style="line-height: 1;"></i> Products
-    </a>
-    <ul class="c-sidebar-nav-dropdown-items">
+    @can('access_products')
+        <div class="{{ $groupClass }}">Catalog</div>
+        <a href="{{ route('products.index') }}" class="{{ $navClass(request()->routeIs('products.*')) }}" @if(request()->routeIs('products.*')) aria-current="page" @endif>
+            <x-ui.icon name="package" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Products</span>
+        </a>
         @can('access_product_categories')
-        <li class="c-sidebar-nav-item">
-            <a class="c-sidebar-nav-link {{ request()->routeIs('product-categories.*') ? 'c-active' : '' }}" href="{{ route('product-categories.index') }}">
-                <i class="c-sidebar-nav-icon bi bi-collection" style="line-height: 1;"></i> Categories
+            <a href="{{ route('product-categories.index') }}" class="{{ $navClass(request()->routeIs('product-categories.*')) }}" @if(request()->routeIs('product-categories.*')) aria-current="page" @endif>
+                <x-ui.icon name="tags" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Categories</span>
             </a>
-        </li>
         @endcan
-        @can('create_products')
-        <li class="c-sidebar-nav-item">
-            <a class="c-sidebar-nav-link {{ request()->routeIs('products.create') ? 'c-active' : '' }}" href="{{ route('products.create') }}">
-                <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Product
-            </a>
-        </li>
-        @endcan
-        <li class="c-sidebar-nav-item">
-            <a class="c-sidebar-nav-link {{ request()->routeIs('products.index') ? 'c-active' : '' }}" href="{{ route('products.index') }}">
-                <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Products
-            </a>
-        </li>
         @can('print_barcodes')
-           <li class="c-sidebar-nav-item">
-               <a class="c-sidebar-nav-link {{ request()->routeIs('barcode.print') ? 'c-active' : '' }}" href="{{ route('barcode.print') }}">
-                   <i class="c-sidebar-nav-icon bi bi-printer" style="line-height: 1;"></i> Print Barcode
-               </a>
-           </li>
+            <a href="{{ route('barcode.print') }}" class="{{ $navClass(request()->routeIs('barcode.print')) }}" @if(request()->routeIs('barcode.print')) aria-current="page" @endif>
+                <x-ui.icon name="barcode" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Print Barcode</span>
+            </a>
         @endcan
-    </ul>
-</li>
-@endcan
-
-@can('access_adjustments')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('adjustments.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-clipboard-check" style="line-height: 1;"></i> Stock Adjustments
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            @can('create_adjustments')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('adjustments.create') ? 'c-active' : '' }}" href="{{ route('adjustments.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Adjustment
-                    </a>
-                </li>
-            @endcan
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('adjustments.index') ? 'c-active' : '' }}" href="{{ route('adjustments.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Adjustments
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_quotations')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('quotations.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-receipt" style="line-height: 1;"></i> Quotations
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            @can('create_adjustments')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('quotations.create') ? 'c-active' : '' }}" href="{{ route('quotations.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Quotation
-                    </a>
-                </li>
-            @endcan
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('quotations.index') ? 'c-active' : '' }}" href="{{ route('quotations.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Quotations
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_purchases')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('purchases.*') || request()->routeIs('purchase-payments*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-bag" style="line-height: 1;"></i> Purchases
-        </a>
-        @can('create_purchase')
-            <ul class="c-sidebar-nav-dropdown-items">
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('purchases.create') ? 'c-active' : '' }}" href="{{ route('purchases.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Purchase
-                    </a>
-                </li>
-            </ul>
+        @can('access_adjustments')
+            <div class="{{ $groupClass }}">Inventory</div>
+            <a href="{{ route('adjustments.index') }}" class="{{ $navClass(request()->routeIs('adjustments.*')) }}" @if(request()->routeIs('adjustments.*')) aria-current="page" @endif>
+                <x-ui.icon name="clipboard" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Stock Adjustments</span>
+            </a>
         @endcan
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('purchases.index') ? 'c-active' : '' }}" href="{{ route('purchases.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Purchases
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
+    @endcan
 
-@can('access_purchase_returns')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('purchase-returns.*') || request()->routeIs('purchase-return-payments.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-arrow-return-right" style="line-height: 1;"></i> Purchase Returns
-        </a>
-        @can('create_purchase_returns')
-            <ul class="c-sidebar-nav-dropdown-items">
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('purchase-returns.create') ? 'c-active' : '' }}" href="{{ route('purchase-returns.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Purchase Return
-                    </a>
-                </li>
-            </ul>
+    @canany(['access_sales', 'access_sale_returns', 'access_quotations'])
+        <div class="{{ $groupClass }}">Sales &amp; Returns</div>
+        @can('access_sales')
+            <a href="{{ route('sales.index') }}" class="{{ $navClass(request()->routeIs('sales.*') || request()->routeIs('sale-payments.*') || request()->routeIs('app.pos.held')) }}" @if(request()->routeIs('sales.*') || request()->routeIs('sale-payments.*')) aria-current="page" @endif>
+                <x-ui.icon name="cart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Sales</span>
+            </a>
         @endcan
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('purchase-returns.index') ? 'c-active' : '' }}" href="{{ route('purchase-returns.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Purchase Returns
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_sales')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('sales.*') || request()->routeIs('sale-payments*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-cart-check" style="line-height: 1;"></i> Sales
-        </a>
-        @can('create_sales')
-            <ul class="c-sidebar-nav-dropdown-items">
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('sales.create') ? 'c-active' : '' }}" href="{{ route('sales.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Sale
-                    </a>
-                </li>
-            </ul>
+        @can('access_sale_returns')
+            <a href="{{ route('sale-returns.index') }}" class="{{ $navClass(request()->routeIs('sale-returns.*') || request()->routeIs('sale-return-payments.*')) }}" @if(request()->routeIs('sale-returns.*') || request()->routeIs('sale-return-payments.*')) aria-current="page" @endif>
+                <x-ui.icon name="return" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Sale Returns</span>
+            </a>
         @endcan
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('sales.index') ? 'c-active' : '' }}" href="{{ route('sales.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Sales
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_sale_returns')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('sale-returns.*') || request()->routeIs('sale-return-payments.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-arrow-return-left" style="line-height: 1;"></i> Sale Returns
-        </a>
-        @can('create_sale_returns')
-            <ul class="c-sidebar-nav-dropdown-items">
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('sale-returns.create') ? 'c-active' : '' }}" href="{{ route('sale-returns.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Sale Return
-                    </a>
-                </li>
-            </ul>
+        @can('access_quotations')
+            <a href="{{ route('quotations.index') }}" class="{{ $navClass(request()->routeIs('quotations.*') || request()->routeIs('quotation-sales.*')) }}" @if(request()->routeIs('quotations.*') || request()->routeIs('quotation-sales.*')) aria-current="page" @endif>
+                <x-ui.icon name="document" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Quotations</span>
+            </a>
         @endcan
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('sale-returns.index') ? 'c-active' : '' }}" href="{{ route('sale-returns.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Sale Returns
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_expenses')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('expenses.*') || request()->routeIs('expense-categories.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-wallet2" style="line-height: 1;"></i> Expenses
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            @can('access_expense_categories')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('expense-categories.*') ? 'c-active' : '' }}" href="{{ route('expense-categories.index') }}">
-                        <i class="c-sidebar-nav-icon bi bi-collection" style="line-height: 1;"></i> Categories
-                    </a>
-                </li>
-            @endcan
-            @can('create_expenses')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('expenses.create') ? 'c-active' : '' }}" href="{{ route('expenses.create') }}">
-                        <i class="c-sidebar-nav-icon bi bi-journal-plus" style="line-height: 1;"></i> Create Expense
-                    </a>
-                </li>
-            @endcan
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('expenses.index') ? 'c-active' : '' }}" href="{{ route('expenses.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-journals" style="line-height: 1;"></i> All Expenses
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@canany(['access_customers', 'access_suppliers'])
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('customers.*') || request()->routeIs('suppliers.*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-people" style="line-height: 1;"></i> Parties
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            @can('access_customers')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('customers.*') ? 'c-active' : '' }}" href="{{ route('customers.index') }}">
-                        <i class="c-sidebar-nav-icon bi bi-people-fill" style="line-height: 1;"></i> Customers
-                    </a>
-                </li>
-            @endcan
-            @can('access_suppliers')
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('suppliers.*') ? 'c-active' : '' }}" href="{{ route('suppliers.index') }}">
-                        <i class="c-sidebar-nav-icon bi bi-people-fill" style="line-height: 1;"></i> Suppliers
-                    </a>
-                </li>
-            @endcan
-        </ul>
-    </li>
-@endcanany
-
-@can('access_reports')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('*-report.index') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-graph-up" style="line-height: 1;"></i> Reports
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('profit-loss-report.index') ? 'c-active' : '' }}" href="{{ route('profit-loss-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Profit / Loss Report
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('payments-report.index') ? 'c-active' : '' }}" href="{{ route('payments-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Payments Report
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('sales-report.index') ? 'c-active' : '' }}" href="{{ route('sales-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Sales Report
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('purchases-report.index') ? 'c-active' : '' }}" href="{{ route('purchases-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Purchases Report
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('sales-return-report.index') ? 'c-active' : '' }}" href="{{ route('sales-return-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Sales Return Report
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('purchases-return-report.index') ? 'c-active' : '' }}" href="{{ route('purchases-return-report.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-clipboard-data" style="line-height: 1;"></i> Purchases Return Report
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_user_management')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('roles*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-people" style="line-height: 1;"></i> User Management
-        </a>
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('users.create') ? 'c-active' : '' }}" href="{{ route('users.create') }}">
-                    <i class="c-sidebar-nav-icon bi bi-person-plus" style="line-height: 1;"></i> Create User
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('users*') ? 'c-active' : '' }}" href="{{ route('users.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-person-lines-fill" style="line-height: 1;"></i> All Users
-                </a>
-            </li>
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('roles*') ? 'c-active' : '' }}" href="{{ route('roles.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-key" style="line-height: 1;"></i> Roles & Permissions
-                </a>
-            </li>
-        </ul>
-    </li>
-@endcan
-
-@can('access_currencies|access_settings')
-    <li class="c-sidebar-nav-item c-sidebar-nav-dropdown {{ request()->routeIs('currencies*') || request()->routeIs('units*') ? 'c-show' : '' }}">
-        <a class="c-sidebar-nav-link c-sidebar-nav-dropdown-toggle" href="#">
-            <i class="c-sidebar-nav-icon bi bi-gear" style="line-height: 1;"></i> Settings
-        </a>
-        @can('access_units')
-            <ul class="c-sidebar-nav-dropdown-items">
-                <li class="c-sidebar-nav-item">
-                    <a class="c-sidebar-nav-link {{ request()->routeIs('units*') ? 'c-active' : '' }}" href="{{ route('units.index') }}">
-                        <i class="c-sidebar-nav-icon bi bi-calculator" style="line-height: 1;"></i> Units
-                    </a>
-                </li>
-            </ul>
+        @can('access_sales')
+            <a href="{{ route('app.pos.held') }}" class="{{ $navClass(request()->routeIs('app.pos.held')) }}" @if(request()->routeIs('app.pos.held')) aria-current="page" @endif>
+                <x-ui.icon name="inbox" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Held Sales</span>
+            </a>
         @endcan
-        @can('access_currencies')
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('currencies*') ? 'c-active' : '' }}" href="{{ route('currencies.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-cash-stack" style="line-height: 1;"></i> Currencies
-                </a>
-            </li>
-        </ul>
+    @endcanany
+
+    @canany(['access_purchases', 'access_purchase_returns'])
+        <div class="{{ $groupClass }}">Purchases</div>
+        @can('access_purchases')
+            <a href="{{ route('purchases.index') }}" class="{{ $navClass(request()->routeIs('purchases.*') || request()->routeIs('purchase-payments.*')) }}" @if(request()->routeIs('purchases.*') || request()->routeIs('purchase-payments.*')) aria-current="page" @endif>
+                <x-ui.icon name="truck" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Purchases</span>
+            </a>
         @endcan
-        @can('access_settings')
-        <ul class="c-sidebar-nav-dropdown-items">
-            <li class="c-sidebar-nav-item">
-                <a class="c-sidebar-nav-link {{ request()->routeIs('settings*') ? 'c-active' : '' }}" href="{{ route('settings.index') }}">
-                    <i class="c-sidebar-nav-icon bi bi-sliders" style="line-height: 1;"></i> System Settings
-                </a>
-            </li>
-        </ul>
+        @can('access_purchase_returns')
+            <a href="{{ route('purchase-returns.index') }}" class="{{ $navClass(request()->routeIs('purchase-returns.*') || request()->routeIs('purchase-return-payments.*')) }}" @if(request()->routeIs('purchase-returns.*') || request()->routeIs('purchase-return-payments.*')) aria-current="page" @endif>
+                <x-ui.icon name="return" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Purchase Returns</span>
+            </a>
         @endcan
-    </li>
-@endcan
+    @endcanany
+
+    @canany(['access_customers', 'access_suppliers'])
+        <div class="{{ $groupClass }}">People</div>
+        @can('access_customers')
+            <a href="{{ route('customers.index') }}" class="{{ $navClass(request()->routeIs('customers.*')) }}" @if(request()->routeIs('customers.*')) aria-current="page" @endif>
+                <x-ui.icon name="users" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Customers</span>
+            </a>
+        @endcan
+        @can('access_suppliers')
+            <a href="{{ route('suppliers.index') }}" class="{{ $navClass(request()->routeIs('suppliers.*')) }}" @if(request()->routeIs('suppliers.*')) aria-current="page" @endif>
+                <x-ui.icon name="truck" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Suppliers</span>
+            </a>
+        @endcan
+    @endcanany
+
+    @canany(['access_expenses', 'access_expense_categories'])
+        <div class="{{ $groupClass }}">Expenses</div>
+        @can('access_expenses')
+            <a href="{{ route('expenses.index') }}" class="{{ $navClass(request()->routeIs('expenses.*')) }}" @if(request()->routeIs('expenses.*')) aria-current="page" @endif>
+                <x-ui.icon name="wallet" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Expenses</span>
+            </a>
+        @endcan
+        @can('access_expense_categories')
+            <a href="{{ route('expense-categories.index') }}" class="{{ $navClass(request()->routeIs('expense-categories.*')) }}" @if(request()->routeIs('expense-categories.*')) aria-current="page" @endif>
+                <x-ui.icon name="tags" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Expense Categories</span>
+            </a>
+        @endcan
+    @endcanany
+
+    @can('access_reports')
+        <div class="{{ $groupClass }}">Reports</div>
+        <a href="{{ route('profit-loss-report.index') }}" class="{{ $navClass(request()->routeIs('profit-loss-report.*')) }}" @if(request()->routeIs('profit-loss-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="chart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Profit / Loss</span>
+        </a>
+        <a href="{{ route('sales-report.index') }}" class="{{ $navClass(request()->routeIs('sales-report.*')) }}" @if(request()->routeIs('sales-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="chart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Sales Report</span>
+        </a>
+        <a href="{{ route('purchases-report.index') }}" class="{{ $navClass(request()->routeIs('purchases-report.*')) }}" @if(request()->routeIs('purchases-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="chart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Purchases Report</span>
+        </a>
+        <a href="{{ route('sales-return-report.index') }}" class="{{ $navClass(request()->routeIs('sales-return-report.*')) }}" @if(request()->routeIs('sales-return-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="chart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Sales Return Report</span>
+        </a>
+        <a href="{{ route('purchases-return-report.index') }}" class="{{ $navClass(request()->routeIs('purchases-return-report.*')) }}" @if(request()->routeIs('purchases-return-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="chart" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Purchases Return Report</span>
+        </a>
+        <a href="{{ route('payments-report.index') }}" class="{{ $navClass(request()->routeIs('payments-report.*')) }}" @if(request()->routeIs('payments-report.*')) aria-current="page" @endif>
+            <x-ui.icon name="coins" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Payments Report</span>
+        </a>
+    @endcan
+
+    <div class="{{ $groupClass }}">System</div>
+    @can('access_user_management')
+        <a href="{{ route('users.index') }}" class="{{ $navClass(request()->routeIs('users.*')) }}" @if(request()->routeIs('users.*')) aria-current="page" @endif>
+            <x-ui.icon name="user" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Users</span>
+        </a>
+        <a href="{{ route('roles.index') }}" class="{{ $navClass(request()->routeIs('roles.*')) }}" @if(request()->routeIs('roles.*')) aria-current="page" @endif>
+            <x-ui.icon name="shield" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Roles &amp; Permissions</span>
+        </a>
+    @endcan
+    @can('access_units')
+        <a href="{{ route('units.index') }}" class="{{ $navClass(request()->routeIs('units.*')) }}" @if(request()->routeIs('units.*')) aria-current="page" @endif>
+            <x-ui.icon name="ruler" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Units</span>
+        </a>
+    @endcan
+    @can('access_currencies')
+        <a href="{{ route('currencies.index') }}" class="{{ $navClass(request()->routeIs('currencies.*')) }}" @if(request()->routeIs('currencies.*')) aria-current="page" @endif>
+            <x-ui.icon name="coins" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Currencies</span>
+        </a>
+    @endcan
+    @can('access_settings')
+        <a href="{{ route('settings.index') }}" class="{{ $navClass(request()->routeIs('settings.*')) }}" @if(request()->routeIs('settings.*')) aria-current="page" @endif>
+            <x-ui.icon name="settings" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">System Settings</span>
+        </a>
+    @endcan
+    <a href="{{ route('profile.edit') }}" class="{{ $navClass(request()->routeIs('profile.*')) }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif>
+        <x-ui.icon name="user-circle" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">My Profile</span>
+    </a>
+</div>
