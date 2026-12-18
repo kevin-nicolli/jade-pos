@@ -2,33 +2,66 @@
 
 namespace Modules\Sale\Entities;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+#[Table('sales')]
+#[Fillable([
+    'date',
+    'reference',
+    'client_uuid',
+    'customer_id',
+    'customer_name',
+    'tax_percentage',
+    'tax_amount',
+    'discount_percentage',
+    'discount_amount',
+    'shipping_amount',
+    'paid_amount',
+    'total_amount',
+    'due_amount',
+    'change_amount',
+    'status',
+    'payment_status',
+    'payment_method',
+    'note',
+    'held_at',
+    'resumed_at',
+    'voided_at',
+    'voided_by',
+    'void_reason',
+    'created_by',
+    'updated_by',
+])]
 class Sale extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $guarded = [];
-
-    public function saleDetails() {
+    public function saleDetails()
+    {
         return $this->hasMany(SaleDetails::class, 'sale_id', 'id');
     }
 
-    public function salePayments() {
+    public function salePayments()
+    {
         return $this->hasMany(SalePayment::class, 'sale_id', 'id');
     }
 
-    public function saleAudits() {
+    public function saleAudits()
+    {
         return $this->hasMany(SaleAudit::class, 'sale_id', 'id');
     }
 
-    public function audits() {
+    public function audits()
+    {
         return $this->saleAudits();
     }
 
-    public static function boot() {
+    public static function boot()
+    {
         parent::boot();
 
         static::creating(function ($model) {
@@ -37,23 +70,27 @@ class Sale extends Model
         });
     }
 
-    public function scopeCompleted($query) {
+    public function scopeCompleted($query)
+    {
         return $query->where('status', 'Completed');
     }
 
-    public function getShippingAmountAttribute($value) {
+    public function getShippingAmountAttribute($value)
+    {
         return $value / 100;
     }
 
-    public function getPaidAmountAttribute($value) {
+    public function getPaidAmountAttribute($value)
+    {
         return $value / 100;
     }
 
-    public function getTotalAmountAttribute($value) {
+    public function getTotalAmountAttribute($value)
+    {
         return $value / 100;
     }
 
-        public function getDueAmountAttribute($value)
+    public function getDueAmountAttribute($value)
     {
         return $value / 100;
     }
@@ -63,11 +100,13 @@ class Sale extends Model
         return $value / 100;
     }
 
-    public function getTaxAmountAttribute($value) {
+    public function getTaxAmountAttribute($value)
+    {
         return $value / 100;
     }
 
-    public function getDiscountAmountAttribute($value) {
+    public function getDiscountAmountAttribute($value)
+    {
         return $value / 100;
     }
 }

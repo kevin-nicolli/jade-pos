@@ -2,6 +2,8 @@
 
 namespace Modules\Product\Entities;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -10,12 +12,30 @@ use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
+#[Table('products')]
+#[Fillable([
+    'category_id',
+    'product_name',
+    'product_code',
+    'product_barcode_symbology',
+    'product_quantity',
+    'product_cost',
+    'product_price',
+    'product_unit',
+    'base_unit_id',
+    'product_stock_alert',
+    'product_order_tax',
+    'product_tax_type',
+    'product_note',
+    'product_image',
+    'product_minimum_purchase_as_wholesale',
+    'product_wholesale_price',
+    'created_by',
+    'updated_by',
+])]
 class Product extends Model implements HasMedia
 {
-
     use HasFactory, SoftDeletes, InteractsWithMedia;
-
-    protected $guarded = [];
 
     protected $with = ['media'];
 
@@ -55,34 +75,41 @@ class Product extends Model implements HasMedia
         return $this->productUnits()->with('unit');
     }
 
-    public function category() {
+    public function category()
+    {
         return $this->belongsTo(Category::class, 'category_id', 'id');
     }
 
-    public function registerMediaCollections(): void {
+    public function registerMediaCollections(): void
+    {
         $this->addMediaCollection('images')
             ->useFallbackUrl('/images/fallback_product_image.png');
     }
 
-    public function registerMediaConversions(Media $media = null): void {
+    public function registerMediaConversions(Media $media = null): void
+    {
         $this->addMediaConversion('thumb')
             ->width(50)
             ->height(50);
     }
 
-    public function setProductCostAttribute($value) {
+    public function setProductCostAttribute($value)
+    {
         $this->attributes['product_cost'] = ($value * 100);
     }
 
-    public function getProductCostAttribute($value) {
+    public function getProductCostAttribute($value)
+    {
         return ($value / 100);
     }
 
-    public function setProductPriceAttribute($value) {
+    public function setProductPriceAttribute($value)
+    {
         $this->attributes['product_price'] = ($value * 100);
     }
 
-    public function getProductPriceAttribute($value) {
+    public function getProductPriceAttribute($value)
+    {
         return ($value / 100);
     }
 }

@@ -2,14 +2,22 @@
 
 namespace Modules\Sale\Entities;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 
+#[Table('sale_audits')]
+#[Fillable([
+    'sale_id',
+    'action',
+    'from_status',
+    'to_status',
+    'user_id',
+    'reason',
+    'metadata',
+])]
 class SaleAudit extends Model
 {
-    protected $table = 'sale_audits';
-
-    protected $guarded = [];
-
     protected $casts = [
         'metadata' => 'array',
     ];
