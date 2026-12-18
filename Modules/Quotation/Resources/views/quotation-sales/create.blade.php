@@ -1,10 +1,9 @@
-@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Sale From Quotation')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('quotations.index') }}">Quotations</a></li>
         <li class="breadcrumb-item active">Make Sale</li>
@@ -12,118 +11,60 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
-            </div>
-        </div>
-
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form id="sale-form" action="{{ route('sales.store') }}" method="POST">
-                            @csrf
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly
-                                               value="SL">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="customer_id">Customer</label>
-                                            <select class="form-control" name="customer_id" id="customer_id" required>
-                                                <option value="0">Select Customer</option>
-                                                @foreach(Customer::all() as $customer)
-                                                    <option
-                                                        {{ $sale->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required
-                                                   value="{{ now()->format('Y-m-d') }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <livewire:product-cart :cartInstance="'sale'" :data="$sale"/>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="status">Status <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="status" id="status" required>
-                                            <option value="Pending">Pending</option>
-                                            <option value="Shipped">Shipped</option>
-                                            <option value="Completed">Completed</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="payment_method">Payment Method <span
-                                                    class="text-danger">*</span></label>
-                                            <select class="form-control" name="payment_method" id="payment_method"
-                                                    required>
-                                                <option value="Cash">Cash</option>
-                                                <option value="Credit Card">Credit Card</option>
-                                                <option value="Bank Transfer">Bank Transfer</option>
-                                                <option value="Cheque">Cheque</option>
-                                                <option value="Other">Other</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="paid_amount">Amount Received <span
-                                                class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                                   required>
-                                            <div class="input-group-append">
-                                                <button id="getTotalAmount" class="btn btn-md btn-primary"
-                                                        type="button">
-                                                    <i class="bi bi-check-square"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control"></textarea>
-                            </div>
-
-                            <input type="hidden" name="quotation_id" value="{{ $quotation_id }}">
-
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Create Sale <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
+<div class="space-y-5">
+        <x-ui.card title="Add Products" subtitle="Search products to add or adjust before creating the sale.">
+            <livewire:search-product/>
+        </x-ui.card>
+        <form id="sale-form" action="{{ route('sales.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+            @csrf
+            <x-ui.card title="Sale Details" subtitle="Convert this quotation into a sale.">
+                <div class="admin-form-grid-3">
+                    <x-ui.input label="Reference" name="reference" required readonly value="SL" />
+                    <x-ui.select label="Customer" name="customer_id" required>
+                        <option value="0">Select Customer</option>
+                        @foreach(\Modules\People\Entities\Customer::all() as $customer)
+                            <option value="{{ $customer->id }}" @selected(old('customer_id', 0) == $customer->id)>{{ $customer->customer_name }}</option>
+                        @endforeach
+                    </x-ui.select>
+                    <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
+                </div>
+                <div class="admin-form-grid-3">
+                    <x-ui.select label="Status" name="status" required>
+                        <option value="Pending" @selected(old('status') === 'Pending')>Pending</option>
+                        <option value="Shipped" @selected(old('status') === 'Shipped')>Shipped</option>
+                        <option value="Completed" @selected(old('status') === 'Completed')>Completed</option>
+                    </x-ui.select>
+                    <div class="space-y-1.5">
+                        <label for="payment_method" class="block text-sm font-semibold text-stone-700">Payment Method <span class="text-red-500">*</span></label>
+                        <select name="payment_method" id="payment_method" required class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                            <option value="Cash">Cash</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="Cheque">Cheque</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="paid_amount" class="block text-sm font-semibold text-stone-700">Amount Received <span class="text-red-500">*</span></label>
+                        <div class="flex gap-2">
+                            <input id="paid_amount" name="paid_amount" type="text" inputmode="decimal" required value="{{ old('paid_amount') }}" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" placeholder="0.00">
+                            <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
+                        </div>
                     </div>
                 </div>
+            </x-ui.card>
+            <x-ui.card title="Products">
+                <livewire:product-cart :cartInstance="'sale'"/>
+            </x-ui.card>
+            <x-ui.card title="Note">
+                <x-ui.textarea label="Note (If Needed)" name="note" rows="4" placeholder="Optional notes for this sale" />
+                <input type="hidden" name="quotation_id" value="{{ $quotation_id }}">
+            </x-ui.card>
+            <div class="admin-sticky-actions">
+                <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Sale</button>
             </div>
-        </div>
+        </form>
     </div>
 @endsection
 
@@ -137,12 +78,10 @@
                 decimal: '{{ settings()->currency->decimal_separator }}',
                 allowZero: true,
             });
-
-            $('#getTotalAmount').click(function () {
+            $('#getTotalAmount').on('click', function () {
                 $('#paid_amount').maskMoney('mask', {{ Cart::instance('sale')->total() }});
             });
-
-            $('#sale-form').submit(function () {
+            $('#sale-form').on('submit', function () {
                 var paid_amount = $('#paid_amount').maskMoney('unmasked')[0];
                 $('#paid_amount').val(paid_amount);
             });

@@ -3,7 +3,7 @@
 @section('title', 'Create Supplier')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('suppliers.index') }}">Suppliers</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -11,68 +11,23 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form action="{{ route('suppliers.store') }}" method="POST">
-            @csrf
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Create Supplier <i class="bi bi-check"></i></button>
-                    </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="supplier_name">Supplier Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="supplier_name" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="supplier_email">Email <span class="text-danger">*</span></label>
-                                        <input type="email" class="form-control" name="supplier_email" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="supplier_phone">Phone <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="supplier_phone" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="city">City <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="city" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="country">Country <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="country" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-12">
-                                    <div class="form-group">
-                                        <label for="address">Address <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="address" required>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+<form action="{{ route('suppliers.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        <x-ui.card title="Contact Information" subtitle="Required fields are marked with *">
+            <div class="admin-form-grid">
+                <x-ui.input label="Supplier Name" name="supplier_name" required :value="isset($supplier) ? $supplier->supplier_name : null" placeholder="Full name" autocomplete="name" />
+                <x-ui.input label="Email" name="supplier_email" type="email" required :value="isset($supplier) ? $supplier->supplier_email : null" placeholder="name@example.com" autocomplete="email" inputmode="email" />
             </div>
-        </form>
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Phone" name="supplier_phone" type="tel" required :value="isset($supplier) ? $supplier->supplier_phone : null" placeholder="e.g. 0917 000 0000" autocomplete="tel" inputmode="tel" />
+                <x-ui.input label="City" name="city" required :value="isset($supplier) ? $supplier->city : null" placeholder="City" autocomplete="address-level2" />
+                <x-ui.input label="Country" name="country" required :value="isset($supplier) ? $supplier->country : null" placeholder="Country" autocomplete="country-name" />
+            </div>
+            <x-ui.textarea label="Address" name="address" rows="3" required :value="isset($supplier) ? $supplier->address : null" placeholder="Street, barangay, province" autocomplete="street-address" />
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('suppliers.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Supplier</button>
     </div>
+    </form>
 @endsection
-

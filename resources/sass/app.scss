@@ -89,6 +89,18 @@
     .admin-row-actions { @apply flex items-center gap-1.5 whitespace-nowrap; }
     .admin-datatable-shell table.admin-datatable .action-label { display: none; }
     .admin-datatable-shell table.admin-datatable { min-width: 860px; }
+    .admin-sticky-actions {
+        @apply sticky bottom-0 z-20 -mx-3 mt-6 flex items-center justify-end gap-2 border-t border-stone-200 bg-white/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:shadow-sm;
+        padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+    .admin-form-grid { @apply grid gap-4 sm:grid-cols-2; }
+    .admin-form-grid-3 { @apply grid gap-4 sm:grid-cols-3; }
+    .admin-detail-label { @apply text-xs font-semibold uppercase tracking-wide text-stone-500; }
+    .admin-detail-value { @apply text-sm font-medium text-stone-900 tabular-nums; }
+    .admin-table-wrap { @apply overflow-x-auto rounded-2xl border border-stone-200 bg-white; }
+    .admin-table-wrap table { @apply w-full text-sm; }
+    .admin-table-wrap thead th { @apply border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-stone-500; }
+    .admin-table-wrap tbody td { @apply border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700; }
     .admin-datatable-shell table.admin-datatable td.dataTables_empty { @apply p-0; }
     .admin-datatable-shell table.admin-datatable tbody td:last-child { white-space: nowrap; }
 

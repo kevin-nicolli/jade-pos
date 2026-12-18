@@ -34,6 +34,16 @@ class ProductCart extends Component
     {
         $this->cart_instance = $cartInstance;
 
+        // Keep totals and arrays defined even when an order has no line items yet.
+        $this->check_quantity = $this->check_quantity ?? [];
+        $this->quantity = $this->quantity ?? [];
+        $this->unit_price = $this->unit_price ?? [];
+        $this->discount_type = $this->discount_type ?? [];
+        $this->item_discount = $this->item_discount ?? [];
+        $this->item_vat = $this->item_vat ?? [];
+        $this->total_item_discount = $this->total_item_discount ?? 0;
+        $this->total_item_vat = $this->total_item_vat ?? 0;
+
         if ($data) {
             $this->data = $data;
 

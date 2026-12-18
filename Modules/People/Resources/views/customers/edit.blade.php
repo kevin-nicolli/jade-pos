@@ -3,7 +3,7 @@
 @section('title', 'Edit Customer')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('customers.index') }}">Customers</a></li>
         <li class="breadcrumb-item active">Edit</li>
@@ -11,69 +11,24 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form action="{{ route('customers.update', $customer) }}" method="POST">
-            @csrf
-            @method('patch')
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Update Customer <i class="bi bi-check"></i></button>
-                    </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="customer_name">Customer Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="customer_name" required value="{{ $customer->customer_name }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="customer_email">Email <span class="text-danger">*</span></label>
-                                        <input type="email" class="form-control" name="customer_email" required value="{{ $customer->customer_email }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="customer_phone">Phone <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="customer_phone" required value="{{ $customer->customer_phone }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="city">City <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="city" required value="{{ $customer->city }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="country">Country <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="country" required value="{{ $customer->country }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-12">
-                                    <div class="form-group">
-                                        <label for="address">Address <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="address" required value="{{ $customer->address }}">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+<form action="{{ route('customers.update', $customer) }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        @method('patch')
+        <x-ui.card title="Contact Information" subtitle="Required fields are marked with *">
+            <div class="admin-form-grid">
+                <x-ui.input label="Customer Name" name="customer_name" required :value="isset($customer) ? $customer->customer_name : null" placeholder="Full name" autocomplete="name" />
+                <x-ui.input label="Email" name="customer_email" type="email" required :value="isset($customer) ? $customer->customer_email : null" placeholder="name@example.com" autocomplete="email" inputmode="email" />
             </div>
-        </form>
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Phone" name="customer_phone" type="tel" required :value="isset($customer) ? $customer->customer_phone : null" placeholder="e.g. 0917 000 0000" autocomplete="tel" inputmode="tel" />
+                <x-ui.input label="City" name="city" required :value="isset($customer) ? $customer->city : null" placeholder="City" autocomplete="address-level2" />
+                <x-ui.input label="Country" name="country" required :value="isset($customer) ? $customer->country : null" placeholder="Country" autocomplete="country-name" />
+            </div>
+            <x-ui.textarea label="Address" name="address" rows="3" required :value="isset($customer) ? $customer->address : null" placeholder="Street, barangay, province" autocomplete="street-address" />
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('customers.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Customer</button>
     </div>
+    </form>
 @endsection
-

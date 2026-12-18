@@ -1,10 +1,9 @@
-@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Edit Quotation')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('quotations.index') }}">Quotations</a></li>
         <li class="breadcrumb-item active">Edit</li>
@@ -12,92 +11,39 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
-            </div>
+<div class="mb-1"><x-ui.card title="Add Products" subtitle="Search products to update this order."><livewire:search-product/></x-ui.card></div>
+    <form id="quotation-form" action="{{ route('quotations.update', $quotation) }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        @method('patch')
+        <x-ui.card title="Quotation Details" subtitle="Reference, customer and payment information.">
+
+<div class="admin-form-grid-3">
+    <x-ui.input label="Reference" name="reference" required readonly bg-stone-100 :value="$quotation->reference" />
+    <x-ui.select label="Customer" name="customer_id" required >
+        
+        @foreach(\Modules\People\Entities\Customer::all() as $party)
+    <option value="{{ $party->id }}" @selected(old('customer_id', $quotation->customer_id) == $party->id)>{{ $party->customer_name }}</option>
+@endforeach
+    </x-ui.select>
+    <x-ui.input label="Date" name="date" type="date" required :value="$quotation->getAttributes()['date']" />
+</div>
+<div class="admin-form-grid-3">
+    <x-ui.select label="Status" name="status" required>
+        <option value="Pending" @selected(old('status', $quotation->status) === 'Pending')>Pending</option>
+<option value="Sent" @selected(old('status', $quotation->status) === 'Sent')>Sent</option>
+    </x-ui.select>
+    
+</div>
+        </x-ui.card>
+        <x-ui.card title="Order Items" subtitle="Update quantities or remove items from this order.">
+            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation"/>
+        </x-ui.card>
+        <x-ui.card title="Note">
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="$quotation->note" placeholder="Optional notes for this quotation" />
+        </x-ui.card>
+        <div class="admin-sticky-actions">
+            <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Quotation</button>
         </div>
-
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form id="quotation-form" action="{{ route('quotations.update', $quotation) }}" method="POST">
-                            @csrf
-                            @method('patch')
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required
-                                               value="{{ $quotation->reference }}" readonly>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="customer_id">Customer</label>
-                                            <select class="form-control" name="customer_id" id="customer_id" required>
-                                                <option value="0">Select Customer</option>
-                                                @foreach(Customer::all() as $customer)
-                                                    <option
-                                                        {{ $quotation->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required
-                                                   value="{{ $quotation->getAttributes()['date'] }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation"/>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="status">Status <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="status" id="status" required>
-                                            <option
-                                                {{ $quotation->status == 'Pending' ? 'selected' : '' }} value="Pending">
-                                                Pending
-                                            </option>
-                                            <option {{ $quotation->status == 'Sent' ? 'selected' : '' }} value="Sent">
-                                                Sent
-                                            </option>
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5"
-                                          class="form-control">{{ $quotation->note }}</textarea>
-                            </div>
-
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Update Quotation <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    </form>
 @endsection
-
-@push('page_scripts')
-
-@endpush

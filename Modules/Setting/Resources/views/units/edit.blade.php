@@ -3,7 +3,7 @@
 @section('title', 'Edit Unit')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('units.index') }}">Units</a></li>
         <li class="breadcrumb-item active">Edit</li>
@@ -11,50 +11,22 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form action="{{ route('units.update', $unit) }}" method="POST">
-            @csrf
-            @method('put')
-            <div class="row">
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="name">Unit Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="name" required value="{{ $unit->name }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="short_name">Short Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="short_name" required value="{{ $unit->short_name }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-2">
-                                    <div class="form-group">
-                                        <label for="operator">Operator</label>
-                                        <input type="text" class="form-control" name="operator" value="{{ $unit->operator }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-2">
-                                    <div class="form-group">
-                                        <label for="operation_value">Operation Value</label>
-                                        <input type="text" class="form-control" name="operation_value" value="{{ $unit->operation_value }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-12 d-flex justify-content-end">
-                                    <div class="form-group">
-                                        <button class="btn btn-md btn-primary">Update Unit <i class="bi bi-check"></i></button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+<form action="{{ route('units.update', $unit) }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        @method('put')
+        <x-ui.card title="Unit Details" subtitle="Units are used for product quantities and conversions.">
+            <div class="admin-form-grid">
+                <x-ui.input label="Unit Name" name="name" required :value="isset($unit) ? $unit->name : null" placeholder="e.g. Kilogram" />
+                <x-ui.input label="Short Name" name="short_name" required :value="isset($unit) ? $unit->short_name : null" placeholder="e.g. kg" />
             </div>
-        </form>
+            <div class="admin-form-grid">
+                <x-ui.input label="Operator" name="operator" :value="isset($unit) ? $unit->operator : null" placeholder="e.g. * / + -" hint="Optional operator used for unit conversion." />
+                <x-ui.input label="Operation Value" name="operation_value" type="number" step="any" min="0" inputmode="decimal" :value="isset($unit) ? $unit->operation_value : null" placeholder="Enter a number" />
+            </div>
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('units.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Unit</button>
     </div>
+    </form>
 @endsection
-

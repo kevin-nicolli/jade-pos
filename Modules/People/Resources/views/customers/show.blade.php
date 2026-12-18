@@ -3,7 +3,7 @@
 @section('title', 'Customer Details')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('customers.index') }}">Customers</a></li>
         <li class="breadcrumb-item active">Details</li>
@@ -11,43 +11,28 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <div class="row">
-            <div class="col-lg-12">
-                <div class="card">
-                    <div class="card-body">
-                        <div class="table-responsive">
-                            <table class="table table-bordered">
-                                <tr>
-                                    <th>Customer Name</th>
-                                    <td>{{ $customer->customer_name }}</td>
-                                </tr>
-                                <tr>
-                                    <th>Customer Email</th>
-                                    <td>{{ $customer->customer_email }}</td>
-                                </tr>
-                                <tr>
-                                    <th>Customer Phone</th>
-                                    <td>{{ $customer->customer_phone }}</td>
-                                </tr>
-                                <tr>
-                                    <th>City</th>
-                                    <td>{{ $customer->city }}</td>
-                                </tr>
-                                <tr>
-                                    <th>Country</th>
-                                    <td>{{ $customer->country }}</td>
-                                </tr>
-                                <tr>
-                                    <th>Address</th>
-                                    <td>{{ $customer->address }}</td>
-                                </tr>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+<div class="space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5 print:hidden">
+            <div>
+                <h2 class="text-lg font-bold text-stone-900">{{ $customer->customer_name }}</h2>
+                <p class="mt-0.5 text-xs text-stone-500">Customer record</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ route('customers.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
+                @can('edit_customers')
+                <a href="{{ route('customers.edit', $customer) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>
+                @endcan
             </div>
         </div>
+        <x-ui.card title="Contact Information">
+            <dl class="grid gap-4 sm:grid-cols-2">
+                <div><dt class="admin-detail-label">Name</dt><dd class="admin-detail-value mt-1">{{ $customer->customer_name }}</dd></div>
+                <div><dt class="admin-detail-label">Email</dt><dd class="admin-detail-value mt-1 break-all">{{ $customer->customer_email }}</dd></div>
+                <div><dt class="admin-detail-label">Phone</dt><dd class="admin-detail-value mt-1">{{ $customer->customer_phone }}</dd></div>
+                <div><dt class="admin-detail-label">City</dt><dd class="admin-detail-value mt-1">{{ $customer->city }}</dd></div>
+                <div><dt class="admin-detail-label">Country</dt><dd class="admin-detail-value mt-1">{{ $customer->country }}</dd></div>
+                <div class="sm:col-span-2"><dt class="admin-detail-label">Address</dt><dd class="admin-detail-value mt-1">{{ $customer->address }}</dd></div>
+            </dl>
+        </x-ui.card>
     </div>
 @endsection
-

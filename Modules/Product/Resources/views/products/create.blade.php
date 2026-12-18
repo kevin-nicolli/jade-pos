@@ -5,7 +5,7 @@
 @section('title', 'Create Product')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('products.index') }}">Products</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -13,194 +13,94 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form id="product-form" action="{{ route('products.store') }}" method="POST" enctype="multipart/form-data">
-            @csrf
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Create Product <i class="bi bi-check"></i></button>
+    @php $isEdit = false; @endphp
+    <form id="product-form" action="{{ route('products.store') }}" method="POST" enctype="multipart/form-data" class="space-y-5" data-guard-unsaved>
+        @csrf
+        
+        <div class="grid gap-5 lg:grid-cols-3">
+            <div class="space-y-5 lg:col-span-2">
+                <x-ui.card title="Basic Information" subtitle="Name, code, category and barcode symbology.">
+                    <div class="admin-form-grid">
+                        <x-ui.input label="Product Name" name="product_name" required :value="$isEdit ? null->product_name : null" placeholder="e.g. Jade Rice 25kg" autocomplete="off" />
+                        <x-ui.input label="Code" name="product_code" required :value="$isEdit ? null->product_code : null" placeholder="e.g. DEMO-001" autocomplete="off" />
                     </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_name">Product Name <span
-                                                class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="product_name" required
-                                               value="{{ old('product_name') }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_code">Code <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="product_code" required
-                                               value="{{ old('product_code') }}">
-                                    </div>
-                                </div>
+                    <div class="admin-form-grid">
+                        <div class="space-y-1.5">
+                            <label for="category_id" class="block text-sm font-semibold text-stone-700">Category <span class="text-red-500">*</span></label>
+                            <div class="flex gap-2">
+                                <select name="category_id" id="category_id" required class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                                    <option value="" disabled @selected(!old('category_id', $isEdit ? null->category_id : null))>Select Category</option>
+                                    @foreach(Category::orderBy('category_name')->get() as $category)
+                                        <option value="{{ $category->id }}" @selected(old('category_id', $isEdit ? null->category_id : null) == $category->id)>{{ $category->category_name }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="button" onclick="document.getElementById('categoryCreateModal').classList.add('is-open');document.getElementById('categoryCreateModal').setAttribute('aria-hidden','false')" class="btn btn-secondary shrink-0" title="Add category"><i class="bi bi-plus-lg"></i><span class="hidden sm:inline">Add</span></button>
                             </div>
-
-                            <div class="form-row">
-                                <div class="col-md-6">
-                                    <label for="category_id">Category <span class="text-danger">*</span></label>
-                                    <div class="input-group">
-                                        <select class="form-control" name="category_id" id="category_id" required>
-                                            <option value="" selected disabled>Select Category</option>
-                                            @foreach(Category::orderBy('category_name')->get() as $category)
-                                                <option
-                                                    value="{{ $category->id }}">{{ $category->category_name }}</option>
-                                            @endforeach
-                                        </select>
-                                        <div class="input-group-append d-flex">
-                                            <button data-toggle="modal" data-target="#categoryCreateModal"
-                                                    class="btn btn-md btn-outline-primary" type="button">
-                                                Add
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="barcode_symbology">Barcode Symbology <span
-                                                class="text-danger">*</span></label>
-                                        <select class="form-control" name="product_barcode_symbology"
-                                                id="barcode_symbology" required>
-                                            <option value="" selected disabled>Select Symbology</option>
-                                            <option value="C128">Code 128</option>
-                                            <option value="C39">Code 39</option>
-                                            <option value="UPCA">UPC-A</option>
-                                            <option value="UPCE">UPC-E</option>
-                                            <option selected value="EAN13">EAN-13</option>
-                                            <option value="EAN8">EAN-8</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_cost">Cost <span class="text-danger">*</span></label>
-                                        <input id="product_cost" type="text" class="form-control" name="product_cost"
-                                               required value="{{ old('product_cost') }}">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_price">Price <span class="text-danger">*</span></label>
-                                        <input id="product_price" type="text" class="form-control" name="product_price"
-                                               required value="{{ old('product_price') }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_quantity">Quantity <span
-                                                class="text-danger">*</span></label>
-                                        <input type="number" class="form-control" name="product_quantity" required
-                                               value="{{ old('product_quantity') }}" min="0">
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_stock_alert">Alert Quantity <span
-                                                class="text-danger">*</span></label>
-                                        <input type="number" class="form-control" name="product_stock_alert" required
-                                               value="{{ old('product_stock_alert', 0) }}" min="0" max="100">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_minimum_purchase_as_wholesale">Minimum Purchase As Wholesale</label>
-                                        <input type="number" id="product_minimum_purchase_as_wholesale" class="form-control" name="product_minimum_purchase_as_wholesale" required
-                                               value="{{ old('product_minimum_purchase_as_wholesale') }}" min="0">
-                                    </div>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <div class="form-group">
-                                        <label for="product_wholesale_price">Wholesale Price</label>
-                                        <input type="text" id="product_wholesale_price" class="form-control" name="product_wholesale_price" required
-                                               value="{{ old('product_wholesale_price', 0) }}" min="0" max="100">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label for="product_order_tax">Tax (%)</label>
-                                        <input type="number" class="form-control" name="product_order_tax"
-                                               value="{{ old('product_order_tax') }}" min="1">
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label for="product_tax_type">Tax type</label>
-                                        <select class="form-control" name="product_tax_type" id="product_tax_type">
-                                            <option value="" selected>Select Tax Type</option>
-                                            <option value="1">Exclusive</option>
-                                            <option value="2">Inclusive</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label for="product_unit">Unit <i class="bi bi-question-circle-fill text-info"
-                                                                          data-toggle="tooltip" data-placement="top"
-                                                                          title="This short text will be placed after Product Quantity."></i>
-                                            <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="product_unit" id="product_unit" required>
-                                            <option value="" selected>Select Unit</option>
-                                            @foreach(Unit::all() as $unit)
-                                                <option
-                                                    value="{{ $unit->short_name }}">{{ $unit->name . ' | ' . $unit->short_name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="product_note">Note</label>
-                                <textarea name="product_note" id="product_note" rows="4 "
-                                          class="form-control"></textarea>
-                            </div>
+                            @error('category_id')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                         </div>
+                        <x-ui.select label="Barcode Symbology" name="product_barcode_symbology" id="barcode_symbology" required>
+                            <option value="C128" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'C128')>Code 128</option>
+                            <option value="C39" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'C39')>Code 39</option>
+                            <option value="UPCA" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'UPCA')>UPC-A</option>
+                            <option value="UPCE" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'UPCE')>UPC-E</option>
+                            <option value="EAN13" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'EAN13')>EAN-13</option>
+                            <option value="EAN8" @selected(old('product_barcode_symbology', $isEdit ? null->product_barcode_symbology : 'EAN13') === 'EAN8')>EAN-8</option>
+                        </x-ui.select>
                     </div>
-                </div>
+                </x-ui.card>
 
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-group">
-                                <label for="image">Product Images <i class="bi bi-question-circle-fill text-info"
-                                                                     data-toggle="tooltip" data-placement="top"
-                                                                     title="Max Files: 3, Max File Size: 1MB, Image Size: 400x400"></i></label>
-                                <div class="dropzone d-flex flex-wrap align-items-center justify-content-center"
-                                     id="document-dropzone">
-                                    <div class="dz-message" data-dz-message>
-                                        <i class="bi bi-cloud-arrow-up"></i>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                <x-ui.card title="Pricing" subtitle="Cost, retail price and wholesale pricing.">
+                    <div class="admin-form-grid-3">
+                        <x-ui.input label="Cost" id="product_cost" name="product_cost" required inputmode="decimal" :value="$isEdit ? null->product_cost : null" placeholder="0.00" />
+                        <x-ui.input label="Price" id="product_price" name="product_price" required inputmode="decimal" :value="$isEdit ? null->product_price : null" placeholder="0.00" />
+                        <x-ui.input label="Wholesale Price" id="product_wholesale_price" name="product_wholesale_price" required inputmode="decimal" :value="$isEdit ? null->product_wholesale_price : old('product_wholesale_price', 0)" placeholder="0.00" />
                     </div>
-                </div>
+                    <x-ui.input label="Minimum Purchase As Wholesale" name="product_minimum_purchase_as_wholesale" type="number" min="0" step="1" inputmode="numeric" required :value="$isEdit ? null->product_minimum_purchase_as_wholesale : null" hint="Quantity at which the wholesale price applies." />
+                </x-ui.card>
+
+                <x-ui.card title="Stock, Unit & Tax" subtitle="Inventory levels, unit of measure and tax settings.">
+                    <div class="admin-form-grid-3">
+                        <x-ui.input label="Quantity" name="product_quantity" type="number" min="0" step="any" inputmode="decimal" required :value="$isEdit ? null->product_quantity : null" placeholder="0" />
+                        <x-ui.input label="Alert Quantity" name="product_stock_alert" type="number" min="0" step="any" inputmode="numeric" required :value="$isEdit ? null->product_stock_alert : old('product_stock_alert', 0)" />
+                        <x-ui.input label="Tax (%)" name="product_order_tax" type="number" min="0" max="100" step="any" inputmode="decimal" :value="$isEdit ? null->product_order_tax : null" />
+                    </div>
+                    <div class="admin-form-grid">
+                        <x-ui.select label="Tax Type" name="product_tax_type" id="product_tax_type">
+                            <option value="" @selected(old('product_tax_type', $isEdit ? null->product_tax_type : '') === '' || old('product_tax_type', $isEdit ? null->product_tax_type : '') === null)>None</option>
+                            <option value="1" @selected(old('product_tax_type', $isEdit ? null->product_tax_type : '') == 1)>Exclusive</option>
+                            <option value="2" @selected(old('product_tax_type', $isEdit ? null->product_tax_type : '') == 2)>Inclusive</option>
+                        </x-ui.select>
+                        <x-ui.select label="Unit" name="product_unit" id="product_unit" required placeholder="Select Unit" hint="Short name is shown after product quantity.">
+                            @foreach(Unit::all() as $unit)
+                                <option value="{{ $unit->short_name }}" @selected(old('product_unit', $isEdit ? null->product_unit : '') == $unit->short_name)>{{ $unit->name . ' | ' . $unit->short_name }}</option>
+                            @endforeach
+                        </x-ui.select>
+                    </div>
+                </x-ui.card>
             </div>
-        </form>
-    </div>
 
-    <!-- Create Category Modal -->
+            <div class="space-y-5">
+                <x-ui.card title="Note">
+                    <x-ui.textarea label="Product Note" name="product_note" rows="5" :value="$isEdit ? null->product_note : null" placeholder="Optional notes shown on product details." />
+                </x-ui.card>
+
+                <x-ui.card title="Product Images" subtitle="Up to 3 images, max 1MB each, 400x400 recommended.">
+                    <div class="dropzone d-flex flex-wrap align-items-center justify-content-center rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4" id="document-dropzone">
+                        <div class="dz-message" data-dz-message>
+                            <i class="bi bi-cloud-arrow-up text-2xl text-stone-400"></i>
+                            <p class="mt-1 text-xs text-stone-500">Drop images here or click to upload</p>
+                        </div>
+                    </div>
+                </x-ui.card>
+            </div>
+        </div>
+
+        <div class="admin-sticky-actions">
+            <a href="{{ route('products.index') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Product</button>
+        </div>
+    </form>
+
     @include('product::includes.category-modal')
 @endsection
 
@@ -210,7 +110,7 @@
 
 @push('page_scripts')
     <script>
-        var uploadedDocumentMap = {}
+        var uploadedDocumentMap = {};
         Dropzone.options.documentDropzone = {
             url: '{{ route('dropzone.upload') }}',
             maxFilesize: 1,
@@ -218,76 +118,55 @@
             maxFiles: 3,
             addRemoveLinks: true,
             dictRemoveFile: "<i class='bi bi-x-circle text-danger'></i> remove",
-            headers: {
-                "X-CSRF-TOKEN": "{{ csrf_token() }}"
-            },
+            headers: { "X-CSRF-TOKEN": "{{ csrf_token() }}" },
             success: function (file, response) {
-                $('form').append('<input type="hidden" name="document[]" value="' + response.name + '">');
+                $('#product-form').append('<input type="hidden" name="document[]" value="' + response.name + '">');
                 uploadedDocumentMap[file.name] = response.name;
             },
             removedfile: function (file) {
                 file.previewElement.remove();
-                var name = '';
-                if (typeof file.file_name !== 'undefined') {
-                    name = file.file_name;
-                } else {
-                    name = uploadedDocumentMap[file.name];
-                }
+                var name = typeof file.file_name !== 'undefined' ? file.file_name : uploadedDocumentMap[file.name];
+                @if(!$isEdit)
                 $.ajax({
                     type: "POST",
                     url: "{{ route('dropzone.delete') }}",
-                    data: {
-                        '_token': "{{ csrf_token() }}",
-                        'file_name': `${name}`
-                    },
+                    data: { '_token': "{{ csrf_token() }}", 'file_name': name },
                 });
-                $('form').find('input[name="document[]"][value="' + name + '"]').remove();
+                @endif
+                $('#product-form').find('input[name="document[]"][value="' + name + '"]').remove();
             },
             init: function () {
-                @if(isset($product) && $product->getMedia('images'))
+                @if($isEdit && $product->getMedia('images'))
                 var files = {!! json_encode($product->getMedia('images')) !!};
                 for (var i in files) {
                     var file = files[i];
                     this.options.addedfile.call(this, file);
                     this.options.thumbnail.call(this, file, file.original_url);
                     file.previewElement.classList.add('dz-complete');
-                    $('form').append('<input type="hidden" name="document[]" value="' + file.file_name + '">');
+                    $('#product-form').append('<input type="hidden" name="document[]" value="' + file.file_name + '">');
                 }
                 @endif
             }
-        }
+        };
     </script>
-
     <script src="{{ asset('js/jquery-mask-money.js') }}"></script>
     <script>
         $(document).ready(function () {
-            $('#product_cost').maskMoney({
+            $('#product_cost, #product_price, #product_wholesale_price').maskMoney({
                 prefix: '{{ settings()->currency->symbol }}',
                 thousands: '{{ settings()->currency->thousand_separator }}',
                 decimal: '{{ settings()->currency->decimal_separator }}',
             });
-
-            $('#product_price').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-            });
-
-            $('#product_wholesale_price').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-            });
-
-            $('#product-form').submit(function () {
-                var product_cost = $('#product_cost').maskMoney('unmasked')[0];
-                var product_price = $('#product_price').maskMoney('unmasked')[0];
-                var product_wholesale_price = $('#product_wholesale_price').maskMoney('unmasked')[0];
-                $('#product_cost').val(product_cost);
-                $('#product_price').val(product_price);
-                $('#product_wholesale_price').val(product_wholesale_price);
+            @if($isEdit)
+            $('#product_cost').maskMoney('mask');
+            $('#product_price').maskMoney('mask');
+            $('#product_wholesale_price').maskMoney('mask');
+            @endif
+            $('#product-form').on('submit', function () {
+                $('#product_cost').val($('#product_cost').maskMoney('unmasked')[0]);
+                $('#product_price').val($('#product_price').maskMoney('unmasked')[0]);
+                $('#product_wholesale_price').val($('#product_wholesale_price').maskMoney('unmasked')[0]);
             });
         });
     </script>
 @endpush
-

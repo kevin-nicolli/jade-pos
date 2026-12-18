@@ -3,7 +3,7 @@
 @section('title', 'Create Currency')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('currencies.index') }}">Currencies</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -11,59 +11,22 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form action="{{ route('currencies.store') }}" method="POST">
-            @csrf
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Create Currency <i class="bi bi-check"></i></button>
-                    </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="currency_name">Currency Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="currency_name" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="code">Currency Code <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="code" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="symbol">Symbol <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="symbol" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="thousand_separator">Thousand Separator <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="thousand_separator" required>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="decimal_separator">Decimal Separator <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="decimal_separator" required>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+<form action="{{ route('currencies.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        <x-ui.card title="Currency Details" subtitle="Formatting applies to prices across the backoffice and POS.">
+            <div class="admin-form-grid">
+                <x-ui.input label="Currency Name" name="currency_name" required :value="isset($currency) ? $currency->currency_name : null" placeholder="e.g. Philippine Peso" />
+                <x-ui.input label="Currency Code" name="code" required :value="isset($currency) ? $currency->code : null" placeholder="e.g. PHP" maxlength="10" />
             </div>
-        </form>
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Symbol" name="symbol" required :value="isset($currency) ? $currency->symbol : null" placeholder="₱" />
+                <x-ui.input label="Thousand Separator" name="thousand_separator" required :value="isset($currency) ? $currency->thousand_separator : null" placeholder="," />
+                <x-ui.input label="Decimal Separator" name="decimal_separator" required :value="isset($currency) ? $currency->decimal_separator : null" placeholder="." />
+            </div>
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('currencies.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Currency</button>
     </div>
+    </form>
 @endsection
-

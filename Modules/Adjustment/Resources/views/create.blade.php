@@ -3,58 +3,38 @@
 @section('title', 'Create Adjustment')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
-        <li class="breadcrumb-item"><a href="{{ route('adjustments.index') }}">Adjustments</a></li>
+        <li class="breadcrumb-item"><a href="{{ route('adjustments.index') }}">Stock Adjustments</a></li>
         <li class="breadcrumb-item active">Add</li>
     </ol>
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
+<div class="space-y-5">
+        <x-ui.card title="Add Products" subtitle="Search and select products to adjust stock.">
+            <livewire:search-product/>
+        </x-ui.card>
+        <form action="{{ route('adjustments.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+            @csrf
+        <x-ui.card title="Adjustment Details" subtitle="Stock adjustments change product quantities immediately.">
+            @php $isEdit = isset($adjustment); @endphp
+            <div class="admin-form-grid">
+                <x-ui.input label="Reference" name="reference" required readonly :value="$isEdit ? $adjustment->getAttributes()['reference'] : 'ADJ'" />
+                <x-ui.input label="Date" name="date" type="date" required :value="$isEdit ? $adjustment->getAttributes()['date'] : now()->format('Y-m-d')" />
             </div>
-        </div>
-
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form action="{{ route('adjustments.store') }}" method="POST">
-                            @csrf
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly value="ADJ">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required value="{{ now()->format('Y-m-d') }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <livewire:adjustment.product-table/>
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control"></textarea>
-                            </div>
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Create Adjustment <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="$isEdit ? $adjustment->note : null" placeholder="Reason for this stock adjustment" />
+            <div class="pt-2">
+                <h3 class="mb-2 text-sm font-bold text-stone-800">Products to Adjust</h3>
+                <div class="admin-table-wrap p-2">
+                    <livewire:adjustment.product-table/>
                 </div>
             </div>
-        </div>
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('adjustments.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Adjustment</button>
+    </div>
+        </form>
     </div>
 @endsection

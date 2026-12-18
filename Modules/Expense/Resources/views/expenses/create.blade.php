@@ -1,11 +1,9 @@
-@php use Carbon\Carbon; @endphp
-@php use Modules\Expense\Entities\ExpenseCategory; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Expense')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('expenses.index') }}">Expenses</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -13,67 +11,29 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form id="expense-form" action="{{ route('expenses.store') }}" method="POST">
-            @csrf
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Create Expense <i class="bi bi-check"></i></button>
-                    </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly
-                                               value="EXP">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="date">Date <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="date" required
-                                               value="{{ Carbon::now()->format('Y-m-d') }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="category_id">Category <span class="text-danger">*</span></label>
-                                        <select name="category_id" id="category_id" class="form-control" required>
-                                            <option value="" selected>Select Category</option>
-                                            @foreach(ExpenseCategory::all() as $category)
-                                                <option
-                                                    value="{{ $category->id }}">{{ $category->category_name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="amount">Amount <span class="text-danger">*</span></label>
-                                        <input id="amount" type="text" class="form-control" name="amount" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="details">Details</label>
-                                <textarea class="form-control" rows="6" name="details"></textarea>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+<form id="expense-form" action="{{ route('expenses.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        <x-ui.card title="Expense Details" subtitle="Record a business expense.">
+            @php $isEdit = isset($expense); @endphp
+            <div class="admin-form-grid">
+                <x-ui.input label="Reference" name="reference" required readonly :value="$isEdit ? $expense->reference : 'EXP'" />
+                <x-ui.input label="Date" name="date" type="date" required :value="$isEdit ? $expense->getAttributes()['date'] : now()->format('Y-m-d')" />
             </div>
-        </form>
+            <div class="admin-form-grid">
+                <x-ui.select label="Category" name="category_id" required placeholder="Select Category" :selected="$isEdit ? $expense->category_id : null">
+                    @foreach(\Modules\Expense\Entities\ExpenseCategory::all() as $expenseCategoryOption)
+                        <option value="{{ $expenseCategoryOption->id }}" @selected(old('category_id', $isEdit ? $expense->category_id : null) == $expenseCategoryOption->id)>{{ $expenseCategoryOption->category_name }}</option>
+                    @endforeach
+                </x-ui.select>
+                <x-ui.input label="Amount" name="amount" id="amount" required inputmode="decimal" :value="$isEdit ? $expense->amount : old('amount')" placeholder="0.00" />
+            </div>
+            <x-ui.textarea label="Details" name="details" rows="4" :value="$isEdit ? $expense->details : null" placeholder="What was this expense for?" />
+        </x-ui.card>
+    <div class="admin-sticky-actions">
+        <a href="{{ route('expenses.index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Expense</button>
     </div>
+    </form>
 @endsection
 
 @push('page_scripts')
@@ -85,12 +45,13 @@
                 thousands: '{{ settings()->currency->thousand_separator }}',
                 decimal: '{{ settings()->currency->decimal_separator }}',
             });
-
-            $('#expense-form').submit(function () {
+            @if(isset($expense))
+            $('#amount').maskMoney('mask');
+            @endif
+            $('#expense-form').on('submit', function () {
                 var amount = $('#amount').maskMoney('unmasked')[0];
                 $('#amount').val(amount);
             });
         });
     </script>
 @endpush
-

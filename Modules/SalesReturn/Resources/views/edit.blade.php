@@ -1,10 +1,9 @@
-@php use Modules\People\Entities\Customer; @endphp
 @extends('layouts.app')
 
 @section('title', 'Edit Sale Return')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('sale-returns.index') }}">Sale Returns</a></li>
         <li class="breadcrumb-item active">Edit</li>
@@ -12,113 +11,54 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
-            </div>
-        </div>
+<div class="mb-1"><x-ui.card title="Add Products" subtitle="Search products to update this order."><livewire:search-product/></x-ui.card></div>
+    <form id="sale_return-form" action="{{ route('sale-returns.update', $sale_return) }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        @method('patch')
+        <x-ui.card title="Sale Return Details" subtitle="Reference, customer and payment information.">
 
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form id="sale-return-form" action="{{ route('sale-returns.update', $sale_return) }}"
-                              method="POST">
-                            @csrf
-                            @method('patch')
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required
-                                               value="{{ $sale_return->reference }}" readonly>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="customer_id">Customer</label>
-                                            <select class="form-control" name="customer_id" id="customer_id" required>
-                                                <option value="0">Select Customer</option>
-                                                @foreach(Customer::all() as $customer)
-                                                    <option
-                                                        {{ $sale_return->customer_id == $customer->id ? 'selected' : '' }} value="{{ $customer->id }}">{{ $customer->customer_name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required
-                                                   value="{{ $sale_return->date }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <livewire:product-cart :cartInstance="'sale_return'" :data="$sale_return"/>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="status">Status <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="status" id="status" required>
-                                            <option
-                                                {{ $sale_return->status == 'Pending' ? 'selected' : '' }} value="Pending">
-                                                Pending
-                                            </option>
-                                            <option
-                                                {{ $sale_return->status == 'Shipped' ? 'selected' : '' }} value="Shipped">
-                                                Shipped
-                                            </option>
-                                            <option
-                                                {{ $sale_return->status == 'Completed' ? 'selected' : '' }} value="Completed">
-                                                Completed
-                                            </option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="payment_method">Payment Method <span
-                                                    class="text-danger">*</span></label>
-                                            <input type="text" class="form-control" name="payment_method" required
-                                                   value="{{ $sale_return->payment_method }}" readonly>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="paid_amount">Amount Paid <span class="text-danger">*</span></label>
-                                        <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                               required value="{{ $sale_return->paid_amount }}" readonly>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5"
-                                          class="form-control">{{ $sale_return->note }}</textarea>
-                            </div>
-
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Update Sale Return <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
+<div class="admin-form-grid-3">
+    <x-ui.input label="Reference" name="reference" required readonly bg-stone-100 :value="$sale_return->reference" />
+    <x-ui.select label="Customer" name="customer_id" required >
+        
+        @foreach(\Modules\People\Entities\Customer::all() as $party)
+    <option value="{{ $party->id }}" @selected(old('customer_id', $sale_return->customer_id) == $party->id)>{{ $party->customer_name }}</option>
+@endforeach
+    </x-ui.select>
+    <x-ui.input label="Date" name="date" type="date" required :value="$sale_return->getAttributes()['date']" />
+</div>
+<div class="admin-form-grid-3">
+    <x-ui.select label="Status" name="status" required>
+        <option value="Pending" @selected(old('status', $sale_return->status) === 'Pending')>Pending</option>
+<option value="Shipped" @selected(old('status', $sale_return->status) === 'Shipped')>Shipped</option>
+<option value="Completed" @selected(old('status', $sale_return->status) === 'Completed')>Completed</option>
+    </x-ui.select>
+    <div class="space-y-1.5">
+        <label for="payment_method" class="block text-sm font-semibold text-stone-700">Payment Method <span class="text-red-500">*</span></label>
+        <input type="text" name="payment_method" required readonly value="{{ old('payment_method', $sale_return->payment_method) }}" class="w-full min-h-[48px] rounded-xl border border-stone-200 bg-stone-100 px-3 py-2 text-sm text-stone-600 shadow-sm">
+        @error('payment_method')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
     </div>
+    <div class="space-y-1.5">
+    <label for="paid_amount" class="block text-sm font-semibold text-stone-700">Amount Received <span class="text-red-500">*</span></label>
+    <div class="flex gap-2">
+        <input id="paid_amount" name="paid_amount" type="text" inputmode="decimal" required readonly value="{{ old('paid_amount', $sale_return->paid_amount) }}" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-stone-100 text-stone-600 px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" placeholder="0.00">
+        
+    </div>
+    @error('paid_amount')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+</div>
+</div>
+        </x-ui.card>
+        <x-ui.card title="Order Items" subtitle="Update quantities or remove items from this order.">
+            <livewire:product-cart :cartInstance="'sale_return'" :data="$sale_return"/>
+        </x-ui.card>
+        <x-ui.card title="Note">
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="$sale_return->note" placeholder="Optional notes for this sale return" />
+        </x-ui.card>
+        <div class="admin-sticky-actions">
+            <a href="{{ route('sale-returns.index') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Sale Return</button>
+        </div>
+    </form>
 @endsection
 
 @push('page_scripts')
@@ -131,10 +71,8 @@
                 decimal: '{{ settings()->currency->decimal_separator }}',
                 allowZero: true,
             });
-
             $('#paid_amount').maskMoney('mask');
-
-            $('#sale-return-form').submit(function () {
+            $('#sale_return-form, #sale-form, #purchase-form').on('submit', function () {
                 var paid_amount = $('#paid_amount').maskMoney('unmasked')[0];
                 $('#paid_amount').val(paid_amount);
             });
