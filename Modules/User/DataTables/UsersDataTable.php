@@ -73,16 +73,16 @@ class UsersDataTable extends DataTable
                 ->className('text-center align-middle'),
 
             Column::make('name')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('email')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('role')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('status')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::computed('action')
                 ->exportable(false)

@@ -72,7 +72,7 @@
     <div data-admin-overlay class="fixed inset-0 z-40 hidden bg-stone-900/50 backdrop-blur-[2px] lg:hidden" aria-hidden="true"></div>
 
     {{-- Sidebar --}}
-    <aside id="admin-sidebar" data-admin-sidebar class="admin-sidebar fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r border-stone-800 bg-stone-900 text-stone-300 shadow-2xl transition-transform duration-200 lg:translate-x-0 lg:shadow-none" aria-label="Main navigation">
+    <aside id="admin-sidebar" data-admin-sidebar class="admin-sidebar fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r border-stone-800 bg-stone-900 text-stone-300 shadow-2xl transition-transform duration-200 lg:w-64 lg:translate-x-0 lg:shadow-none" aria-label="Main navigation">
         <div class="flex h-16 shrink-0 items-center gap-2.5 border-b border-stone-800 px-3">
             <a href="{{ route('dashboard') }}" class="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm"><x-ui.icon name="store" class="h-5 w-5" /></span>

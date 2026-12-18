@@ -47,13 +47,13 @@ class SuppliersDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('supplier_name')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('supplier_email')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('supplier_phone')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::computed('action')
                 ->exportable(false)

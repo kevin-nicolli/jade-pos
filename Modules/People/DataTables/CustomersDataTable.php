@@ -47,13 +47,13 @@ class CustomersDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('customer_name')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('customer_email')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('customer_phone')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::computed('action')
                 ->exportable(false)

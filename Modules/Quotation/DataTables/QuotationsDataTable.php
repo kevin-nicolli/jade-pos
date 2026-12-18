@@ -55,24 +55,24 @@ class QuotationsDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('date')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('reference')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('customer_name')
                 ->title('Customer')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('status')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('total_amount')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('created_at')
                 ->exportFormat('mm/dd/yyyy')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)

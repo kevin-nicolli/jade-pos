@@ -77,34 +77,34 @@ class ProductDataTable extends DataTable
 
             Column::make('category.category_name')
                 ->title('Category')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('product_code')
                 ->title('Code')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('product_name')
                 ->title('Name')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('product_cost')
                 ->title('Cost')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('product_price')
                 ->title('Price')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('product_wholesale_price')
                 ->title('Wholesale Price')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('product_quantity')
                 ->title('Quantity')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
             Column::make('created_at')
                 ->exportFormat('mm/dd/yyyy')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)

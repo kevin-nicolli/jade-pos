@@ -46,19 +46,19 @@ class CurrencyDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('currency_name')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('code')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('symbol')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('thousand_separator')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('decimal_separator')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::computed('action')
                 ->exportable(false)

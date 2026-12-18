@@ -268,6 +268,524 @@ function initLegacyModals() {
     });
 }
 
+const debounce = (fn, ms = 220) => {
+    let timer = null;
+    return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), ms);
+    };
+};
+
+function makeEmptyState(title, description, onReset) {
+    const wrap = document.createElement('div');
+    wrap.className = 'flex flex-col items-center justify-center gap-2 px-4 py-9 text-center';
+    const icon = document.createElement('div');
+    icon.className = 'grid h-11 w-11 place-items-center rounded-2xl border border-stone-200 bg-stone-50 text-xs font-bold text-stone-400';
+    icon.textContent = '0';
+    const heading = document.createElement('p');
+    heading.className = 'text-sm font-semibold text-stone-800';
+    heading.textContent = title;
+    const text = document.createElement('p');
+    text.className = 'max-w-xs text-xs text-stone-500';
+    text.textContent = description;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mt-1 inline-flex min-h-[48px] items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50';
+    button.textContent = 'Reset filters';
+    button.addEventListener('click', onReset);
+    wrap.append(icon, heading, text, button);
+    return wrap;
+}
+
+function rowToCard(tr, headers, actionIndex) {
+    const cells = Array.from(tr.children).filter((td) => td.tagName === 'TD');
+    if (!cells.length || cells.length === 1) return null;
+    const titleNames = /^(name|product|customer|supplier|reference|title|role|category|code)$/i;
+    let titleIdx = cells.findIndex((td, idx) => {
+        if (idx === actionIndex) return false;
+        const label = (headers[idx] || '').trim();
+        if (!titleNames.test(label)) return false;
+        return (td.textContent || '').trim().length > 0;
+    });
+    if (titleIdx === -1) {
+        let bestScore = -1;
+        cells.forEach((td, idx) => {
+            if (idx === actionIndex) return;
+            const label = (headers[idx] || '').trim();
+            if (/created|image|action/i.test(label)) return;
+            const text = (td.textContent || '').trim();
+            if (!text) return;
+            const score = text.length;
+            if (score > bestScore) { bestScore = score; titleIdx = idx; }
+        });
+    }
+    if (titleIdx === -1) titleIdx = actionIndex === 0 ? 1 : 0;
+
+    const card = document.createElement('article');
+    card.className = 'admin-mobile-card';
+    const head = document.createElement('div');
+    head.className = 'flex items-start justify-between gap-2';
+    const title = document.createElement('div');
+    title.className = 'min-w-0 break-words text-sm font-bold text-stone-900';
+    title.innerHTML = cells[titleIdx].innerHTML;
+    head.append(title);
+
+    const meta = document.createElement('dl');
+    meta.className = 'admin-mobile-meta';
+    cells.forEach((td, idx) => {
+        if (idx === titleIdx) return;
+        if (idx === actionIndex) return;
+        const label = (headers[idx] || '').trim();
+        const value = (td.textContent || '').trim();
+        const hasMedia = td.querySelector('img');
+        if (!label || (!value && !hasMedia)) return;
+        const group = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        if (hasMedia) dd.append(td.querySelector('img').cloneNode(true));
+        if (value) {
+            const span = document.createElement('span');
+            span.innerHTML = td.innerHTML;
+            dd.append(span);
+        }
+        group.append(dt, dd);
+        meta.append(group);
+    });
+    if (meta.children.length) card.append(head, meta); else card.append(head);
+
+    if (actionIndex >= 0 && cells[actionIndex]) {
+        const actions = document.createElement('div');
+        actions.className = 'admin-mobile-actions';
+        Array.from(cells[actionIndex].childNodes).forEach((node) => actions.appendChild(node.cloneNode(true)));
+        if (actions.children.length) card.append(actions);
+    }
+    return card;
+}
+
+function buildPager(container, info, onPage) {
+    container.innerHTML = '';
+    const pages = info.pages || 0;
+    const current = info.page || 0;
+    if (pages <= 1) return;
+    const add = (label, page, opts = {}) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        if (opts.current) btn.classList.add('is-current');
+        if (opts.disabled) btn.disabled = true;
+        if (opts.aria) btn.setAttribute('aria-label', opts.aria);
+        btn.addEventListener('click', () => onPage(page));
+        container.appendChild(btn);
+    };
+    add('‹', current - 1, { disabled: current === 0, aria: 'Previous page' });
+    const windowStart = Math.max(0, Math.min(current - 2, pages - 5));
+    const windowEnd = Math.min(pages - 1, windowStart + 4);
+    for (let i = windowStart; i <= windowEnd; i++) add(String(i + 1), i, { current: i === current });
+    add('›', current + 1, { disabled: current >= pages - 1, aria: 'Next page' });
+}
+
+function initDataTableShell(shell) {
+    const $ = window.jQuery;
+    if (!shell || shell.dataset.enhanced === '1' || !$ || !$.fn || !$.fn.DataTable) return false;
+    const table = shell.querySelector('table.admin-datatable');
+    if (!table) return false;
+    if (!$(table).hasClass('dataTable')) return false;
+
+    const dt = $(table).DataTable();
+    shell.dataset.enhanced = '1';
+    shell.classList.add('admin-enhanced');
+
+    const searchInput = shell.querySelector('[data-table-search]');
+    const filterOpen = shell.querySelector('[data-table-filter-open]');
+    const filterBackdrop = shell.querySelector('[data-filter-backdrop]');
+    const filterCol = shell.querySelector('[data-filter-column]');
+    const filterValue = shell.querySelector('[data-filter-value]');
+    const filterApply = shell.querySelector('[data-filter-apply]');
+    const filterClear = shell.querySelector('[data-filter-clear]');
+    const filterClose = shell.querySelector('[data-filter-close]');
+    const sortSelect = shell.querySelector('[data-table-sort-col]');
+    const sortDirBtn = shell.querySelector('[data-table-sort-dir]');
+    const lengthSelect = shell.querySelector('[data-table-length]');
+    const chipsEl = shell.querySelector('[data-active-filters]');
+    const infoEl = shell.querySelector('[data-table-info]');
+    const pagerEl = shell.querySelector('[data-table-pager]');
+    const mobileList = shell.querySelector('[data-mobile-list]');
+    const filterCount = shell.querySelector('[data-filter-count]');
+    const initialOrder = dt.order();
+    const headers = Array.from(table.querySelectorAll('thead th')).map((th) => (th.textContent || '').trim());
+    const columnFilters = new Map();
+    let sortDir = 'asc';
+
+    const searchableColumns = headers.map((label, index) => ({ label, index })).filter((c) => c.label && c.label.toLowerCase() !== 'action');
+    searchableColumns.forEach((col) => {
+        if (sortSelect) {
+            const opt = document.createElement('option');
+            opt.value = String(col.index);
+            opt.textContent = col.label;
+            sortSelect.appendChild(opt);
+        }
+        if (filterCol) {
+            const opt = document.createElement('option');
+            opt.value = String(col.index);
+            opt.textContent = col.label;
+            filterCol.appendChild(opt);
+        }
+    });
+    if (lengthSelect) lengthSelect.value = String(dt.page.len() || 10);
+
+    const actionIndex = headers.findIndex((h) => h.toLowerCase() === 'action');
+    const resolvedActionIndex = actionIndex >= 0 ? actionIndex : headers.length - 1;
+
+    const resetFilters = () => {
+        columnFilters.clear();
+        dt.search('');
+        dt.columns().search('');
+        if (searchInput) searchInput.value = '';
+        dt.draw();
+    };
+
+    const renderChips = () => {
+        if (!chipsEl) return;
+        chipsEl.innerHTML = '';
+        const items = [];
+        if (searchInput?.value.trim()) items.push({ label: `Search: ${searchInput.value.trim()}`, type: 'search' });
+        columnFilters.forEach((value, index) => items.push({ label: `${headers[index]}: ${value}`, type: 'column', index }));
+        if (filterCount) {
+            const count = items.length;
+            filterCount.textContent = String(count);
+            filterCount.classList.toggle('hidden', count === 0);
+        }
+        if (!items.length) return;
+        items.forEach((item) => {
+            const chip = document.createElement('span');
+            chip.className = 'admin-chip';
+            const text = document.createElement('span');
+            text.textContent = item.label;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', `Remove ${item.label}`);
+            remove.innerHTML = '&times;';
+            remove.addEventListener('click', () => {
+                if (item.type === 'search') {
+                    if (searchInput) searchInput.value = '';
+                    dt.search('').draw();
+                } else {
+                    columnFilters.delete(item.index);
+                    dt.column(item.index).search('').draw();
+                }
+            });
+            chip.append(text, remove);
+            chipsEl.appendChild(chip);
+        });
+        const clearAll = document.createElement('button');
+        clearAll.type = 'button';
+        clearAll.className = 'inline-flex min-h-[36px] items-center rounded-lg px-2 text-xs font-semibold text-stone-500 underline-offset-2 hover:text-stone-800 hover:underline';
+        clearAll.textContent = 'Clear all';
+        clearAll.addEventListener('click', resetFilters);
+        chipsEl.appendChild(clearAll);
+    };
+
+    const renderMobile = () => {
+        if (!mobileList) return;
+        mobileList.innerHTML = '';
+        const nodes = dt.rows({ page: 'current' }).nodes().toArray();
+        const visible = nodes.filter((tr) => !tr.querySelector('td.dataTables_empty'));
+        if (!visible.length) {
+            mobileList.appendChild(makeEmptyState('No matching records', 'Try changing your search or clearing the filters.', resetFilters));
+            return;
+        }
+        visible.forEach((tr) => {
+            const card = rowToCard(tr, headers, resolvedActionIndex);
+            if (card) mobileList.appendChild(card);
+        });
+    };
+
+    const renderEmptyDesktop = () => {
+        const emptyCell = table.querySelector('tbody td.dataTables_empty');
+        if (!emptyCell) return;
+        emptyCell.innerHTML = '';
+        emptyCell.appendChild(makeEmptyState('No matching records', 'Try changing your search or clearing the filters.', resetFilters));
+    };
+
+    const renderFooter = () => {
+        const info = dt.page.info();
+        if (infoEl) {
+            infoEl.textContent = info.recordsDisplay === 0
+                ? 'No records to show'
+                : `Showing ${info.start + 1}–${info.end} of ${info.recordsDisplay.toLocaleString()} records`;
+        }
+        if (pagerEl) buildPager(pagerEl, info, (page) => dt.page(page).draw('page'));
+    };
+
+    const sync = () => {
+        renderEmptyDesktop();
+        renderMobile();
+        renderFooter();
+        renderChips();
+        shell.classList.remove('is-loading');
+    };
+
+    dt.on('preDraw', () => shell.classList.add('is-loading'));
+    dt.on('draw', sync);
+
+    searchInput?.addEventListener('input', debounce(() => {
+        dt.search(searchInput.value.trim()).draw();
+    }));
+
+    lengthSelect?.addEventListener('change', () => dt.page.len(Number(lengthSelect.value) || 10).draw());
+
+    sortSelect?.addEventListener('change', () => {
+        if (!sortSelect.value) dt.order(initialOrder).draw();
+        else dt.order([[Number(sortSelect.value), sortDir]]).draw();
+    });
+    sortDirBtn?.addEventListener('click', () => {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        sortDirBtn.textContent = sortDir === 'asc' ? '↑' : '↓';
+        sortDirBtn.setAttribute('aria-label', sortDir === 'asc' ? 'Sort ascending' : 'Sort descending');
+        if (sortSelect?.value) dt.order([[Number(sortSelect.value), sortDir]]).draw();
+    });
+
+    const closeFilter = () => filterBackdrop?.classList.remove('is-open');
+    filterOpen?.addEventListener('click', () => {
+        const first = filterCol?.options[0]?.value;
+        if (filterCol && first && !filterCol.value) filterCol.value = first;
+        if (filterCol && filterValue && filterCol.value) filterValue.value = columnFilters.get(Number(filterCol.value)) || '';
+        filterBackdrop?.classList.add('is-open');
+        setTimeout(() => filterValue?.focus(), 40);
+    });
+    filterClose?.addEventListener('click', closeFilter);
+    filterBackdrop?.addEventListener('click', (e) => { if (e.target === filterBackdrop) closeFilter(); });
+    filterCol?.addEventListener('change', () => {
+        if (filterValue) filterValue.value = columnFilters.get(Number(filterCol.value)) || '';
+    });
+    const applyFilter = () => {
+        if (!filterCol || !filterValue) return;
+        const index = Number(filterCol.value);
+        const value = filterValue.value.trim();
+        if (value) {
+            columnFilters.set(index, value);
+            dt.column(index).search(value).draw();
+        } else {
+            columnFilters.delete(index);
+            dt.column(index).search('').draw();
+        }
+        closeFilter();
+    };
+    filterApply?.addEventListener('click', applyFilter);
+    filterValue?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyFilter(); } });
+    filterClear?.addEventListener('click', () => { resetFilters(); closeFilter(); });
+
+    sync();
+    return true;
+}
+
+function initStaticTableShell(shell) {
+    if (!shell || shell.dataset.enhanced === '1') return true;
+    const table = shell.querySelector('[data-static-table]');
+    if (!table) return false;
+    shell.dataset.enhanced = '1';
+    shell.classList.add('admin-enhanced');
+
+    const headers = Array.from(table.querySelectorAll('thead th')).map((th) => (th.textContent || '').trim());
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    const searchInput = shell.querySelector('[data-table-search]');
+    const filterOpen = shell.querySelector('[data-table-filter-open]');
+    const filterBackdrop = shell.querySelector('[data-filter-backdrop]');
+    const filterCol = shell.querySelector('[data-filter-column]');
+    const filterValue = shell.querySelector('[data-filter-value]');
+    const filterApply = shell.querySelector('[data-filter-apply]');
+    const filterClear = shell.querySelector('[data-filter-clear]');
+    const filterClose = shell.querySelector('[data-filter-close]');
+    const sortSelect = shell.querySelector('[data-table-sort-col]');
+    const sortDirBtn = shell.querySelector('[data-table-sort-dir]');
+    const lengthSelect = shell.querySelector('[data-table-length]');
+    const chipsEl = shell.querySelector('[data-active-filters]');
+    const infoEl = shell.querySelector('[data-table-info]');
+    const pagerEl = shell.querySelector('[data-table-pager]');
+    const mobileList = shell.querySelector('[data-mobile-list]');
+    const filterCount = shell.querySelector('[data-filter-count]');
+    const originalOrder = [...rows];
+    const columnFilters = new Map();
+    let page = 0;
+    let length = 10;
+    let sortIndex = null;
+    let sortDir = 'asc';
+    let emptyRow = null;
+    const actionIndex = headers.findIndex((h) => h.toLowerCase() === 'action');
+    const resolvedActionIndex = actionIndex >= 0 ? actionIndex : headers.length - 1;
+    const searchableColumns = headers.map((label, index) => ({ label, index })).filter((c) => c.label && c.label.toLowerCase() !== 'action');
+
+    searchableColumns.forEach((col) => {
+        if (sortSelect) {
+            const opt = document.createElement('option');
+            opt.value = String(col.index);
+            opt.textContent = col.label;
+            sortSelect.appendChild(opt);
+        }
+        if (filterCol) {
+            const opt = document.createElement('option');
+            opt.value = String(col.index);
+            opt.textContent = col.label;
+            filterCol.appendChild(opt);
+        }
+    });
+
+    const cellText = (row, index) => (row.children[index]?.textContent || '').trim().toLowerCase();
+    const numeric = (text) => {
+        const n = parseFloat(text.replace(/[^0-9.-]/g, ''));
+        return Number.isNaN(n) ? null : n;
+    };
+    const filteredRows = () => {
+        const q = (searchInput?.value || '').trim().toLowerCase();
+        let list = originalOrder.filter((row) => {
+            const haystack = (row.textContent || '').toLowerCase();
+            if (q && !haystack.includes(q)) return false;
+            for (const [idx, val] of columnFilters.entries()) {
+                if (!cellText(row, idx).includes(val.toLowerCase())) return false;
+            }
+            return true;
+        });
+        if (sortIndex !== null) {
+            list = [...list].sort((a, b) => {
+                const av = cellText(a, sortIndex);
+                const bv = cellText(b, sortIndex);
+                const an = numeric(av);
+                const bn = numeric(bv);
+                let cmp;
+                if (an !== null && bn !== null) cmp = an - bn;
+                else cmp = av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' });
+                return sortDir === 'asc' ? cmp : -cmp;
+            });
+        }
+        return list;
+    };
+
+    const resetFilters = () => {
+        columnFilters.clear();
+        if (searchInput) searchInput.value = '';
+        sortIndex = null;
+        if (sortSelect) sortSelect.value = '';
+        page = 0;
+        render();
+    };
+
+    const renderChips = () => {
+        if (!chipsEl) return;
+        chipsEl.innerHTML = '';
+        const items = [];
+        if (searchInput?.value.trim()) items.push({ label: `Search: ${searchInput.value.trim()}`, type: 'search' });
+        columnFilters.forEach((value, index) => items.push({ label: `${headers[index]}: ${value}`, type: 'column', index }));
+        if (filterCount) {
+            filterCount.textContent = String(items.length);
+            filterCount.classList.toggle('hidden', items.length === 0);
+        }
+        if (!items.length) return;
+        items.forEach((item) => {
+            const chip = document.createElement('span');
+            chip.className = 'admin-chip';
+            const text = document.createElement('span');
+            text.textContent = item.label;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', `Remove ${item.label}`);
+            remove.innerHTML = '&times;';
+            remove.addEventListener('click', () => {
+                if (item.type === 'search') { if (searchInput) searchInput.value = ''; }
+                else columnFilters.delete(item.index);
+                page = 0;
+                render();
+            });
+            chip.append(text, remove);
+            chipsEl.appendChild(chip);
+        });
+        const clearAll = document.createElement('button');
+        clearAll.type = 'button';
+        clearAll.className = 'inline-flex min-h-[36px] items-center rounded-lg px-2 text-xs font-semibold text-stone-500 underline-offset-2 hover:text-stone-800 hover:underline';
+        clearAll.textContent = 'Clear all';
+        clearAll.addEventListener('click', resetFilters);
+        chipsEl.appendChild(clearAll);
+    };
+
+    function render() {
+        const list = filteredRows();
+        const total = originalOrder.length;
+        const pages = Math.max(1, Math.ceil(list.length / length));
+        page = Math.min(page, pages - 1);
+        const start = page * length;
+        const visible = list.slice(start, start + length);
+        rows.forEach((row) => { row.style.display = 'none'; });
+        visible.forEach((row) => { row.style.display = ''; });
+        if (emptyRow) { emptyRow.remove(); emptyRow = null; }
+        if (!list.length) {
+            emptyRow = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = headers.length;
+            td.appendChild(makeEmptyState('No matching records', 'Try changing your search or clearing the filters.', resetFilters));
+            emptyRow.appendChild(td);
+            table.querySelector('tbody')?.appendChild(emptyRow);
+        }
+        if (mobileList) {
+            mobileList.innerHTML = '';
+            if (!visible.length) mobileList.appendChild(makeEmptyState('No matching records', 'Try changing your search or clearing the filters.', resetFilters));
+            else visible.forEach((tr) => {
+                const card = rowToCard(tr, headers, resolvedActionIndex);
+                if (card) mobileList.appendChild(card);
+            });
+        }
+        if (infoEl) infoEl.textContent = list.length === 0 ? 'No records to show' : `Showing ${start + 1}–${Math.min(start + length, list.length)} of ${list.length} records`;
+        if (pagerEl) buildPager(pagerEl, { page, pages, recordsDisplay: list.length }, (p) => { page = p; render(); });
+        renderChips();
+    }
+
+    searchInput?.addEventListener('input', debounce(() => { page = 0; render(); }));
+    lengthSelect?.addEventListener('change', () => { length = Number(lengthSelect.value) || 10; page = 0; render(); });
+    sortSelect?.addEventListener('change', () => {
+        sortIndex = sortSelect.value === '' ? null : Number(sortSelect.value);
+        page = 0;
+        render();
+    });
+    sortDirBtn?.addEventListener('click', () => {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        sortDirBtn.textContent = sortDir === 'asc' ? '↑' : '↓';
+        sortDirBtn.setAttribute('aria-label', sortDir === 'asc' ? 'Sort ascending' : 'Sort descending');
+        if (sortIndex !== null) render();
+    });
+    const closeFilter = () => filterBackdrop?.classList.remove('is-open');
+    filterOpen?.addEventListener('click', () => {
+        const first = filterCol?.options[0]?.value;
+        if (filterCol && first && !filterCol.value) filterCol.value = first;
+        if (filterCol && filterValue && filterCol.value) filterValue.value = columnFilters.get(Number(filterCol.value)) || '';
+        filterBackdrop?.classList.add('is-open');
+        setTimeout(() => filterValue?.focus(), 40);
+    });
+    filterClose?.addEventListener('click', closeFilter);
+    filterBackdrop?.addEventListener('click', (e) => { if (e.target === filterBackdrop) closeFilter(); });
+    filterCol?.addEventListener('change', () => {
+        if (filterValue) filterValue.value = columnFilters.get(Number(filterCol.value)) || '';
+    });
+    const applyFilter = () => {
+        if (!filterCol || !filterValue) return;
+        const index = Number(filterCol.value);
+        const value = filterValue.value.trim();
+        if (value) columnFilters.set(index, value); else columnFilters.delete(index);
+        page = 0;
+        render();
+        closeFilter();
+    };
+    filterApply?.addEventListener('click', applyFilter);
+    filterValue?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyFilter(); } });
+    filterClear?.addEventListener('click', () => { resetFilters(); closeFilter(); });
+
+    render();
+    return true;
+}
+
+function initTables() {
+    document.querySelectorAll('[data-admin-table]').forEach((shell) => initDataTableShell(shell));
+    document.querySelectorAll('[data-admin-static-table]').forEach((shell) => initStaticTableShell(shell));
+}
+
 ready(() => {
     initSidebar();
     initToasts();
@@ -275,5 +793,16 @@ ready(() => {
     initForms();
     initUnsavedGuard();
     initLegacyModals();
+    initTables();
+    // Retry for inline Yajra scripts or Livewire navigation that finishes after DOMContentLoaded.
+    let attempts = 0;
+    const timer = setInterval(() => {
+        attempts += 1;
+        initTables();
+        const pending = Array.from(document.querySelectorAll('[data-admin-table]')).some((shell) => shell.dataset.enhanced !== '1');
+        if (!pending || attempts > 40) clearInterval(timer);
+    }, 150);
+    document.addEventListener('livewire:load', initTables);
+    document.addEventListener('livewire:initialized', initTables);
     document.documentElement.classList.add('admin-ready');
 });

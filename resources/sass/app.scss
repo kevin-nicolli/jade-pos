@@ -83,6 +83,14 @@
     .admin-mobile-actions {
         @apply mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3;
     }
+    .admin-mobile-actions a, .admin-mobile-actions button {
+        @apply inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold;
+    }
+    .admin-row-actions { @apply flex items-center gap-1.5 whitespace-nowrap; }
+    .admin-datatable-shell table.admin-datatable .action-label { display: none; }
+    .admin-datatable-shell table.admin-datatable { min-width: 860px; }
+    .admin-datatable-shell table.admin-datatable td.dataTables_empty { @apply p-0; }
+    .admin-datatable-shell table.admin-datatable tbody td:last-child { white-space: nowrap; }
 
     .admin-chip {
         @apply inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800;
