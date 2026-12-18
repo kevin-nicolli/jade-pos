@@ -88,7 +88,8 @@ class PosCheckoutTest extends TestCase
         $raw = DB::table('sales')->where('id', $sale->id)->first();
         $this->assertSame(15000, (int) $raw->paid_amount);
         $this->assertSame(10000, (int) $raw->total_amount);
-        $this->assertSame(-5000, (int) $raw->due_amount);
+        $this->assertSame(0, (int) $raw->due_amount);
+        $this->assertSame(5000, (int) $raw->change_amount);
         $this->assertSame(0, (int) $raw->tax_amount);
         $this->assertSame(0, (int) $raw->discount_amount);
         $this->assertSame(0, (int) $raw->shipping_amount);
@@ -96,7 +97,8 @@ class PosCheckoutTest extends TestCase
         // Entity accessors expose currency units.
         $this->assertEquals(150.0, $sale->paid_amount);
         $this->assertEquals(100.0, $sale->total_amount);
-        $this->assertEquals(-50.0, $sale->due_amount);
+        $this->assertEquals(0.0, $sale->due_amount);
+        $this->assertEquals(50.0, $sale->change_amount);
 
         $detail = SaleDetails::firstOrFail();
         $this->assertSame($sale->id, (int) $detail->sale_id);
@@ -105,9 +107,8 @@ class PosCheckoutTest extends TestCase
         $this->assertSame('RICE5', $detail->product_code);
         $this->assertSame(2, (int) $detail->quantity);
         $this->assertSame(5000, (int) DB::table('sale_details')->where('id', $detail->id)->value('price'));
-        // Current behavior: Checkout::updateQuantity() writes the unit price into
-        // options.sub_total, so a quantity incremented from 1 to 2 stores 5000 here.
-        $this->assertSame(5000, (int) DB::table('sale_details')->where('id', $detail->id)->value('sub_total'));
+        // Shared calculator stores the line total (2 x 50.00) in sub_total.
+        $this->assertSame(10000, (int) DB::table('sale_details')->where('id', $detail->id)->value('sub_total'));
         $this->assertSame(0, (int) $detail->is_wholesale);
 
         // Stock is deducted inside the transaction.
@@ -117,17 +118,35 @@ class PosCheckoutTest extends TestCase
         $payment = SalePayment::firstOrFail();
         $this->assertSame($sale->id, (int) $payment->sale_id);
         $this->assertSame('INV/SL-00001', $payment->reference);
-        $this->assertSame(15000, (int) DB::table('sale_payments')->where('id', $payment->id)->value('amount'));
+        $this->assertSame(10000, (int) DB::table('sale_payments')->where('id', $payment->id)->value('amount'));
         $this->assertSame('Cash', $payment->payment_method);
-        $this->assertEquals(150.0, $payment->amount);
+        $this->assertEquals(100.0, $payment->amount);
 
         // Cart is destroyed after checkout.
         $this->assertCount(0, Cart::instance('sale')->content());
     }
 
-    public function test_pos_checkout_without_customer_uses_na_and_partial_payment_status(): void
+    public function test_pos_checkout_rejects_partial_payment_without_partial_or_credit_configuration(): void
     {
         $this->actingAs($this->adminUser());
+        $product = $this->createProduct(['product_price' => 25, 'product_quantity' => 5]);
+
+        $this->addToPosCart($product->toArray(), 2);
+
+        $this->post(route('app.pos.store'), $this->checkoutPayload([
+            'total_amount' => 50,
+            'paid_amount' => 20,
+            'payment_method' => 'GCash',
+        ]))->assertSessionHasErrors('paid_amount');
+
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(5, (int) $product->fresh()->product_quantity);
+    }
+
+    public function test_pos_checkout_allows_partial_payment_when_explicitly_configured(): void
+    {
+        $this->actingAs($this->adminUser());
+        config(['pos.payments.allow_partial' => true]);
         $product = $this->createProduct(['product_price' => 25, 'product_quantity' => 5]);
 
         $this->addToPosCart($product->toArray(), 2);
@@ -146,6 +165,7 @@ class PosCheckoutTest extends TestCase
         $this->assertEquals(20.0, $sale->paid_amount);
         $this->assertEquals(50.0, $sale->total_amount);
         $this->assertEquals(30.0, $sale->due_amount);
+        $this->assertEquals(0.0, $sale->change_amount);
 
         $payment = SalePayment::firstOrFail();
         $this->assertEquals(20.0, $payment->amount);
@@ -246,14 +266,14 @@ class PosCheckoutTest extends TestCase
             'paid_amount' => '10',
         ]))->assertSessionHasErrors(['tax_percentage', 'discount_percentage', 'total_amount']);
 
-        // paid_amount below total_amount is accepted by validation (server check is commented out).
+        // paid_amount below total_amount is rejected unless partial/credit is configured.
         $product = $this->createProduct(['product_price' => 100, 'product_quantity' => 5]);
         $this->addToPosCart($product->toArray());
         $this->post(route('app.pos.store'), $this->checkoutPayload([
             'total_amount' => 100,
             'paid_amount' => 10,
-        ]))->assertSessionHasNoErrors();
-        $this->assertSame('Partial', Sale::firstOrFail()->payment_status);
+        ]))->assertSessionHasErrors('paid_amount');
+        $this->assertSame(0, Sale::count());
     }
 
     public function test_pos_checkout_rejects_percentages_above_100(): void
@@ -291,7 +311,7 @@ class PosCheckoutTest extends TestCase
         }
     }
 
-    public function test_pos_checkout_redirect_pos_index_setting_currently_fails_on_missing_route_name(): void
+    public function test_pos_checkout_redirect_pos_index_setting_redirects_to_pos_index(): void
     {
         $this->actingAs($this->adminUser());
         $this->settings()->update(['pos_redirect_route' => 'pos_index']);
@@ -300,12 +320,10 @@ class PosCheckoutTest extends TestCase
         $product = $this->createProduct(['product_price' => 10, 'product_quantity' => 5]);
         $this->addToPosCart($product->toArray());
 
-        // Current behavior: PosController maps pos_index to route('pos.index'),
-        // but the POS index route is named 'app.pos.index'.
         $this->post(route('app.pos.store'), $this->checkoutPayload([
             'total_amount' => 10,
             'paid_amount' => 10,
-        ]))->assertStatus(500);
+        ]))->assertRedirect(route('app.pos.index'));
     }
 
     public function test_pos_checkout_saves_global_tax_and_discount_from_cart(): void
@@ -423,11 +441,10 @@ class PosCheckoutTest extends TestCase
 
         $this->assertSame(2, (int) $detail->quantity);
         $this->assertSame(800, (int) $detail->price);
-        // Current behavior: no-tax branch keeps unit_price at product_price,
-        // and options.sub_total holds the unit price (not multiplied by qty).
-        $this->assertSame(1000, (int) $detail->unit_price);
+        // Shared calculator stores effective wholesale unit price and line total.
+        $this->assertSame(800, (int) $detail->unit_price);
         $this->assertSame(800, (int) $detail->wholesale_price);
-        $this->assertSame(800, (int) $detail->sub_total);
+        $this->assertSame(1600, (int) $detail->sub_total);
         $this->assertSame(1, (int) $detail->is_wholesale);
         $this->assertSame(3, (int) $product->fresh()->product_quantity);
     }
@@ -450,7 +467,8 @@ class PosCheckoutTest extends TestCase
             'shipping_amount' => 0,
             'paid_amount' => 5000,
             'total_amount' => 3000,
-            'due_amount' => -2000,
+            'due_amount' => 0,
+            'change_amount' => 2000,
             'status' => 'Completed',
             'payment_status' => 'Paid',
             'payment_method' => 'Cash',

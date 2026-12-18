@@ -165,22 +165,17 @@
                 <td style="text-align:right">{{ format_currency($sale->paid_amount) }}</td>
             </tr>
 
-            <tr>
-                <?php
-                $change = $sale->paid_amount - $sale->total_amount;
-                ?>
-                <td colspan="2">
-                    <strong>
-                        @if($change>=0)
-                            Change
-                        @else
-                            Due Amount
-                        @endif
-                    </strong>
-                </td>
-                <td style="text-align:right">{{ format_currency($change) }}
-                </td>
-            </tr>
+            @if($sale->change_amount > 0)
+                <tr>
+                    <td colspan="2"><strong>Change</strong></td>
+                    <td style="text-align:right">{{ format_currency($sale->change_amount) }}</td>
+                </tr>
+            @elseif($sale->due_amount > 0)
+                <tr>
+                    <td colspan="2"><strong>Due Amount</strong></td>
+                    <td style="text-align:right">{{ format_currency($sale->due_amount) }}</td>
+                </tr>
+            @endif
             <tr style="border-bottom: 0;">
                 <td class="centered" colspan="3">
                     <div style="margin-top: 10px;">

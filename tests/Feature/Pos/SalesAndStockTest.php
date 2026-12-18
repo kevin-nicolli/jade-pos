@@ -148,6 +148,7 @@ class SalesAndStockTest extends TestCase
 
     public function test_regular_sale_shipped_and_completed_deduct_stock_and_create_payments(): void
     {
+        config(['pos.payments.allow_partial' => true]);
         $shippedProduct = $this->createProduct([
             'product_price' => 50,
             'product_quantity' => 10,
@@ -257,7 +258,7 @@ class SalesAndStockTest extends TestCase
         $this->assertSame('Unpaid', $sale->fresh()->payment_status);
     }
 
-    public function test_regular_sale_update_rejects_paid_amount_above_total(): void
+    public function test_regular_sale_update_accepts_overpayment_and_stores_change_amount(): void
     {
         $product = $this->createProduct([
             'product_price' => 50,
@@ -280,12 +281,17 @@ class SalesAndStockTest extends TestCase
             'total_amount' => 50,
             'paid_amount' => 60,
             'status' => 'Completed',
-        ]))->assertSessionHasErrors('paid_amount');
+        ]))->assertSessionHasNoErrors();
 
-        $this->assertEquals(50.0, $sale->fresh()->total_amount);
+        $sale->refresh();
+        $this->assertEquals(50.0, $sale->total_amount);
+        $this->assertEquals(60.0, $sale->paid_amount);
+        $this->assertEquals(0.0, $sale->due_amount);
+        $this->assertEquals(10.0, $sale->change_amount);
+        $this->assertSame(1000, (int) DB::table('sales')->where('id', $sale->id)->value('change_amount'));
     }
 
-    public function test_regular_sale_destroy_soft_deletes_without_restoring_stock(): void
+    public function test_regular_sale_destroy_soft_deletes_and_restores_stock(): void
     {
         $product = $this->createProduct([
             'product_price' => 50,
@@ -310,7 +316,7 @@ class SalesAndStockTest extends TestCase
         $this->assertNull(SalePayment::find($paymentId));
         $this->assertNotNull(SalePayment::withTrashed()->find($paymentId));
         $this->assertSame(1, SalePayment::withTrashed()->count());
-        $this->assertSame(8, (int) $product->fresh()->product_quantity);
+        $this->assertSame(10, (int) $product->fresh()->product_quantity);
         $this->assertSame(1, SaleDetails::where('sale_id', $sale->id)->count());
     }
 

@@ -2,6 +2,7 @@
 
 namespace Modules\SalesReturn\Http\Controllers;
 
+use App\Services\Pos\StockLockService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,9 @@ class SalesReturnController extends Controller
 
     public function store(StoreSaleReturnRequest $request) {
         DB::transaction(function () use ($request) {
+            $lockedProducts = app(StockLockService::class)->lock(
+                Cart::instance('sale_return')->content()->pluck('id')->all()
+            );
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -71,10 +75,12 @@ class SalesReturnController extends Controller
                 ]);
 
                 if ($request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 
@@ -118,6 +124,10 @@ class SalesReturnController extends Controller
 
     public function update(UpdateSaleReturnRequest $request, SaleReturn $sale_return) {
         DB::transaction(function () use ($request, $sale_return) {
+            $productIds = $sale_return->saleReturnDetails()->pluck('product_id')
+                ->merge(Cart::instance('sale_return')->content()->pluck('id'))
+                ->all();
+            $lockedProducts = app(StockLockService::class)->lock($productIds);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -130,10 +140,12 @@ class SalesReturnController extends Controller
 
             foreach ($sale_return->saleReturnDetails as $sale_return_detail) {
                 if ($sale_return->status == 'Completed') {
-                    $product = Product::findOrFail($sale_return_detail->product_id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $sale_return_detail->quantity
-                    ]);
+                    $product = $lockedProducts->get($sale_return_detail->product_id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity - (float) $sale_return_detail->quantity
+                        ]);
+                    }
                 }
                 $sale_return_detail->delete();
             }
@@ -174,10 +186,12 @@ class SalesReturnController extends Controller
                 ]);
 
                 if ($request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 

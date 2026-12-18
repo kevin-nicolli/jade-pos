@@ -2,6 +2,8 @@
 
 namespace Modules\Sale\Http\Controllers;
 
+use App\Services\Pos\SaleCheckoutService;
+use App\Services\Pos\SalePaymentService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,6 @@ use Modules\Sale\Http\Requests\UpdateSaleRequest;
 
 class SaleController extends Controller
 {
-
     public function index(SalesDataTable $dataTable)
     {
         abort_if(Gate::denies('access_sales'), 403);
@@ -28,27 +29,26 @@ class SaleController extends Controller
     public function store(StoreSaleRequest $request)
     {
         DB::transaction(function () use ($request) {
-            $due_amount = $request->total_amount - $request->paid_amount;
+            $payments = app(SalePaymentService::class);
+            $checkout = app(SaleCheckoutService::class);
+            $totals = $payments->totals($request->total_amount, $request->paid_amount);
+            $customer = $request->customer_id
+                ? $request->modelOrFail('customer_id', Customer::class)
+                : null;
 
-            if ($due_amount == $request->total_amount) {
-                $payment_status = 'Unpaid';
-            } elseif ($due_amount > 0) {
-                $payment_status = 'Partial';
-            } else {
-                $payment_status = 'Paid';
-            }
             $sale = Sale::create([
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
-                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
-                'paid_amount' => $request->paid_amount * 100,
-                'total_amount' => $request->total_amount * 100,
-                'due_amount' => $due_amount * 100,
+                'paid_amount' => $totals['paid'] * 100,
+                'total_amount' => $totals['total'] * 100,
+                'due_amount' => $totals['due'] * 100,
+                'change_amount' => $totals['change'] * 100,
                 'status' => $request->status,
-                'payment_status' => $payment_status,
+                'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale')->tax() * 100,
@@ -56,38 +56,18 @@ class SaleController extends Controller
                 'created_by' => auth()->id()
             ]);
 
-            foreach (Cart::instance('sale')->content() as $cart_item) {
-                SaleDetails::create([
-                    'sale_id' => $sale->id,
-                    'product_id' => $cart_item->id,
-                    'product_name' => $cart_item->name,
-                    'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
-                    'price' => $cart_item->price * 100,
-                    'unit_price' => $cart_item->options->unit_price * 100,
-                    'wholesale_price' => $cart_item->options->wholesale_price * 100,
-                    'sub_total' => $cart_item->options->sub_total * 100,
-                    'product_discount_amount' => $cart_item->options->product_discount * 100,
-                    'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => $cart_item->options->product_tax * 100,
-                    'is_wholesale' => $cart_item->qty >= $cart_item->options->wholesale_min_qty,
-                ]);
-
-                if ($request->status == 'Shipped' || $request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $cart_item->qty
-                    ]);
-                }
+            $details = $checkout->createDetails($sale, 'sale');
+            if (in_array($request->status, ['Shipped', 'Completed'], true)) {
+                $checkout->deductStockForDetails($details);
             }
 
             Cart::instance('sale')->destroy();
 
-            if ($sale->paid_amount > 0) {
+            if ($totals['applied'] > 0) {
                 SalePayment::create([
                     'date' => $request->date,
                     'reference' => 'INV/' . $sale->reference,
-                    'amount' => $sale->paid_amount,
+                    'amount' => $totals['applied'],
                     'sale_id' => $sale->id,
                     'payment_method' => $request->payment_method
                 ]);
@@ -111,10 +91,19 @@ class SaleController extends Controller
     public function destroy(Sale $sale)
     {
         abort_if(Gate::denies('delete_sales'), 403);
-        $sale->updated_by = auth()->id();
-        $sale->save();
-        $sale->delete();
-        $sale->salePayments()->delete();
+
+        DB::transaction(function () use ($sale) {
+            $checkout = app(SaleCheckoutService::class);
+
+            if (in_array($sale->status, ['Shipped', 'Completed'], true)) {
+                $checkout->restoreStockForSale($sale);
+            }
+
+            $sale->updated_by = auth()->id();
+            $sale->save();
+            $sale->salePayments()->delete();
+            $sale->delete();
+        });
 
         toast('Sale Deleted!', 'warning');
 
@@ -124,24 +113,18 @@ class SaleController extends Controller
     public function update(UpdateSaleRequest $request, Sale $sale)
     {
         DB::transaction(function () use ($request, $sale) {
+            $payments = app(SalePaymentService::class);
+            $checkout = app(SaleCheckoutService::class);
+            $totals = $payments->totals($request->total_amount, $request->paid_amount);
+            $customer = $request->customer_id
+                ? $request->modelOrFail('customer_id', Customer::class)
+                : null;
 
-            $due_amount = $request->total_amount - $request->paid_amount;
-
-            if ($due_amount == $request->total_amount) {
-                $payment_status = 'Unpaid';
-            } elseif ($due_amount > 0) {
-                $payment_status = 'Partial';
-            } else {
-                $payment_status = 'Paid';
+            if (in_array($sale->status, ['Shipped', 'Completed'], true)) {
+                $checkout->restoreStockForSale($sale);
             }
 
-            foreach ($sale->saleDetails as $sale_detail) {
-                if ($sale->status == 'Shipped' || $sale->status == 'Completed') {
-                    $product = Product::findOrFail($sale_detail->product_id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $sale_detail->quantity
-                    ]);
-                }
+            foreach ($sale->saleDetails()->get() as $sale_detail) {
                 $sale_detail->delete();
             }
 
@@ -149,15 +132,16 @@ class SaleController extends Controller
                 'date' => $request->date,
                 'reference' => $request->reference,
                 'customer_id' => $request->customer_id,
-                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => $request->shipping_amount * 100,
-                'paid_amount' => $request->paid_amount * 100,
-                'total_amount' => $request->total_amount * 100,
-                'due_amount' => $due_amount * 100,
+                'paid_amount' => $totals['paid'] * 100,
+                'total_amount' => $totals['total'] * 100,
+                'due_amount' => $totals['due'] * 100,
+                'change_amount' => $totals['change'] * 100,
                 'status' => $request->status,
-                'payment_status' => $payment_status,
+                'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
                 'note' => $request->note,
                 'tax_amount' => Cart::instance('sale')->tax() * 100,
@@ -165,30 +149,9 @@ class SaleController extends Controller
                 'updated_by' => auth()->id()
             ]);
 
-            foreach (Cart::instance('sale')->content() as $cart_item) {
-
-                SaleDetails::create([
-                    'sale_id' => $sale->id,
-                    'product_id' => $cart_item->id,
-                    'product_name' => $cart_item->name,
-                    'product_code' => $cart_item->options->code,
-                    'quantity' => $cart_item->qty,
-                    'price' => $cart_item->price * 100,
-                    'unit_price' => $cart_item->options->unit_price * 100,
-                    'wholesale_price' => $cart_item->options->wholesale_price * 100,
-                    'sub_total' => $cart_item->options->sub_total * 100,
-                    'product_discount_amount' => $cart_item->options->product_discount * 100,
-                    'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => $cart_item->options->product_tax * 100,
-                    'is_wholesale' => $cart_item->qty >= $cart_item->options->wholesale_min_qty,
-                ]);
-
-                if ($request->status == 'Shipped' || $request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $cart_item->qty
-                    ]);
-                }
+            $details = $checkout->createDetails($sale, 'sale');
+            if (in_array($request->status, ['Shipped', 'Completed'], true)) {
+                $checkout->deductStockForDetails($details);
             }
 
             Cart::instance('sale')->destroy();

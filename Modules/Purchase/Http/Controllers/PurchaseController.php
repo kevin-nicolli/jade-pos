@@ -2,6 +2,7 @@
 
 namespace Modules\Purchase\Http\Controllers;
 
+use App\Services\Pos\StockLockService;
 use Modules\Purchase\DataTables\PurchaseDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
@@ -39,6 +40,9 @@ class PurchaseController extends Controller
     public function store(StorePurchaseRequest $request)
     {
         DB::transaction(function () use ($request) {
+            $lockedProducts = app(StockLockService::class)->lock(
+                Cart::instance('purchase')->content()->pluck('id')->all()
+            );
             $due_amount = $request->total_amount - $request->paid_amount;
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -83,10 +87,12 @@ class PurchaseController extends Controller
                 ]);
 
                 if ($request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 
@@ -155,6 +161,10 @@ class PurchaseController extends Controller
     public function update(UpdatePurchaseRequest $request, Purchase $purchase)
     {
         DB::transaction(function () use ($request, $purchase) {
+            $productIds = $purchase->purchaseDetails()->pluck('product_id')
+                ->merge(Cart::instance('purchase')->content()->pluck('id'))
+                ->all();
+            $lockedProducts = app(StockLockService::class)->lock($productIds);
             $due_amount = $request->total_amount - $request->paid_amount;
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -166,10 +176,12 @@ class PurchaseController extends Controller
 
             foreach ($purchase->purchaseDetails as $purchase_detail) {
                 if ($purchase->status == 'Completed') {
-                    $product = Product::findOrFail($purchase_detail->product_id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $purchase_detail->quantity
-                    ]);
+                    $product = $lockedProducts->get($purchase_detail->product_id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity - (float) $purchase_detail->quantity
+                        ]);
+                    }
                 }
                 $purchase_detail->delete();
             }
@@ -210,10 +222,12 @@ class PurchaseController extends Controller
                 ]);
 
                 if ($request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 

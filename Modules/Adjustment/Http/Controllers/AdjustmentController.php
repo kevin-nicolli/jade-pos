@@ -2,6 +2,7 @@
 
 namespace Modules\Adjustment\Http\Controllers;
 
+use App\Services\Pos\StockLockService;
 use Modules\Adjustment\DataTables\AdjustmentsDataTable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -44,6 +45,7 @@ class AdjustmentController extends Controller
         ]);
 
         DB::transaction(function () use ($request) {
+            $lockedProducts = app(StockLockService::class)->lock($request->product_ids);
             $adjustment = Adjustment::create([
                 'date' => $request->date,
                 'note' => $request->note,
@@ -58,15 +60,18 @@ class AdjustmentController extends Controller
                     'type' => $request->types[$key]
                 ]);
 
-                $product = Product::findOrFail($id);
+                $product = $lockedProducts->get($id);
+                if (!$product) {
+                    continue;
+                }
 
                 if ($request->types[$key] == 'add') {
                     $product->update([
-                        'product_quantity' => $product->product_quantity + $request->quantities[$key]
+                        'product_quantity' => (float) $product->product_quantity + (float) $request->quantities[$key]
                     ]);
                 } elseif ($request->types[$key] == 'sub') {
                     $product->update([
-                        'product_quantity' => $product->product_quantity - $request->quantities[$key]
+                        'product_quantity' => (float) $product->product_quantity - (float) $request->quantities[$key]
                     ]);
                 }
             }
@@ -108,6 +113,10 @@ class AdjustmentController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $adjustment) {
+            $productIds = $adjustment->adjustedProducts()->pluck('product_id')
+                ->merge(collect($request->product_ids))
+                ->all();
+            $lockedProducts = app(StockLockService::class)->lock($productIds);
             $adjustment->update([
                 'reference' => $request->reference,
                 'date' => $request->date,
@@ -116,16 +125,18 @@ class AdjustmentController extends Controller
             ]);
 
             foreach ($adjustment->adjustedProducts as $adjustedProduct) {
-                $product = Product::findOrFail($adjustedProduct->product->id);
+                $product = $lockedProducts->get($adjustedProduct->product_id);
 
-                if ($adjustedProduct->type == 'add') {
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $adjustedProduct->quantity
-                    ]);
-                } elseif ($adjustedProduct->type == 'sub') {
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $adjustedProduct->quantity
-                    ]);
+                if ($product) {
+                    if ($adjustedProduct->type == 'add') {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity - (float) $adjustedProduct->quantity
+                        ]);
+                    } elseif ($adjustedProduct->type == 'sub') {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $adjustedProduct->quantity
+                        ]);
+                    }
                 }
 
                 $adjustedProduct->delete();
@@ -139,15 +150,18 @@ class AdjustmentController extends Controller
                     'type' => $request->types[$key]
                 ]);
 
-                $product = Product::findOrFail($id);
+                $product = $lockedProducts->get($id);
+                if (!$product) {
+                    continue;
+                }
 
                 if ($request->types[$key] == 'add') {
                     $product->update([
-                        'product_quantity' => $product->product_quantity + $request->quantities[$key]
+                        'product_quantity' => (float) $product->product_quantity + (float) $request->quantities[$key]
                     ]);
                 } elseif ($request->types[$key] == 'sub') {
                     $product->update([
-                        'product_quantity' => $product->product_quantity - $request->quantities[$key]
+                        'product_quantity' => (float) $product->product_quantity - (float) $request->quantities[$key]
                     ]);
                 }
             }

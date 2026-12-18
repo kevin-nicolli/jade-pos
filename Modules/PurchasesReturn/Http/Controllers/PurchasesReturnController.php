@@ -2,6 +2,7 @@
 
 namespace Modules\PurchasesReturn\Http\Controllers;
 
+use App\Services\Pos\StockLockService;
 use Modules\PurchasesReturn\DataTables\PurchaseReturnsDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
@@ -36,6 +37,9 @@ class PurchasesReturnController extends Controller
 
     public function store(StorePurchaseReturnRequest $request) {
         DB::transaction(function () use ($request) {
+            $lockedProducts = app(StockLockService::class)->lock(
+                Cart::instance('purchase_return')->content()->pluck('id')->all()
+            );
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -81,10 +85,12 @@ class PurchasesReturnController extends Controller
                 ]);
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity - (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 
@@ -150,6 +156,10 @@ class PurchasesReturnController extends Controller
 
     public function update(UpdatePurchaseReturnRequest $request, PurchaseReturn $purchase_return) {
         DB::transaction(function () use ($request, $purchase_return) {
+            $productIds = $purchase_return->purchaseReturnDetails()->pluck('product_id')
+                ->merge(Cart::instance('purchase_return')->content()->pluck('id'))
+                ->all();
+            $lockedProducts = app(StockLockService::class)->lock($productIds);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -162,10 +172,12 @@ class PurchasesReturnController extends Controller
 
             foreach ($purchase_return->purchaseReturnDetails as $purchase_return_detail) {
                 if ($purchase_return->status == 'Shipped' || $purchase_return->status == 'Completed') {
-                    $product = Product::findOrFail($purchase_return_detail->product_id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity + $purchase_return_detail->quantity
-                    ]);
+                    $product = $lockedProducts->get($purchase_return_detail->product_id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity + (float) $purchase_return_detail->quantity
+                        ]);
+                    }
                 }
                 $purchase_return_detail->delete();
             }
@@ -207,10 +219,12 @@ class PurchasesReturnController extends Controller
                 ]);
 
                 if ($request->status == 'Shipped' || $request->status == 'Completed') {
-                    $product = Product::findOrFail($cart_item->id);
-                    $product->update([
-                        'product_quantity' => $product->product_quantity - $cart_item->qty
-                    ]);
+                    $product = $lockedProducts->get($cart_item->id);
+                    if ($product) {
+                        $product->update([
+                            'product_quantity' => (float) $product->product_quantity - (float) $cart_item->qty
+                        ]);
+                    }
                 }
             }
 

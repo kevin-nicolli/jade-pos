@@ -45,7 +45,13 @@ class Sale extends Model
         return $value / 100;
     }
 
-    public function getDueAmountAttribute($value) {
+        public function getDueAmountAttribute($value)
+    {
+        return $value / 100;
+    }
+
+    public function getChangeAmountAttribute($value)
+    {
         return $value / 100;
     }
 

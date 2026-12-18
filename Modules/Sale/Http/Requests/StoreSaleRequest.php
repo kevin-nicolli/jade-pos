@@ -2,16 +2,12 @@
 
 namespace Modules\Sale\Http\Requests;
 
+use App\Services\Pos\SalePaymentService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
 class StoreSaleRequest extends FormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
-     */
     public function rules()
     {
         return [
@@ -28,13 +24,28 @@ class StoreSaleRequest extends FormRequest
         ];
     }
 
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
     public function authorize()
     {
         return Gate::allows('create_sales');
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $payments = app(SalePaymentService::class);
+            $totals = $payments->totals($this->input('total_amount', 0), $this->input('paid_amount', 0));
+
+            if ($totals['paid'] < $totals['total']
+                && !$payments->partialAllowed($this->input('payment_method'), $this->input('status'))) {
+                $validator->errors()->add(
+                    'paid_amount',
+                    'The paid amount must be greater than or equal to the total amount unless partial or credit sale is allowed.'
+                );
+            }
+        });
     }
 }

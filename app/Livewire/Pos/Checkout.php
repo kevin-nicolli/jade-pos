@@ -2,13 +2,13 @@
 
 namespace App\Livewire\Pos;
 
+use App\Services\Pos\PosPricingCalculator;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Livewire\Component;
 use Modules\Product\Entities\Product;
 
 class Checkout extends Component
 {
-
     public $listeners = ['productSelected', 'discountModalRefresh'];
 
     public $cart_instance;
@@ -49,9 +49,14 @@ class Checkout extends Component
         $this->total_amount = $this->calculateTotal();
     }
 
+    private function pricing(): PosPricingCalculator
+    {
+        return app(PosPricingCalculator::class);
+    }
+
     public function calculateTotal(): float
     {
-        return (float)Cart::instance($this->cart_instance)->total() + (float)$this->shipping;
+        return (float) Cart::instance($this->cart_instance)->total() + (float) $this->shipping;
     }
 
     public function render(): \Illuminate\Contracts\View\View|\Illuminate\Foundation\Application|\Illuminate\Contracts\View\Factory|\Illuminate\Contracts\Foundation\Application
@@ -64,11 +69,7 @@ class Checkout extends Component
 
     public function proceed(): void
     {
-//        if ($this->customer_id != null) {
         $this->dispatch('showCheckoutModal');
-//        } else {
-//            session()->flash('message', 'Please Select Customer!');
-//        }
     }
 
     public function resetCart(): void
@@ -90,115 +91,90 @@ class Checkout extends Component
     public function productSelected($product): void
     {
         $cart = Cart::instance($this->cart_instance);
+        $productId = $product['id'];
 
-        $exists = $cart->search(function ($cartItem, $rowId) use ($product) {
-            return $cartItem->id == $product['id'];
+        $exists = $cart->search(function ($cartItem, $rowId) use ($productId) {
+            return $cartItem->id == $productId;
         });
 
-        if ($product['product_quantity'] === 0) {
+        if ((float) ($product['product_quantity'] ?? 0) === 0.0) {
             session()->flash('message', 'The requested quantity is not available in stock.');
             return;
         }
 
-        $product_tax = $this->calculate($product)['product_tax'];
-        $unit_price = $this->calculate($product)['unit_price'];
-        $price = $this->calculate($product)['price'];
-
         if ($exists->isNotEmpty()) {
-//            $cart_item = $cart->get($exists->first()->rowId);
-            $this->updateQuantity($exists->first()->rowId, $product['id'], 1);
-//
-//            $cart->update($exists->first()->rowId, [
-//                'qty' => $this->quantity[$product['id']],
-//                'price' => $this->calculate($product)['price'],
-//                'weight' => 1,
-//                'options' => [
-//                    'product_discount' => $cart_item->options->product_discount,
-//                    'product_discount_type' => $cart_item->options->product_discount_type,
-//                    'sub_total' => $this->calculate($product)['sub_total'],
-//                    'code' => $product['product_code'],
-//                    'stock' => $product['product_quantity'],
-//                    'unit' => $product['product_unit'],
-//                    'product_tax' => $product_tax,
-//                    'unit_price' => $unit_price,
-//                    'wholesale_min_qty' => $product['product_minimum_purchase_as_wholesale'],
-//                    'wholesale_price' => $product['product_wholesale_price']
-//                ]
-//            ]);
+            $this->updateQuantity($exists->first()->rowId, $productId, 1);
         } else {
+            $this->quantity[$productId] = 1;
+            $this->discount_type[$productId] = 'fixed';
+            $this->item_discount[$productId] = 0;
+
+            $calc = $this->calculate($product);
+
             $cart->add([
-                'id' => $product['id'],
+                'id' => $productId,
                 'name' => $product['product_name'],
                 'qty' => 1,
-                'price' => $price,
+                'price' => $calc['price'],
                 'weight' => 1,
-                'options' => [
-                    'product_discount' => 0.00,
-                    'product_discount_type' => 'fixed',
-                    'sub_total' => $this->calculate($product)['sub_total'],
-                    'code' => $product['product_code'],
-                    'stock' => $product['product_quantity'],
-                    'unit' => $product['product_unit'],
-                    'product_tax' => $product_tax,
-                    'unit_price' => $unit_price,
-                    'base_price' => $this->calculate($product)['base_price'],
-                    'wholesale_min_qty' => $product['product_minimum_purchase_as_wholesale'],
-                    'wholesale_price' => $product['product_wholesale_price']
-                ]
+                'options' => $this->optionsFromProduct($product, $calc, 'fixed'),
             ]);
 
-            $this->quantity[$product['id']] = 1;
-            $this->discount_type[$product['id']] = 'fixed';
-            $this->setItemDiscount($product['id'], 0);
+            $this->setItemDiscount($productId, 0);
+            $this->setItemVat($productId, $calc['product_tax']);
         }
 
+        $current = $cart->search(fn ($cartItem) => $cartItem->id == $productId)->first();
+        if ($current) {
+            $calc = $this->calculate($product);
+            $this->setItemVat($productId, $calc['product_tax']);
+        }
 
-        $this->setItemVat($product['id'], $product_tax);
         $this->setTotalItemVat();
         $this->setTotalItemDiscount();
 
-        $this->check_quantity[$product['id']] = $product['product_quantity'];
+        $this->check_quantity[$productId] = $product['product_quantity'] ?? 0;
         $this->total_amount = $this->calculateTotal();
     }
 
-    public function updateQuantity($row_id, $product_id, $increment = 0)
+    public function updateQuantity($row_id, $product_id, $increment = 0): void
     {
-        $cart_item = Cart::instance($this->cart_instance)->get($row_id);
-        $product = Product::findOrFail($product_id);
+        $cart = Cart::instance($this->cart_instance);
+        $cart_item = $cart->get($row_id);
+        if (!$cart_item) {
+            return;
+        }
 
-        if ($this->check_quantity[$product_id] <= $this->quantity[$product_id]) {
-            session()->flash('message', 'The quantity of product "' . $cart_item->name . '" has reached its stock limit of ' . $this->check_quantity[$product_id]);
+        $product = Product::findOrFail($product_id);
+        $currentQuantity = $this->quantity[$product_id] ?? $cart_item->qty;
+        $stockLimit = $this->check_quantity[$product_id] ?? $product->product_quantity;
+
+        if ($stockLimit <= $currentQuantity) {
+            session()->flash('message', 'The quantity of product "' . $cart_item->name . '" has reached its stock limit of ' . $stockLimit);
 
             return;
         }
 
         if ($increment) {
-            $this->setQuantity($product_id, $this->quantity[$product_id] + $increment);
+            $currentQuantity += $increment;
+            $this->setQuantity($product_id, $currentQuantity);
         }
 
-        Cart::instance($this->cart_instance)->update($row_id, $this->quantity[$product_id]);
+        $quantity = $this->quantity[$product_id] ?? $currentQuantity;
+        $discountType = $this->discount_type[$product_id] ?? 'fixed';
+        $discount = $this->item_discount[$product_id] ?? 0;
+        $calc = $this->pricing()->calculate($product, $this->cart_instance, $quantity, $discount, $discountType);
 
-        $product_tax = $this->calculate($product)['product_tax'];
-
-        Cart::instance($this->cart_instance)->update($row_id, [
-            'price' => $this->calculate($product)['price'] - $cart_item->options->product_discount,
-            'options' => [
-                'sub_total' => $this->calculate($product)['price'],
-                'code' => $cart_item->options->code,
-                'stock' => $cart_item->options->stock,
-                'unit' => $cart_item->options->unit,
-                'product_tax' => $product_tax,
-                'unit_price' => $this->calculate($product)['unit_price'],
-                'base_price' => $this->calculate($product)['base_price'],
-                'product_discount' => $cart_item->options->product_discount,
-                'product_discount_type' => $cart_item->options->product_discount_type,
-                'wholesale_min_qty' => $product['product_minimum_purchase_as_wholesale'],
-                'wholesale_price' => $product['product_wholesale_price']
-            ]
+        $cart->update($row_id, $quantity);
+        $cart->update($row_id, [
+            'price' => $calc['price'],
+            'options' => $this->optionsFromCartItem($cart_item, $product, $calc, $discountType),
         ]);
-        $this->setItemVat($product['id'], $product_tax);
+
+        $this->setItemVat($product_id, $calc['product_tax']);
         $this->setTotalItemVat();
         $this->setTotalItemDiscount();
+        $this->total_amount = $this->calculateTotal();
     }
 
     private function setTotalItemDiscount(): void
@@ -228,33 +204,50 @@ class Checkout extends Component
 
     public function calculate($product): array
     {
-        $qty = $this->quantity[$product['id']] ?? 1;
-        $item_discount = $this->item_discount[$product['id']] ?? 0;
-        $price = $product['product_price'] - $item_discount;
-        $base_price = $product['product_price'];
+        $productId = $product['id'] ?? ($product->id ?? null);
+        $qty = $this->quantity[$productId] ?? 1;
+        $discount = $this->item_discount[$productId] ?? 0;
+        $discountType = $this->discount_type[$productId] ?? 'fixed';
 
-        if ($qty >= $product['product_minimum_purchase_as_wholesale']) {
-            $price = $product['product_wholesale_price'] - $item_discount;
-        }
+        return $this->pricing()->calculate($product, $this->cart_instance, $qty, $discount, $discountType);
+    }
 
-        $product_tax = $price * ($product['product_order_tax'] / 100);
-        if ($product['product_tax_type'] == 1) { // exlusive tax
-            $unit_price = $price; // unit price without exclusive tax
-            $price = $price + $product_tax;
-            $base_price = $base_price + ($base_price * ($product['product_order_tax'] / 100));
-        } elseif ($product['product_tax_type'] == 2) { // inclusive tax
-            $unit_price = $price - $product_tax; // unit price without inclusive tax
-        } else {
-            $unit_price = $product['product_price'];
-            $product_tax = 0.00;
-        }
+    private function optionsFromProduct(array $product, array $calc, string $discountType): array
+    {
+        return [
+            'product_discount' => $calc['product_discount'],
+            'product_discount_type' => $discountType,
+            'sub_total' => $calc['sub_total'],
+            'code' => $product['product_code'] ?? '',
+            'stock' => $product['product_quantity'] ?? 0,
+            'unit' => $product['product_unit'] ?? null,
+            'product_tax' => $calc['product_tax'],
+            'unit_price' => $calc['unit_price'],
+            'base_price' => $calc['base_price'],
+            'wholesale_min_qty' => $product['product_minimum_purchase_as_wholesale'] ?? null,
+            'wholesale_price' => $product['product_wholesale_price'] ?? null,
+            'is_wholesale' => $calc['is_wholesale'],
+        ];
+    }
+
+    private function optionsFromCartItem(object $cartItem, Product|array $product, array $calc, string $discountType): array
+    {
+        $existing = $cartItem->options;
+        $productArray = is_array($product) ? $product : $product->toArray();
 
         return [
-            'price' => $price,
-            'unit_price' => $unit_price,
-            'product_tax' => $product_tax * $qty,
-            'sub_total' => $price * $qty,
-            'base_price' => $base_price
+            'product_discount' => $calc['product_discount'],
+            'product_discount_type' => $discountType,
+            'sub_total' => $calc['sub_total'],
+            'code' => $existing->code ?? ($productArray['product_code'] ?? ''),
+            'stock' => $existing->stock ?? ($productArray['product_quantity'] ?? 0),
+            'unit' => $existing->unit ?? ($productArray['product_unit'] ?? null),
+            'product_tax' => $calc['product_tax'],
+            'unit_price' => $calc['unit_price'],
+            'base_price' => $calc['base_price'],
+            'wholesale_min_qty' => $productArray['product_minimum_purchase_as_wholesale'] ?? ($existing->wholesale_min_qty ?? null),
+            'wholesale_price' => $productArray['product_wholesale_price'] ?? ($existing->wholesale_price ?? null),
+            'is_wholesale' => $calc['is_wholesale'],
         ];
     }
 
@@ -262,6 +255,10 @@ class Checkout extends Component
     {
         $cart = Cart::instance($this->cart_instance);
         $cart_item = $cart->get($row_id);
+        if (!$cart_item) {
+            return;
+        }
+
         if (isset($this->item_discount[$cart_item->id])) {
             $this->total_item_discount = $this->total_item_discount - $this->item_discount[$cart_item->id];
         }
@@ -281,12 +278,12 @@ class Checkout extends Component
 
     public function updatedGlobalTax(): void
     {
-        Cart::instance($this->cart_instance)->setGlobalTax((integer)$this->global_tax);
+        Cart::instance($this->cart_instance)->setGlobalTax((integer) $this->global_tax);
     }
 
     public function updatedGlobalDiscount(): void
     {
-        Cart::instance($this->cart_instance)->setGlobalDiscount((integer)$this->global_discount);
+        Cart::instance($this->cart_instance)->setGlobalDiscount((integer) $this->global_discount);
     }
 
     public function updatedDiscountType($value, $name): void
@@ -301,32 +298,31 @@ class Checkout extends Component
 
     public function setProductDiscount($row_id, $product_id): void
     {
-        if ($this->item_discount[$product_id] < 0) {
+        if (($this->item_discount[$product_id] ?? 0) < 0) {
             session()->flash('discount_error_message' . $product_id, 'Discount value should not be negative!');
             return;
         }
 
-        $cart_item = Cart::instance($this->cart_instance)->get($row_id);
-
-        if ($this->discount_type[$product_id] == 'fixed') {
-            Cart::instance($this->cart_instance)
-                ->update($row_id, [
-                    'price' => ($cart_item->price + $cart_item->options->product_discount) - $this->item_discount[$product_id]
-                ]);
-
-            $discount_amount = $this->item_discount[$product_id];
-
-            $this->updateCartOptions($row_id, $product_id, $cart_item, $discount_amount);
-        } elseif ($this->discount_type[$product_id] == 'percentage') {
-            $discount_amount = ($cart_item->price + $cart_item->options->product_discount) * ($this->item_discount[$product_id] / 100);
-
-            Cart::instance($this->cart_instance)
-                ->update($row_id, [
-                    'price' => ($cart_item->price + $cart_item->options->product_discount) - $discount_amount
-                ]);
-
-            $this->updateCartOptions($row_id, $product_id, $cart_item, $discount_amount);
+        $cart = Cart::instance($this->cart_instance);
+        $cart_item = $cart->get($row_id);
+        if (!$cart_item) {
+            return;
         }
+
+        $product = Product::findOrFail($product_id);
+        $discountType = $this->discount_type[$product_id] ?? 'fixed';
+        $discount = $this->item_discount[$product_id] ?? 0;
+        $calc = $this->pricing()->calculate($product, $this->cart_instance, $cart_item->qty, $discount, $discountType);
+
+        $cart->update($row_id, [
+            'price' => $calc['price'],
+            'options' => $this->optionsFromCartItem($cart_item, $product, $calc, $discountType),
+        ]);
+
+        $this->setItemVat($product_id, $calc['product_tax']);
+        $this->setTotalItemVat();
+        $this->setTotalItemDiscount();
+        $this->total_amount = $this->calculateTotal();
 
         session()->flash('discount_message' . $product_id, 'Discount added to the product!');
     }
@@ -334,22 +330,12 @@ class Checkout extends Component
     public function updateCartOptions($row_id, $product_id, $cart_item, $discount_amount): void
     {
         $product = Product::findOrFail($product_id);
+        $discountType = $this->discount_type[$product_id] ?? 'fixed';
+        $calc = $this->calculate($product);
 
-        Cart::instance($this->cart_instance)->update($row_id,
-            [
-                'options' => [
-                    'sub_total' => $cart_item->price * $cart_item->qty,
-                    'code' => $cart_item->options->code,
-                    'stock' => $cart_item->options->stock,
-                    'unit' => $cart_item->options->unit,
-                    'product_tax' => $cart_item->options->product_tax,
-                    'unit_price' => $cart_item->options->unit_price,
-                    'base_price' => $cart_item->options->base_price,
-                    'product_discount' => $discount_amount,
-                    'product_discount_type' => $this->discount_type[$product_id],
-                    'wholesale_min_qty' => $product['product_minimum_purchase_as_wholesale'],
-                ]
-            ]
-        );
+        Cart::instance($this->cart_instance)->update($row_id, [
+            'price' => $calc['price'],
+            'options' => $this->optionsFromCartItem($cart_item, $product, $calc, $discountType),
+        ]);
     }
 }

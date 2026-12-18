@@ -252,9 +252,8 @@ class PricingAndCartTest extends TestCase
 
         $this->assertEquals(45.0, $item->price);
         $this->assertSame(2, $item->qty);
-        $this->assertEquals(5.0, $item->options->product_discount);
-        // Current behavior: options.sub_total follows the updated unit price times qty,
-        // while options.product_discount stays the per-unit discount.
+        // Shared calculator stores the line-total discount in options.product_discount.
+        $this->assertEquals(10.0, $item->options->product_discount);
         $this->assertEquals(90.0, $item->options->sub_total);
         $this->assertSame('90.00', Cart::instance('sale')->subtotal());
         $this->assertSame('90.00', Cart::instance('sale')->total());
@@ -281,7 +280,7 @@ class PricingAndCartTest extends TestCase
         $item = Cart::instance('sale')->content()->first();
 
         $this->assertEquals(45.0, $item->price);
-        $this->assertEquals(5.0, $item->options->product_discount);
+        $this->assertEquals(10.0, $item->options->product_discount);
         $this->assertEquals(90.0, $item->options->sub_total);
         $this->assertSame('90.00', Cart::instance('sale')->subtotal());
     }
@@ -342,16 +341,15 @@ class PricingAndCartTest extends TestCase
         $item = Cart::instance('sale')->content()->first();
         $this->assertSame(2, $item->qty);
         $this->assertEquals(8.0, $item->price);
-        // Current behavior: base_price stays at regular price, and the no-tax
-        // branch keeps unit_price at product_price even when wholesale applies.
+        // base_price stays at regular price; unit_price follows the effective price.
         $this->assertEquals(10.0, $item->options->base_price);
-        $this->assertEquals(10.0, $item->options->unit_price);
+        $this->assertEquals(8.0, $item->options->unit_price);
         $this->assertEquals(2, $item->options->wholesale_min_qty);
         $this->assertEquals(8, $item->options->wholesale_price);
         $this->assertSame('16.00', Cart::instance('sale')->subtotal());
     }
 
-    public function test_checkout_null_wholesale_threshold_treats_quantity_as_wholesale(): void
+    public function test_checkout_null_wholesale_threshold_uses_regular_price(): void
     {
         $product = $this->createProduct([
             'product_price' => 10,
@@ -362,14 +360,33 @@ class PricingAndCartTest extends TestCase
         $component = $this->checkoutComponent();
         $result = $component->instance()->calculate($product->toArray());
 
-        // Current behavior: qty >= null is true, so price becomes null - 0 = 0.
-        $this->assertEquals(0.0, $result['price']);
+        $this->assertEquals(10.0, $result['price']);
         $this->assertEquals(10.0, $result['unit_price']);
-        $this->assertEquals(0.0, $result['sub_total']);
+        $this->assertEquals(10.0, $result['sub_total']);
 
         $component->call('productSelected', $product->toArray());
-        $this->assertEquals(0.0, Cart::instance('sale')->content()->first()->price);
-        $this->assertSame('0.00', Cart::instance('sale')->total());
+        $this->assertEquals(10.0, Cart::instance('sale')->content()->first()->price);
+        $this->assertSame('10.00', Cart::instance('sale')->total());
+    }
+
+    public function test_checkout_null_wholesale_price_falls_back_to_regular_price(): void
+    {
+        $product = $this->createProduct([
+            'product_price' => 10,
+            'product_quantity' => 10,
+            'product_minimum_purchase_as_wholesale' => 2,
+            'product_wholesale_price' => null,
+        ]);
+
+        $component = $this->checkoutComponent();
+        $component->call('productSelected', $product->toArray());
+        $component->call('productSelected', $product->toArray());
+
+        $item = Cart::instance('sale')->content()->first();
+        $this->assertSame(2, $item->qty);
+        $this->assertEquals(10.0, $item->price);
+        $this->assertEquals(10.0, $item->options->unit_price);
+        $this->assertSame('20.00', Cart::instance('sale')->subtotal());
     }
 
     public function test_checkout_blocks_zero_stock_and_flashes_message(): void
@@ -558,8 +575,7 @@ class PricingAndCartTest extends TestCase
 
             $this->assertEquals(4.0, $item->price);
             $this->assertSame('4.00', Cart::instance($instance)->subtotal());
-            // Current behavior: the no-tax branch resets unit_price to product_price.
-            $this->assertEquals(10.0, $item->options->unit_price);
+            $this->assertEquals(4.0, $item->options->unit_price);
         }
     }
 
@@ -583,8 +599,7 @@ class PricingAndCartTest extends TestCase
         $this->assertSame(2, $item->qty);
         $this->assertEquals(8.0, $item->price);
         $this->assertEquals(16.0, $item->options->sub_total);
-        // Current behavior: unit_price stays at product_price in the no-tax branch.
-        $this->assertEquals(10.0, $item->options->unit_price);
+        $this->assertEquals(8.0, $item->options->unit_price);
         $this->assertSame('16.00', Cart::instance('sale')->subtotal());
     }
 
@@ -643,18 +658,17 @@ class PricingAndCartTest extends TestCase
         $this->assertEquals(90.0, $item->options->sub_total);
         $this->assertSame('90.00', Cart::instance('sale')->subtotal());
 
-        // Current behavior: the percentage discount adds the stored line discount
-        // (already multiplied by qty) to the unit price before taking the percentage.
+        // Shared calculator computes percentage discounts from the unit price.
         $rowId = Cart::instance('sale')->content()->first()->rowId;
         $component->set('discount_type.' . $product->id, 'percentage');
         $component->set('item_discount.' . $product->id, 10);
         $component->call('setProductDiscount', $rowId, $product->id);
 
         $item = Cart::instance('sale')->content()->first();
-        $this->assertEquals(49.5, $item->price);
-        $this->assertEquals(11.0, $item->options->product_discount);
-        $this->assertEquals(99.0, $item->options->sub_total);
-        $this->assertSame('99.00', Cart::instance('sale')->subtotal());
+        $this->assertEquals(45.0, $item->price);
+        $this->assertEquals(10.0, $item->options->product_discount);
+        $this->assertEquals(90.0, $item->options->sub_total);
+        $this->assertSame('90.00', Cart::instance('sale')->subtotal());
     }
 
     public function test_product_cart_price_override_recalculates_subtotal(): void
@@ -680,8 +694,7 @@ class PricingAndCartTest extends TestCase
         $this->assertEquals(55.0, $item->price);
         $this->assertEquals(110.0, $item->options->sub_total);
         $this->assertSame('110.00', Cart::instance('sale')->subtotal());
-        // Current behavior: no-tax branch keeps options.unit_price at product_price.
-        $this->assertEquals(50.0, $item->options->unit_price);
+        $this->assertEquals(55.0, $item->options->unit_price);
     }
 
     public function test_product_cart_global_tax_and_discount_cast_to_integer(): void
