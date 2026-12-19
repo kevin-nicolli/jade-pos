@@ -890,6 +890,77 @@ function initEmailNormalize() {
     }, true);
 }
 
+function initSettingsPreviews() {
+    if (document.documentElement.dataset.settingsPreviewsBound === '1') return;
+    document.documentElement.dataset.settingsPreviewsBound = '1';
+    const formatCurrencyPreview = (form) => {
+        const output = form.querySelector('[data-currency-preview]');
+        if (!output) return;
+        let currencies = {};
+        try { currencies = JSON.parse(form.dataset.currencies || '{}'); } catch (err) { currencies = {}; }
+        const id = form.querySelector('input[name="default_currency_id"]')?.value;
+        const position = form.querySelector('select[name="default_currency_position"]')?.value || 'prefix';
+        const currency = currencies[id];
+        if (!currency) { output.textContent = '—'; return; }
+        const number = '1' + (currency.thousands || ',') + '234' + (currency.decimal || '.') + '56';
+        const symbol = currency.symbol || '';
+        output.textContent = position === 'suffix' ? number + symbol : symbol + number;
+    };
+    const updateCompany = (form) => {
+        ['company_name', 'company_address', 'company_phone', 'company_email'].forEach((field) => {
+            const input = form.querySelector('[name="' + field + '"]');
+            const output = form.querySelector('[data-company-preview="' + field + '"]');
+            if (!input || !output) return;
+            const value = (input.value || '').trim();
+            output.textContent = value || '—';
+        });
+    };
+    const updateUnit = (form) => {
+        const output = form.querySelector('[data-unit-preview-output]');
+        if (!output) return;
+        let bases = {};
+        try { bases = JSON.parse(form.dataset.baseUnits || '{}'); } catch (err) { bases = {}; }
+        const val = (name) => {
+            const el = form.querySelector('[name="' + name + '"]');
+            return el ? el.value : '';
+        };
+        const short = (val('short_name') || val('name') || 'unit').trim() || 'unit';
+        const operator = val('operator');
+        const operationValue = parseFloat(val('operation_value'));
+        const conversionFactor = parseFloat(val('conversion_factor'));
+        let factor = 1;
+        if (Number.isFinite(conversionFactor) && conversionFactor > 0) {
+            factor = conversionFactor;
+        } else if (operator === '/' && Number.isFinite(operationValue) && operationValue > 0) {
+            factor = 1 / operationValue;
+        } else if (Number.isFinite(operationValue) && operationValue > 0) {
+            factor = operationValue;
+        }
+        const baseId = val('base_unit_id');
+        const base = baseId && bases[baseId] ? bases[baseId] : 'base unit';
+        const factorText = String(Math.round(factor * 1000000) / 1000000);
+        output.textContent = '1 ' + short + ' = ' + factorText + ' ' + base;
+    };
+    const updateAll = () => {
+        document.querySelectorAll('[data-currency-settings-form]').forEach(formatCurrencyPreview);
+        document.querySelectorAll('[data-company-preview-form]').forEach(updateCompany);
+        document.querySelectorAll('[data-unit-preview]').forEach(updateUnit);
+    };
+    const handle = (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLElement)) return;
+        const currencyForm = el.closest('[data-currency-settings-form]');
+        if (currencyForm) formatCurrencyPreview(currencyForm);
+        const companyForm = el.closest('[data-company-preview-form]');
+        if (companyForm) updateCompany(companyForm);
+        const unitForm = el.closest('[data-unit-preview]');
+        if (unitForm) updateUnit(unitForm);
+    };
+    document.addEventListener('input', handle);
+    document.addEventListener('change', handle);
+    updateAll();
+}
+
 function initCurrencyInputs() {
     const boundForms = new WeakSet();
     const separators = (input) => ({
@@ -1742,6 +1813,7 @@ ready(() => {
     initPasswordToggles();
     initPasswordMatch();
     initEmailNormalize();
+    initSettingsPreviews();
     initCurrencyInputs();
     initFillButtons();
     initComboboxes();
