@@ -1500,7 +1500,46 @@ function initDrawers() {
         } else {
             root.classList.add('is-open');
             lock();
+            if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) {
+                setTimeout(() => {
+                    const focusable = root.querySelector('[data-drawer-panel] [data-autofocus], [data-drawer-panel] input:not([type="hidden"]):not([disabled]), [data-drawer-panel] select:not([disabled]), [data-drawer-panel] textarea:not([disabled])');
+                    if (focusable && document.activeElement === document.body) focusable.focus();
+                }, 60);
+            }
         }
+    });
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLInputElement)) return;
+        if (el.dataset.uppercase !== undefined) {
+            const start = el.selectionStart;
+            el.value = el.value.toUpperCase();
+            if (start !== null) el.setSelectionRange(start, start);
+        }
+    });
+    document.addEventListener('click', (e) => {
+        const preset = e.target.closest('[data-currency-preset]');
+        if (!preset) return;
+        const form = preset.closest('[data-currency-form]');
+        if (!form) return;
+        const thousand = form.querySelector('[name="thousand_separator"]');
+        const decimal = form.querySelector('[name="decimal_separator"]');
+        if (thousand) { thousand.value = preset.dataset.thousand || ','; thousand.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (decimal) { decimal.value = preset.dataset.decimal || '.'; decimal.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    document.querySelectorAll('[data-currency-form]').forEach((form) => {
+        const preview = form.querySelector('[data-currency-preview]');
+        if (!preview) return;
+        const update = () => {
+            const symbol = form.querySelector('[name="symbol"]')?.value || '₱';
+            const thousand = form.querySelector('[name="thousand_separator"]')?.value ?? ',';
+            const decimal = form.querySelector('[name="decimal_separator"]')?.value ?? '.';
+            const dec = decimal === '' ? '.' : decimal;
+            const sample = (size) => size.toLocaleString('en-US').replace(/,/g, thousand === '' ? ' ' : thousand) + dec + '56';
+            preview.textContent = symbol + sample(1234) + '  ·  ' + sample(1234) + symbol;
+        };
+        form.addEventListener('input', update);
+        update();
     });
 }
 
