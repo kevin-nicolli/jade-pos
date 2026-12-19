@@ -3,6 +3,7 @@
     'addRoute' => null,
     'addLabel' => 'Add',
     'addModalTarget' => null,
+    'addDrawerTarget' => null,
     'tableId' => null,
 ])
 @php
@@ -46,6 +47,10 @@
             <a href="{{ $addRoute }}" class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2" data-testid="table-add">
                 <x-ui.icon name="plus" class="h-4 w-4" /> {{ $addLabel }}
             </a>
+        @elseif($addDrawerTarget)
+            <button type="button" data-toggle="drawer" data-target="{{ $addDrawerTarget }}" class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2" data-testid="table-add">
+                <x-ui.icon name="plus" class="h-4 w-4" /> {{ $addLabel }}
+            </button>
         @elseif($addModalTarget)
             <button type="button" data-toggle="modal" data-target="{{ $addModalTarget }}" class="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2" data-testid="table-add">
                 <x-ui.icon name="plus" class="h-4 w-4" /> {{ $addLabel }}

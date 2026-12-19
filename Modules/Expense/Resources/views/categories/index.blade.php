@@ -16,7 +16,7 @@
         $editOpen = old('_expense_category_form') === 'edit';
         $editId = old('category_id');
     @endphp
-    <x-ui.datatable :data-table="$dataTable" add-modal-target="#expenseCategoryCreateDrawer" add-label="Add Category" />
+    <x-ui.datatable :data-table="$dataTable" add-drawer-target="#expenseCategoryCreateDrawer" add-label="Add Category" />
 
     <x-ui.drawer id="expenseCategoryCreateDrawer" title="Create Expense Category" subtitle="Group expenses for clearer reporting." :open="$createOpen" max-width="sm:max-w-md">
         <form action="{{ route('expense-categories.store') }}" method="POST" class="space-y-4" data-admin-form>

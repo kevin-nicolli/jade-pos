@@ -11,6 +11,6 @@
 @endsection
 
 @section('content')
-    <x-ui.datatable :data-table="$dataTable" add-modal-target="#categoryCreateDrawer" add-label="Add Category" />
+    <x-ui.datatable :data-table="$dataTable" add-drawer-target="#categoryCreateDrawer" add-label="Add Category" />
     @include('product::includes.category-modal', ['includeEdit' => true])
 @endsection
