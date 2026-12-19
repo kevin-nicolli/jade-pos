@@ -52,7 +52,7 @@
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-primary min-h-[40px]">Resume</button>
                                             </form>
-                                            <form action="{{ route('app.pos.void', $sale->id) }}" method="POST" data-guard-unsaved="false">
+                                            <form action="{{ route('app.pos.void', $sale->id) }}" method="POST">
                                                 @csrf
                                                 <input type="hidden" name="reason" value="Void from held list">
                                                 <button type="submit" class="btn btn-sm btn-danger min-h-[40px]" data-confirm="Void this held sale? This cannot be undone.">Void</button>
