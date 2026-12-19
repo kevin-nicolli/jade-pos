@@ -24,7 +24,7 @@
                     <h3 class="text-sm font-bold text-stone-800">Products to Adjust</h3>
                     <p class="mt-1 text-xs text-stone-500">Search by product name or code. If validation fails, the product rows reset and must be added again.</p>
                     <div class="mt-3"><livewire:search-product /></div>
-                    <div class="admin-table-wrap mt-3 p-2">
+                    <div class="admin-table-wrap adjustment-table-wrap mt-3 p-2">
                         <livewire:adjustment.product-table />
                     </div>
                 </div>

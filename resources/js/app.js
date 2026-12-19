@@ -1544,7 +1544,7 @@ function initDrawers() {
         requestAnimationFrame(() => root.classList.add('is-open'));
         setTimeout(() => {
             const panel = root.querySelector('[data-drawer-panel]');
-            const focusable = panel?.querySelector('[data-autofocus], input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
+            const focusable = panel?.querySelector('[data-autofocus]') || panel?.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
             focusable?.focus();
         }, 80);
     };
@@ -1638,7 +1638,7 @@ function initDrawers() {
             lock();
             if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches) {
                 setTimeout(() => {
-                    const focusable = root.querySelector('[data-drawer-panel] [data-autofocus], [data-drawer-panel] input:not([type="hidden"]):not([disabled]), [data-drawer-panel] select:not([disabled]), [data-drawer-panel] textarea:not([disabled])');
+                    const focusable = root.querySelector('[data-drawer-panel] [data-autofocus]') || root.querySelector('[data-drawer-panel] input:not([type="hidden"]):not([disabled]), [data-drawer-panel] select:not([disabled]), [data-drawer-panel] textarea:not([disabled])');
                     if (focusable && document.activeElement === document.body) focusable.focus();
                 }, 60);
             }

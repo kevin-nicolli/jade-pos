@@ -14,7 +14,7 @@
             </span>
         </div>
         <div class="admin-table-wrap">
-            <table class="w-full text-sm">
+            <table class="adjustment-table w-full text-sm">
                 <thead>
                 <tr>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-stone-500">#</th>
@@ -38,29 +38,29 @@
                             $resulting = $type === 'sub' ? $currentStock - (float) $quantity : $currentStock + (float) $quantity;
                         @endphp
                         <tr data-adjustment-row data-stock="{{ $currentStock }}">
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">{{ $key + 1 }}</td>
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="index" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">{{ $key + 1 }}</td>
+                            <td data-adjustment-cell="product" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <span class="font-semibold text-stone-900">{{ $item['product_name'] ?? '' }}</span>
                                 <span class="block text-xs text-stone-500">{{ $item['product_code'] ?? '' }}</span>
+                                <input type="hidden" name="product_ids[]" value="{{ $item['id'] ?? '' }}">
                             </td>
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="stock" data-label="Current stock" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <x-ui.badge variant="sky"><span data-adjustment-stock>{{ $currentStock }}</span> {{ $unit }}</x-ui.badge>
                             </td>
-                            <input type="hidden" name="product_ids[]" value="{{ $item['id'] ?? '' }}">
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="quantity" data-label="Quantity" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <input type="number" name="quantities[]" data-adjustment-qty min="1" step="any" required aria-label="Quantity for {{ $item['product_name'] ?? 'product' }}" class="min-h-[48px] w-full min-w-[90px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $quantity }}">
                             </td>
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="type" data-label="Type" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <select name="types[]" data-adjustment-type aria-label="Adjustment type for {{ $item['product_name'] ?? 'product' }}" class="min-h-[48px] w-full min-w-[130px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                                     <option value="add" @selected($type === 'add')>(+) Add stock</option>
                                     <option value="sub" @selected($type === 'sub')>(−) Subtract stock</option>
                                 </select>
                             </td>
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="result" data-label="Result" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <span data-adjustment-result class="whitespace-nowrap font-semibold tabular-nums {{ $resulting < 0 ? 'text-red-700' : 'text-stone-900' }}">{{ $currentStock }} → {{ $resulting }}</span>
                                 <span data-adjustment-warning class="mt-0.5 block text-xs font-medium text-red-600 {{ $resulting < 0 ? '' : 'hidden' }}">Stock would go negative.</span>
                             </td>
-                            <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
+                            <td data-adjustment-cell="action" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <button type="button" class="btn btn-danger min-h-[40px] px-3" wire:click="removeProduct({{ $key }})" aria-label="Remove product">
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -68,7 +68,7 @@
                         </tr>
                     @endforeach
                 @else
-                    <tr>
+                    <tr class="adjustment-empty-row">
                         <td colspan="7" class="px-3 py-8 text-center text-sm text-stone-500">
                             Please search &amp; select products!
                         </td>
