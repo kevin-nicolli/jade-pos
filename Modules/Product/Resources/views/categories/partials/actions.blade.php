@@ -1,5 +1,9 @@
 <div class="admin-row-actions">
-<a href="{{ route('product-categories.edit', $data->id) }}" class="btn btn-sm btn-secondary" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i> <span class="action-label">Edit</span></a>
+<a href="{{ route('product-categories.edit', $data->id) }}" class="btn btn-sm btn-secondary" title="Edit" aria-label="Edit"
+   data-inline-edit="#productCategoryEditDrawer"
+   data-action="{{ route('product-categories.update', $data->id) }}"
+   data-title="Edit {{ $data->category_name }}"
+   data-fill="{{ json_encode(['category_id' => $data->id, 'category_code' => $data->category_code, 'category_name' => $data->category_name]) }}"><i class="bi bi-pencil"></i> <span class="action-label">Edit</span></a>
 
 <form action="{{ route('product-categories.destroy', $data->id) }}" method="POST" data-confirm="Delete this record? This action cannot be undone." data-confirm-label="Delete" class="inline">
     @csrf

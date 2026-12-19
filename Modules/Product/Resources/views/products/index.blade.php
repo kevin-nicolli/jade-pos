@@ -11,4 +11,5 @@
 
 @section('content')
     <x-ui.datatable :data-table="$dataTable" add-route="{{ route('products.create') }}" add-label="Add Product" />
+    @include('product::includes.quick-product-drawer')
 @endsection

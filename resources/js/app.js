@@ -910,6 +910,11 @@ function initCurrencyInputs() {
         input.value = n === null || Number.isNaN(n) ? '' : formatValue(n, input);
         input.dispatchEvent(new Event('change', { bubbles: true }));
     };
+    window.jadeGetCurrencyNumber = (target) => {
+        const input = typeof target === 'string' ? document.querySelector(target) : target;
+        if (!(input instanceof HTMLInputElement)) return null;
+        return parseValue(input);
+    };
 }
 
 function initFillButtons() {
@@ -1169,8 +1174,12 @@ function initSteppers() {
         };
         buttons.forEach((b) => b.addEventListener('click', () => {
             const target = Number(b.dataset.stepTarget);
-            const current = steps.find((s) => Number(s.dataset.step) === active);
-            if (target > active && current && !validate(current)) return;
+            if (target > active) {
+                for (let s = active; s < target; s += 1) {
+                    const stepEl = steps.find((el) => Number(el.dataset.step) === s);
+                    if (stepEl && !validate(stepEl)) return;
+                }
+            }
             show(target);
         }));
         root.querySelectorAll('[data-step-next]').forEach((b) => b.addEventListener('click', () => {

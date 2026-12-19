@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Modules\Product\Entities\Product;
+use Modules\Product\Http\Requests\QuickUpdateProductRequest;
 use Modules\Product\Http\Requests\StoreProductRequest;
 use Modules\Product\Http\Requests\UpdateProductRequest;
 use Modules\Upload\Entities\Upload;
@@ -52,6 +53,10 @@ class ProductController extends Controller
         }
 
         toast('Product Created!', 'success');
+
+        if ($request->input('save_action') === 'add_another') {
+            return redirect()->route('products.create');
+        }
 
         return redirect()->route('products.index');
     }
@@ -107,6 +112,17 @@ class ProductController extends Controller
         toast('Product Updated!', 'info');
 
         return redirect()->route('products.index');
+    }
+
+    public function quickUpdate(QuickUpdateProductRequest $request, Product $product) {
+        $product->product_price = $request->product_price;
+        $product->product_stock_alert = $request->product_stock_alert;
+        $product->updated_by = auth()->id();
+        $product->save();
+
+        toast('Product Updated!', 'info');
+
+        return back();
     }
 
     public function destroy(Product $product) {

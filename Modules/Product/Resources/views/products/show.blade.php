@@ -26,6 +26,11 @@
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('products.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
                 @can('edit_products')
+                <button type="button" class="btn btn-secondary" data-inline-edit="#quickProductDrawer"
+                        data-action="{{ route('products.quick-update', $product->id) }}"
+                        data-title="Quick edit {{ $product->product_name }}"
+                        data-fill-label="{{ $product->product_name }}"
+                        data-fill="{{ json_encode(['quick_product_id' => $product->id, 'product_price' => $product->product_price, 'product_stock_alert' => $product->product_stock_alert]) }}"><i class="bi bi-lightning-charge"></i> Quick edit</button>
                 <a href="{{ route('products.edit', $product->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>
                 @endcan
             </div>
@@ -80,4 +85,5 @@
             </div>
         </div>
     </div>
+    @include('product::includes.quick-product-drawer', ['quickProductId' => $product->id])
 @endsection
