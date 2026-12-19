@@ -11,7 +11,7 @@
         @if (session('status'))
             <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ session('status') }}</div>
         @endif
-        <form method="post" action="{{ url('/password/email') }}" class="space-y-4" data-guard-unsaved>
+        <form method="post" action="{{ url('/password/email') }}" class="space-y-4">
             @csrf
             <div class="space-y-1.5">
                 <label for="email" class="block text-sm font-semibold text-stone-700">Email <span class="text-red-500">*</span></label>

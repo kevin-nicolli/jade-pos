@@ -8,7 +8,7 @@
             <h1 class="text-xl font-bold tracking-tight text-stone-900">Create your account</h1>
             <p class="mt-1 text-sm text-stone-500">Register to get started.</p>
         </div>
-        <form method="post" action="{{ url('/register') }}" class="space-y-4" data-guard-unsaved>
+        <form method="post" action="{{ url('/register') }}" class="space-y-4">
             @csrf
             <div class="space-y-1.5">
                 <label for="name" class="block text-sm font-semibold text-stone-700">Name <span class="text-red-500">*</span></label>

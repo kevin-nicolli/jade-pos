@@ -8,7 +8,7 @@
             <h1 class="text-xl font-bold tracking-tight text-stone-900">Choose a new password</h1>
             <p class="mt-1 text-sm text-stone-500">Enter your email and new password below.</p>
         </div>
-        <form method="post" action="{{ url('/password/reset') }}" class="space-y-4" data-guard-unsaved>
+        <form method="post" action="{{ url('/password/reset') }}" class="space-y-4">
             @csrf
             <input type="hidden" name="token" value="{{ $token ?? old('token') }}">
             <div class="space-y-1.5">

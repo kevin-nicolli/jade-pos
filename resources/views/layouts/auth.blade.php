@@ -9,7 +9,6 @@ try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = nu
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#059669">
     <link rel="icon" href="{{ asset('images/favicon.png') }}">
-    <link rel="stylesheet" href="{{ asset('css/dropzone.css') }}">
     @vite('resources/sass/app.scss')
     @stack('page_css')
 </head>

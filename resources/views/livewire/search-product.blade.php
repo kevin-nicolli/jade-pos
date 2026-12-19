@@ -1,123 +1,78 @@
-<div class="position-relative">
-    <div class="card mb-0 border-0 shadow-sm">
-        <div class="card-body">
-            <div class="form-group mb-0">
-                <div class="input-group">
-                    <div class="input-group-prepend">
-                        <div class="input-group-text">
-                            <i class="bi bi-search text-primary"></i>
-                        </div>
-                    </div>
-                    <input wire:keydown.escape="resetQuery" id="product-search" wire:model.live.debounce.500ms="query"
-                           type="text" class="form-control" placeholder="Type product name or code...." autofocus
-                           autocomplete="off">
-                </div>
-            </div>
-        </div>
+<div class="relative" data-product-search>
+    <div class="relative">
+        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-stone-400">
+            <i class="bi bi-search"></i>
+        </span>
+        <input wire:keydown.escape="resetQuery" id="product-search" wire:model.live.debounce.500ms="query"
+               type="text" enterkeyhint="search" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-10 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+               placeholder="Type product name or code..." autocomplete="off">
+        @if(!empty($query))
+            <button type="button" wire:click="resetQuery" class="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-xl text-stone-500 hover:text-stone-800" aria-label="Clear product search">
+                <x-ui.icon name="x" class="h-4 w-4" />
+            </button>
+        @endif
     </div>
 
-    <div wire:loading class="card position-absolute mt-1 border-0" style="z-index: 1;left: 0;right: 0;">
-        <div class="card-body shadow">
-            <div class="d-flex justify-content-center">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="sr-only">Loading...</span>
-                </div>
-            </div>
+    <div wire:loading class="absolute inset-x-0 top-full z-10 mt-2 rounded-2xl border border-stone-200 bg-white shadow-lg">
+        <div class="flex justify-center p-4">
+            <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" role="status">
+                <span class="sr-only">Loading...</span>
+            </span>
         </div>
     </div>
 
     @if(!empty($query))
-        <div wire:click="resetQuery" id="search-overlay" class="position-fixed w-100 h-100"
-             style="left: 0; top: 0; right: 0; bottom: 0;z-index: 1;"></div>
+        <div wire:click="resetQuery" id="search-overlay" class="fixed inset-0 z-10"></div>
         @if($search_results->isNotEmpty())
-            <div id="search-results" class="card position-absolute mt-1" style="z-index: 2;left: 0;right: 0;border: 0;">
-                <div class="card-body shadow">
-                    <ul class="list-group list-group-flush">
-                        @foreach($search_results as $result)
-                            <a wire:click="resetQuery" wire:click.prevent="selectProduct({{ $result }})" href="#"
-                               class="product-link text-decoration-none">
-                                <li class="list-group-item list-group-item-action">
-
-                                    {{ $result->product_name }} | {{ $result->product_code }}
-                                </li>
-                            </a>
-
-                        @endforeach
-                        @if($search_results->count() >= $how_many)
-                            <li class="list-group-item list-group-item-action text-center">
-                                <a wire:click.prevent="loadMore" class="btn btn-md btn-primary btn-sm" href="#">
-                                    Load More <i class="bi bi-arrow-down-circle"></i>
-                                </a>
-
-                            </li>
-                        @endif
-                    </ul>
+            <div id="search-results" role="listbox" class="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-lg">
+                <div class="max-h-[65dvh] overflow-y-auto">
+                    @foreach($search_results as $result)
+                        @php
+                            $extraUnits = $result->productUnits->filter(fn ($pu) => !$pu->is_default && $pu->unit);
+                        @endphp
+                        <div class="border-b border-stone-100 p-2 last:border-b-0">
+                            <button type="button" wire:click.prevent="selectProduct({{ $result }})"
+                                    class="product-link flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-sm text-stone-800 transition-colors hover:bg-stone-50 focus:bg-emerald-50 focus:outline-none"
+                                    data-product-option role="option" aria-selected="false">
+                                <span class="min-w-0">
+                                    <span class="block truncate font-semibold">{{ $result->product_name }}</span>
+                                    <span class="mt-0.5 block truncate text-xs text-stone-500">
+                                        {{ $result->product_code }}
+                                        @if($result->category) · {{ $result->category->category_name }} @endif
+                                        · Stock: {{ $result->product_quantity }} {{ $result->product_unit }}
+                                    </span>
+                                </span>
+                                <span class="shrink-0 text-right text-sm font-semibold text-emerald-700 tabular-nums">
+                                    {{ format_currency($result->product_price) }}
+                                    <span class="block text-[11px] font-medium text-stone-500">per {{ $result->product_unit }}</span>
+                                </span>
+                            </button>
+                            @if($extraUnits->isNotEmpty())
+                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 pl-2.5">
+                                    <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-400">Other units</span>
+                                    @foreach($extraUnits as $pu)
+                                        <button type="button" wire:click.prevent="selectProduct({{ $result }}, {{ $pu->unit_id }})"
+                                                class="product-unit-link inline-flex min-h-[40px] items-center rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800">
+                                            {{ $pu->unit->short_name }}
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                    @if($search_results->count() >= $how_many)
+                        <div class="p-2 text-center">
+                            <button type="button" wire:click="loadMore" class="btn btn-sm btn-secondary">
+                                Load more <i class="bi bi-arrow-down-circle"></i>
+                            </button>
+                        </div>
+                    @endif
                 </div>
             </div>
         @else
-            <div id="search-not-found" class="card position-absolute mt-1 border-0"
-                 style="z-index: 1;left: 0;right: 0;">
-                <div class="card-body shadow">
-                    <div class="alert alert-warning mb-0">
-                        No Product Found....
-                    </div>
-                </div>
+            <div id="search-not-found" class="absolute inset-x-0 top-full z-20 mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800 shadow-sm">
+                No products found. Check the name or code.
             </div>
         @endif
     @endif
 </div>
-
-@push('page_scripts')
-    <script>
-        {{--        document.addEventListener('DOMContentLoaded', function() {--}}
-        {{--            $('#product-search').on('input', function() {--}}
-        {{--                function waitForElement(selector, timeout = 10000) {--}}
-        {{--                    return new Promise((resolve, reject) => {--}}
-        {{--                        const startTime = Date.now();--}}
-
-        {{--                        function checkElement() {--}}
-        {{--                            const element = document.querySelector(selector);--}}
-        {{--                            if (element) {--}}
-        {{--                                resolve(element);--}}
-        {{--                            } else if (Date.now() - startTime >= timeout) {--}}
-        {{--                                reject(new Error(`Timeout: Element '${selector}' not found within ${timeout}ms`));--}}
-        {{--                            } else {--}}
-        {{--                                requestAnimationFrame(checkElement);--}}
-        {{--                            }--}}
-        {{--                        }--}}
-
-        {{--                        checkElement();--}}
-        {{--                    });--}}
-        {{--                }--}}
-
-        {{--                async function performActions() {--}}
-        {{--                    try {--}}
-        {{--                        const prodLink = await waitForElement('.product-link');--}}
-        {{--                        if (!prodLink.classList.contains('clicked')) {--}}
-        {{--                            prodLink.click();--}}
-        {{--                            prodLink.classList.add('clicked'); // Mark as clicked--}}
-        {{--                            $('#product-search').val('');--}}
-        {{--                            $('#search-overlay').hide();--}}
-        {{--                            $('#search-results').hide();--}}
-        {{--                        } else {--}}
-        {{--                            console.log('prodLink already clicked.'); // Optional: Log a message--}}
-        {{--                        }--}}
-        {{--                    } catch (error) {--}}
-        {{--                        console.error(error.message);--}}
-        {{--                    }--}}
-        {{--                }--}}
-
-
-        {{--                performActions();--}}
-        {{--            });--}}
-        {{--        });--}}
-
-        $(document).on('click', function (e) {
-            $('#search-overlay, #search-results').remove();
-        });
-
-    </script>
-
-@endpush
-
-

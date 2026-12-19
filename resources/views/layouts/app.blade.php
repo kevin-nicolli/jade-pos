@@ -38,9 +38,7 @@
         $toastMessage = session('success') ?? session('status') ?? session('error') ?? session('warning');
         $toastType = session('error') ? 'error' : (session('warning') ? 'warning' : 'success');
     }
-@endphp
-@php
-try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = null; }
+    try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = null; }
 @endphp
 <!DOCTYPE html>
 <html lang="en" class="h-full">

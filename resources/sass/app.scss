@@ -95,6 +95,10 @@
         @apply sticky bottom-0 z-20 -mx-3 mt-6 flex items-center justify-end gap-2 border-t border-stone-200 bg-white/95 px-3 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:shadow-sm;
         padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
     }
+    [data-drawer-root].is-open [data-drawer-panel] { transform: translate(0, 0) !important; }
+    [data-drawer-root].is-open [data-drawer-backdrop] { opacity: 1; }
+    [data-drawer-root] [data-drawer-panel] { max-width: 100vw; }
+    [data-client-error]:not(.hidden) { @apply mt-1; }
     .admin-form-grid { @apply grid gap-4 sm:grid-cols-2; }
     .admin-form-grid-3 { @apply grid gap-4 sm:grid-cols-3; }
     .admin-detail-label { @apply text-xs font-semibold uppercase tracking-wide text-stone-500; }
@@ -136,111 +140,16 @@
         @apply border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-600;
     }
 
-    /* Legacy Bootstrap/CoreUI compatibility for Livewire and remaining partials */
-    .container-fluid { @apply w-full; }
-    .card { @apply mb-4 rounded-2xl border border-stone-200 bg-white shadow-sm; }
-    .card-body { @apply p-4 sm:p-5; }
-    .card-header { @apply border-b border-stone-200 bg-white px-4 py-3.5 font-bold text-stone-900 sm:px-5; }
-    .card-footer { @apply border-t border-stone-200 px-4 py-3 sm:px-5; }
-    .card-header.bg-info, .card-header.bg-primary, .card-header.bg-success { @apply bg-white text-stone-900; }
-    .card-header h5 { @apply text-base font-bold; }
-
-    .row, .form-row { @apply -mx-2 flex flex-wrap; }
-    .row > [class*="col-"], .form-row > [class*="col-"] { @apply w-full px-2; }
-    @media (min-width: 576px) {
-        .col-sm-4 { width: 33.333333%; }
-        .col-sm-5 { width: 41.666667%; }
-        .col-sm-7 { width: 58.333333%; }
-        .col-sm-8 { width: 66.666667%; }
-    }
-    @media (min-width: 768px) {
-        .col-md-2 { width: 16.666667%; }
-        .col-md-3 { width: 25%; }
-        .col-md-4 { width: 33.333333%; }
-        .col-md-5 { width: 41.666667%; }
-        .col-md-6 { width: 50%; }
-        .col-md-7 { width: 58.333333%; }
-        .col-md-8 { width: 66.666667%; }
-        .col-md-9 { width: 75%; }
-        .col-md-10 { width: 83.333333%; }
-        .col-lg-2, .col-lg-3, .col-lg-4, .col-lg-5, .col-lg-6, .col-lg-7, .col-lg-8, .col-lg-9, .col-lg-12 { width: 100%; }
-    }
-    @media (min-width: 1024px) {
-        .col-lg-2 { width: 16.666667%; }
-        .col-lg-3 { width: 25%; }
-        .col-lg-4 { width: 33.333333%; }
-        .col-lg-5 { width: 41.666667%; }
-        .col-lg-6 { width: 50%; }
-        .col-lg-7 { width: 58.333333%; }
-        .col-lg-8 { width: 66.666667%; }
-        .col-lg-9 { width: 75%; }
-        .col-lg-12 { width: 100%; }
-    }
-
-    .form-group { @apply mb-4; }
-    .form-group > label, .form-label { @apply mb-1.5 block text-sm font-semibold text-stone-700; }
-    .form-control {
-        @apply block min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:bg-stone-100 disabled:text-stone-500;
-    }
-    select.form-control { @apply pr-8; }
-    textarea.form-control { @apply min-h-[104px]; }
-    .form-control[readonly] { @apply bg-stone-50 text-stone-500; }
-    .form-control.is-invalid, .is-invalid { @apply border-red-400 focus:border-red-500 focus:ring-red-100; }
-    .invalid-feedback { @apply mt-1 block text-xs font-medium text-red-600; }
-    .text-danger { @apply text-red-600; }
-    .input-group { @apply flex w-full items-stretch; }
-    .input-group > .form-control { @apply min-w-0 flex-1 rounded-r-none; }
-    .input-group-append, .input-group-prepend { @apply flex shrink-0; }
-    .input-group-append > .btn, .input-group-prepend > .btn { @apply h-auto rounded-l-none; }
-    .input-group-text { @apply inline-flex min-h-[48px] items-center rounded-l-xl border border-r-0 border-stone-300 bg-stone-50 px-3 text-sm text-stone-500; }
-    .input-group > .select2-container { @apply min-w-0 flex-1; }
-
-    .custom-control { @apply relative flex min-h-[48px] items-center gap-3; }
-    .custom-control-input {
-        @apply h-5 w-5 shrink-0 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500;
-        accent-color: #059669;
-    }
-    .custom-control-label { @apply cursor-pointer text-sm font-medium text-stone-700; }
-    .form-check { @apply flex min-h-[48px] items-center gap-2.5; }
-    .form-check-input { @apply h-5 w-5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500; accent-color: #059669; }
-    .form-check-label { @apply text-sm text-stone-700; }
-
+    /* Small compatibility layer for DataTables markup and table action partials */
     .btn {
         @apply inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-xl border px-4 py-2 text-center text-sm font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+        text-decoration: none;
     }
     .btn-primary, .btn-success { @apply border-emerald-600 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-500; }
-    .btn-info { @apply border-sky-600 bg-sky-600 text-white shadow-sm hover:bg-sky-700 focus-visible:ring-sky-500; }
-    .btn-secondary, .btn-default { @apply border-stone-300 bg-white text-stone-700 hover:bg-stone-50 focus-visible:ring-stone-400; }
+    .btn-secondary { @apply border-stone-300 bg-white text-stone-700 hover:bg-stone-50 focus-visible:ring-stone-400; }
     .btn-danger { @apply border-red-600 bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-500; }
-    .btn-warning { @apply border-amber-500 bg-amber-500 text-stone-950 hover:bg-amber-400 focus-visible:ring-amber-500; }
-    .btn-outline-primary { @apply border-emerald-600 bg-transparent text-emerald-700 hover:bg-emerald-50 focus-visible:ring-emerald-500; }
     .btn-outline-danger { @apply border-red-300 bg-transparent text-red-700 hover:bg-red-50 focus-visible:ring-red-400; }
-    .btn-outline-secondary { @apply border-stone-300 bg-transparent text-stone-700 hover:bg-stone-50; }
-    .btn-ghost-primary { @apply border-transparent bg-transparent text-stone-600 hover:bg-stone-100 hover:text-stone-900; }
-    .btn-link { @apply border-transparent bg-transparent px-0 text-emerald-700 underline-offset-2 hover:underline; }
-    .btn-block { @apply w-full; }
-    .btn-sm, .btn-md, .btn-lg { @apply min-h-[48px] px-4 text-sm; }
-    .btn-icon { @apply h-12 w-12 min-h-[48px] min-w-[48px] px-0; }
-    .btn-group { @apply relative inline-flex items-center gap-1.5; }
-    .btn { text-decoration: none; }
-
-    .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2.5 py-1 text-[11px] font-semibold leading-none; }
-    .badge-success { @apply border-emerald-200 bg-emerald-50 text-emerald-700; }
-    .badge-warning { @apply border-amber-200 bg-amber-50 text-amber-800; }
-    .badge-danger { @apply border-red-200 bg-red-50 text-red-700; }
-    .badge-info { @apply border-sky-200 bg-sky-50 text-sky-700; }
-    .badge-primary { @apply border-stone-200 bg-stone-100 text-stone-700; }
-    .badge-secondary { @apply border-stone-200 bg-stone-100 text-stone-600; }
-    .badge-pill { @apply rounded-full; }
-
-    .table-responsive, .table-responsive-sm { @apply w-full overflow-x-auto; }
-    .table { @apply w-full border-collapse text-left text-sm; }
-    .table th { @apply border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-stone-500; }
-    .table td { @apply border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700; }
-    .table-bordered th, .table-bordered td { @apply border border-stone-200; }
-    .table-striped tbody tr:nth-child(odd) { @apply bg-stone-50/60; }
-    .table-hover tbody tr:hover { @apply bg-stone-50; }
-    .table .text-right, .table td.right { text-align: right; font-variant-numeric: tabular-nums; }
+    .btn-sm { @apply min-h-[48px] px-4 text-sm; }
 
     .breadcrumb { @apply m-0 flex flex-wrap items-center gap-1.5 p-0 text-xs text-stone-500; list-style: none; }
     .breadcrumb-item { @apply inline-flex items-center gap-1.5; }
@@ -248,94 +157,22 @@
     .breadcrumb-item.active { @apply font-semibold text-stone-700; }
     .breadcrumb a { @apply text-stone-500 hover:text-emerald-700; }
 
-    .alert { @apply mb-4 rounded-2xl border p-4 text-sm; }
-    .alert-danger { @apply border-red-200 bg-red-50 text-red-800; }
-    .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
-    .alert-warning { @apply border-amber-200 bg-amber-50 text-amber-900; }
-    .alert-info { @apply border-sky-200 bg-sky-50 text-sky-800; }
-    .alert .close { @apply ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 hover:bg-black/5; }
-
-    .modal {
-        @apply fixed inset-0 z-[85] hidden items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4;
-    }
-    .modal.is-open { @apply flex; }
-    .modal-dialog { @apply max-h-[92dvh] w-full overflow-y-auto sm:max-w-lg; }
-    .modal-content { @apply rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:rounded-2xl; }
-    .modal-header { @apply mb-4 flex items-center justify-between gap-3 border-b border-stone-200 pb-3; }
-    .modal-title { @apply text-base font-bold text-stone-900; }
-    .modal-body { @apply space-y-1; }
-    .modal-footer { @apply mt-4 flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4; }
-    .modal .close { @apply inline-flex h-12 w-12 items-center justify-center rounded-xl text-xl text-stone-500 hover:bg-stone-100; }
-
-    .dropdown-menu { @apply absolute right-0 z-30 mt-1 min-w-[190px] rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg; }
-    .dropdown-item { @apply flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100; }
-
-    .spinner-border { @apply inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
-
-    /* CoreUI/Bootstrap utility aliases still used by Livewire report views */
-    .d-flex { display: flex; }
-    .d-none { display: none; }
-    .d-block { display: block; }
-    .flex-column { flex-direction: column; }
-    .flex-wrap { flex-wrap: wrap; }
-    .justify-content-between { justify-content: space-between; }
-    .justify-content-end { justify-content: flex-end; }
-    .justify-content-center { justify-content: center; }
-    .align-items-center { align-items: center; }
-    .text-right { text-align: right; }
-    .text-center { text-align: center; }
-    .text-left { text-align: left; }
-    .font-weight-bold { font-weight: 700; }
-    .font-italic { font-style: italic; }
-    .small { font-size: 0.75rem; line-height: 1rem; }
-    .text-muted { color: #78716c; }
-    .text-primary { color: #059669; }
-    .w-100 { width: 100%; }
-    .h-100 { height: 100%; }
-    .img-fluid { max-width: 100%; height: auto; }
     .img-thumbnail { @apply rounded-xl border border-stone-200 bg-white p-1; }
-    .rounded { border-radius: 0.75rem; }
     .rounded-circle { border-radius: 9999px; }
-    .shadow-sm { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
-    .mfe-1 { margin-right: 0.25rem; }
-    .mfe-2 { margin-right: 0.5rem; }
-    .mfe-3 { margin-right: 0.75rem; }
-    .mfs-auto { margin-left: auto; }
-    .ml-md-auto { margin-left: 0; }
-    .mr-1 { margin-right: 0.25rem; }
-    .mr-2 { margin-right: 0.5rem; }
-    .mr-3 { margin-right: 0.75rem; }
-    .ml-auto { margin-left: auto; }
-    .mb-0 { margin-bottom: 0; }
-    .mb-2 { margin-bottom: 0.5rem; }
-    .mb-3 { margin-bottom: 0.75rem; }
-    .mb-4 { margin-bottom: 1rem; }
-    .mt-1 { margin-top: 0.25rem; }
-    .mt-2 { margin-top: 0.5rem; }
-    .mt-3 { margin-top: 0.75rem; }
-    .mt-4 { margin-top: 1rem; }
-    .p-3 { padding: 0.75rem; }
-    .m-0 { margin: 0; }
-    .position-relative { position: relative; }
-    .position-absolute { position: absolute; }
-    @media (min-width: 768px) {
-        .d-md-down-none { display: inline-flex !important; }
-        .ml-md-auto { margin-left: auto; }
-    }
-    .livewire-loading {
-        @apply absolute inset-0 z-10 flex items-center justify-center bg-white/70;
-    }
-    .poll-filters {
-        @apply mb-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm;
+
+    /* POS checkout layout grid (Modules/Sale/Resources/views/pos/index.blade.php) */
+    .container-fluid { @apply w-full; }
+    .row { @apply -mx-2 flex flex-wrap; }
+    .row > [class*="col-"] { @apply w-full px-2; }
+    @media (min-width: 1024px) {
+        .col-lg-5 { width: 41.666667%; }
+        .col-lg-7 { width: 58.333333%; }
     }
 }
 
+
 @layer utilities {
     .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
-    .pt-safe { padding-top: env(safe-area-inset-top); }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 }
 
 /* Desktop sidebar collapse + responsive table cards */

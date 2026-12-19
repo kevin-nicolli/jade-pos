@@ -54,10 +54,14 @@ function initSidebar() {
     });
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            if (!overlay?.classList.contains('hidden')) closeDrawer();
-            closeConfirmModal();
-        }
+        if (e.key !== 'Escape') return;
+        if (!overlay?.classList.contains('hidden')) closeDrawer();
+        closeConfirmModal();
+        document.querySelectorAll('[data-modal]:not(.hidden)').forEach((modal) => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            modal.setAttribute('aria-hidden', 'true');
+        });
     });
 }
 
@@ -70,19 +74,6 @@ function initToasts() {
         toast.querySelector('[data-toast-close]')?.addEventListener('click', dismiss);
         setTimeout(dismiss, 5200);
     });
-    const region = document.querySelector('[data-toast-region]');
-    window.jadeToast = (message, type = 'success') => {
-        if (!region) return;
-        const tone = type === 'error' ? 'border-red-200 bg-red-600 text-white' : type === 'warning' ? 'border-amber-300 bg-amber-400 text-stone-950' : 'border-emerald-200 bg-emerald-600 text-white';
-        const el = document.createElement('div');
-        el.className = `pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-lg ${tone}`;
-        el.setAttribute('role', 'status');
-        el.innerHTML = `<span class="min-w-0 flex-1 leading-5"></span><button type="button" class="-mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/10" aria-label="Dismiss notification">&times;</button>`;
-        el.querySelector('span').textContent = message;
-        el.querySelector('button').addEventListener('click', () => el.remove());
-        region.prepend(el);
-        setTimeout(() => el.remove(), 5200);
-    };
 }
 
 let pendingConfirmForm = null;
@@ -114,41 +105,19 @@ function initConfirmModal() {
     document.addEventListener('submit', (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
-        if (form.dataset.confirmed === '1') {
-            form.dataset.confirmed = '';
-            return;
-        }
         const message = form.dataset.confirm || e.submitter?.dataset.confirm;
         if (!message) return;
         e.preventDefault();
         open(form, e.submitter);
     }, true);
 
-    document.addEventListener('click', (e) => {
-        const trigger = e.target.closest('[data-confirm-form]');
-        if (!trigger) return;
-        const form = document.getElementById(trigger.dataset.confirmForm);
-        if (!form) return;
-        e.preventDefault();
-        open(form, trigger);
-    });
-
     acceptEl?.addEventListener('click', () => {
         const form = pendingConfirmForm;
         if (!form) return closeConfirmModal();
-        form.dataset.confirmed = '1';
-        form.dataset.confirm = '';
         closeConfirmModal();
+        form.dataset.submitting = '1';
         setButtonLoading(form.querySelector('button[type="submit"]'), true);
-        if (typeof form.requestSubmit === 'function') {
-            const hiddenSubmit = document.createElement('input');
-            hiddenSubmit.type = 'hidden';
-            hiddenSubmit.name = '_confirmed_submit';
-            form.appendChild(hiddenSubmit);
-            form.submit();
-        } else {
-            form.submit();
-        }
+        form.submit();
     });
     cancelEl?.addEventListener('click', closeConfirmModal);
     modal.addEventListener('click', (e) => { if (e.target === modal) closeConfirmModal(); });
@@ -176,31 +145,17 @@ function initForms() {
     forms.forEach((form) => {
         if (form.dataset.adminBound === '1') return;
         form.dataset.adminBound = '1';
-        const methodInput = form.querySelector('input[name="_method"]');
-        const isDelete = (methodInput?.value || form.method || '').toLowerCase() === 'delete';
-        if (!isDelete) {
-            form.setAttribute('data-guard-unsaved', '');
-            form.querySelectorAll('[data-unsaved-guard]').forEach((el) => el.remove());
-        }
         form.addEventListener('submit', (e) => {
             if (e.defaultPrevented) return;
             if (!form.checkValidity()) return;
             const submitter = e.submitter || form.querySelector('button[type="submit"], button:not([type])');
             if (submitter && !form.dataset.confirm) {
                 // Let the browser paint the loading state before navigating.
-                submitter.disabled = true;
-                submitter.setAttribute('aria-busy', 'true');
-                const original = submitter.innerHTML;
-                submitter.dataset.originalHtml = original;
-                if (!submitter.dataset.noLoading) {
-                    submitter.innerHTML = '<span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true"></span><span>Saving…</span>';
-                }
+                setButtonLoading(submitter, true);
                 setTimeout(() => {
                     // Restore if the browser blocks navigation (HTML validation edge cases).
-                    if (document.visibilityState === 'visible' && submitter.dataset.originalHtml) {
-                        submitter.disabled = false;
-                        submitter.removeAttribute('aria-busy');
-                        submitter.innerHTML = submitter.dataset.originalHtml;
+                    if (document.visibilityState === 'visible' && submitter.dataset.originalHtml !== undefined) {
+                        setButtonLoading(submitter, false);
                     }
                 }, 6000);
             }
@@ -214,15 +169,10 @@ function initForms() {
 }
 
 function initUnsavedGuard() {
-    let dirtyForms = new WeakSet();
+    const snapshot = (form) => JSON.stringify([...new FormData(form).entries()].filter(([key]) => !key.startsWith('_token')));
+    const baselines = new WeakMap();
     document.querySelectorAll('form[data-guard-unsaved]').forEach((form) => {
-        const initial = new FormData(form);
-        const snapshot = JSON.stringify([...initial.entries()].filter(([k]) => !k.startsWith('_token')));
-        form.addEventListener('input', () => {
-            const now = JSON.stringify([...new FormData(form).entries()].filter(([k]) => !k.startsWith('_token')));
-            if (now !== snapshot) dirtyForms.add(form);
-            else dirtyForms.delete(form);
-        });
+        baselines.set(form, snapshot(form));
         form.addEventListener('submit', () => {
             form.dataset.submitting = '1';
         });
@@ -230,11 +180,8 @@ function initUnsavedGuard() {
     window.addEventListener('beforeunload', (e) => {
         let dirty = false;
         document.querySelectorAll('form[data-guard-unsaved]').forEach((form) => {
-            if (form.dataset.submitting === '1' || form.dataset.confirmed === '1') return;
-            const initial = new FormData(form);
-            const now = JSON.stringify([...initial.entries()].filter(([k]) => !k.startsWith('_token')));
-            const snapshot = JSON.stringify([...new FormData(form).entries()].filter(([k]) => !k.startsWith('_token')));
-            if (dirtyForms.has(form) || now !== snapshot) dirty = true;
+            if (form.dataset.submitting === '1') return;
+            if (baselines.get(form) !== snapshot(form)) dirty = true;
         });
         if (dirty) {
             e.preventDefault();
@@ -243,28 +190,29 @@ function initUnsavedGuard() {
     });
 }
 
-function initLegacyModals() {
-    // Minimal modal open/close for legacy data-toggle="modal" triggers (category create modal).
+function initModals() {
+    const closeModal = (modal) => {
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        modal.setAttribute('aria-hidden', 'true');
+    };
     document.addEventListener('click', (e) => {
         const open = e.target.closest('[data-toggle="modal"][data-target]');
         if (open) {
             const target = document.querySelector(open.dataset.target);
             if (target) {
-                target.classList.add('is-open');
-                target.removeAttribute('aria-hidden');
+                target.classList.remove('hidden');
+                target.classList.add('flex');
+                target.setAttribute('aria-hidden', 'false');
                 target.querySelector('input:not([type="hidden"]), select, textarea, button')?.focus();
             }
         }
         const close = e.target.closest('[data-dismiss="modal"]');
-        if (close) {
-            const modal = close.closest('.modal');
-            modal?.classList.remove('is-open');
-            modal?.setAttribute('aria-hidden', 'true');
-        }
-        if (e.target.classList?.contains('modal')) {
-            e.target.classList.remove('is-open');
-            e.target.setAttribute('aria-hidden', 'true');
-        }
+        if (close) closeModal(close.closest('[data-modal]'));
+        const alertClose = e.target.closest('[data-dismiss="alert"]');
+        if (alertClose) alertClose.closest('[data-alert], .alert')?.remove();
+        if (e.target.matches?.('[data-modal]')) closeModal(e.target);
     });
 }
 
@@ -808,13 +756,851 @@ function initTables() {
     document.querySelectorAll('[data-admin-static-table]').forEach((shell) => initStaticTableShell(shell));
 }
 
+/* ---------- Shared modern form components ---------- */
+
+function initInlineValidation() {
+    if (document.documentElement.dataset.inlineValidationBound === '1') return;
+    document.documentElement.dataset.inlineValidationBound = '1';
+
+    const messageFor = (el) => {
+        if (el.validity?.valueMissing) {
+            if (el.tagName === 'SELECT') return 'Please choose an option.';
+            return 'This field is required.';
+        }
+        if (el.validity?.typeMismatch) return 'Enter a valid value.';
+        if (el.validity?.rangeUnderflow || el.validity?.rangeOverflow) return 'Enter a value in the allowed range.';
+        return el.validationMessage || 'Please check this field.';
+    };
+    const wrapperFor = (el) => el.closest('[class~="space-y-1.5"]');
+    const showError = (el, message) => {
+        el.dataset.clientInvalid = '1';
+        el.setAttribute('aria-invalid', 'true');
+        el.classList.add('border-red-400', 'focus:border-red-500', 'focus:ring-red-100');
+        const p = wrapperFor(el)?.querySelector('[data-client-error]');
+        if (p) {
+            p.textContent = message;
+            p.classList.remove('hidden');
+        }
+    };
+    const clearError = (el) => {
+        if (el.dataset.clientInvalid !== '1') return;
+        delete el.dataset.clientInvalid;
+        const wrap = wrapperFor(el);
+        const p = wrap?.querySelector('[data-client-error]');
+        if (p) {
+            p.textContent = '';
+            p.classList.add('hidden');
+        }
+        const hasServerError = !!wrap?.querySelector('[id$="-error"]');
+        if (!hasServerError) {
+            el.removeAttribute('aria-invalid');
+            el.classList.remove('border-red-400', 'focus:border-red-500', 'focus:ring-red-100');
+        }
+    };
+
+    document.addEventListener('invalid', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLElement)) return;
+        if (el.closest('[data-combobox]') || el.closest('[data-dropzone]')) return;
+        e.preventDefault();
+        showError(el, messageFor(el));
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, true);
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (el instanceof HTMLElement && el.dataset.clientInvalid === '1') clearError(el);
+    }, true);
+    document.addEventListener('change', (e) => {
+        const el = e.target;
+        if (el instanceof HTMLElement && el.dataset.clientInvalid === '1' && el.checkValidity()) clearError(el);
+    }, true);
+}
+
+function initPasswordToggles() {
+    if (document.documentElement.dataset.passwordToggleBound === '1') return;
+    document.documentElement.dataset.passwordToggleBound = '1';
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-password-toggle]');
+        if (!btn) return;
+        const input = document.getElementById(btn.dataset.target);
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.setAttribute('aria-pressed', String(show));
+        btn.querySelector('[data-password-icon="show"]')?.classList.toggle('hidden', show);
+        btn.querySelector('[data-password-icon="hide"]')?.classList.toggle('hidden', !show);
+    });
+}
+
+function initCurrencyInputs() {
+    const boundForms = new WeakSet();
+    const separators = (input) => ({
+        symbol: input.dataset.symbol || '₱',
+        thousands: input.dataset.thousands || ',',
+        decimal: input.dataset.decimal || '.',
+    });
+    const parseValue = (input) => {
+        const raw = (input.value || '').trim();
+        if (raw === '') return null;
+        const { symbol, thousands, decimal } = separators(input);
+        let s = raw.split(symbol).join('').replace(/\s/g, '');
+        if (thousands && thousands !== decimal) s = s.split(thousands).join('');
+        if (decimal !== '.') s = s.replace(decimal, '.');
+        s = s.replace(/[^0-9.-]/g, '');
+        if (s === '' || s === '-' || s === '.') return null;
+        const n = parseFloat(s);
+        return Number.isNaN(n) ? null : n;
+    };
+    const formatValue = (n, input) => {
+        if (n === null || Number.isNaN(n)) return '';
+        const { thousands, decimal } = separators(input);
+        const fixed = Math.abs(n).toFixed(2);
+        const [intPart, decPart] = fixed.split('.');
+        const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
+        return (n < 0 ? '-' : '') + grouped + decimal + decPart;
+    };
+    const formatTyping = (input) => {
+        const { thousands, decimal } = separators(input);
+        let s = input.value.replace(/[^0-9.,]/g, '');
+        s = decimal === '.' ? s.replace(/,/g, '') : s.replace(/\./g, '');
+        const parts = s.split(decimal);
+        const intRaw = (parts[0] || '').replace(/^0+(?=\d)/, '');
+        const intPart = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
+        const decPart = parts.length > 1 ? parts.slice(1).join('').slice(0, 2) : null;
+        input.value = decPart === null ? intPart : intPart + decimal + decPart;
+    };
+    const bind = (input) => {
+        if (!(input instanceof HTMLInputElement) || input.dataset.currencyBound === '1') return;
+        input.dataset.currencyBound = '1';
+        input.addEventListener('input', () => formatTyping(input));
+        input.addEventListener('blur', () => {
+            const n = parseValue(input);
+            input.value = n === null ? '' : formatValue(n, input);
+        });
+        input.addEventListener('focus', () => {
+            const n = parseValue(input);
+            if (n !== null) input.value = n.toFixed(2).replace('.', separators(input).decimal);
+            requestAnimationFrame(() => input.select());
+        });
+        const form = input.form;
+        if (form && !boundForms.has(form)) {
+            boundForms.add(form);
+            form.addEventListener('submit', () => {
+                form.querySelectorAll('[data-currency-input]').forEach((el) => {
+                    if (el.disabled) return;
+                    const n = parseValue(el);
+                    el.value = n === null ? '' : String(n);
+                });
+            }, true);
+        }
+    };
+    document.querySelectorAll('[data-currency-input]').forEach(bind);
+    window.jadeBindCurrencyInputs = () => document.querySelectorAll('[data-currency-input]').forEach(bind);
+    window.jadeSetCurrencyInput = (target, raw) => {
+        const input = typeof target === 'string' ? document.querySelector(target) : target;
+        if (!(input instanceof HTMLInputElement)) return;
+        if (input.dataset.currencyInput === undefined) {
+            input.value = raw ?? '';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+        const n = raw === null || raw === undefined || raw === '' ? null : parseFloat(String(raw).replace(/[^0-9.-]/g, ''));
+        input.value = n === null || Number.isNaN(n) ? '' : formatValue(n, input);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+}
+
+function initFillButtons() {
+    if (document.documentElement.dataset.fillButtonsBound === '1') return;
+    document.documentElement.dataset.fillButtonsBound = '1';
+    document.addEventListener('click', (e) => {
+        const cartBtn = e.target.closest('[data-fill-cart-total]');
+        if (cartBtn) {
+            const form = cartBtn.closest('form');
+            const total = form?.querySelector('input[name="total_amount"]')?.value;
+            const target = cartBtn.dataset.fillTarget
+                ? document.querySelector(cartBtn.dataset.fillTarget)
+                : form?.querySelector('input[name="paid_amount"], input[name="amount"]');
+            if (target) {
+                window.jadeSetCurrencyInput(target, total);
+                target.focus();
+            }
+            return;
+        }
+        const amountBtn = e.target.closest('[data-fill-amount]');
+        if (amountBtn) {
+            const target = amountBtn.dataset.fillTarget
+                ? document.querySelector(amountBtn.dataset.fillTarget)
+                : amountBtn.closest('form')?.querySelector('input[name="amount"]');
+            if (target) {
+                window.jadeSetCurrencyInput(target, amountBtn.dataset.fillAmount);
+                target.focus();
+            }
+        }
+    });
+}
+
+function initComboboxes() {
+    const closeAll = (except = null) => {
+        document.querySelectorAll('[data-combobox]').forEach((root) => {
+            if (root === except) return;
+            root.querySelector('[data-combobox-panel]')?.classList.add('hidden');
+            root.querySelector('[data-combobox-panel]')?.classList.remove('flex');
+            root.querySelector('[data-combobox-backdrop]')?.classList.add('hidden');
+            root.querySelector('[data-combobox-toggle]')?.setAttribute('aria-expanded', 'false');
+            root.dataset.comboboxOpen = '0';
+        });
+    };
+    const setError = (root, message) => {
+        const trigger = root.querySelector('[data-combobox-toggle]');
+        const hidden = root.querySelector('[data-combobox-value]');
+        const err = root.querySelector('[data-client-error]');
+        if (!trigger || !hidden) return;
+        if (message) {
+            hidden.dataset.clientInvalid = '1';
+            trigger.setAttribute('aria-invalid', 'true');
+            trigger.classList.add('border-red-400', 'focus:border-red-500', 'focus:ring-red-100');
+            if (err) { err.textContent = message; err.classList.remove('hidden'); }
+        } else {
+            delete hidden.dataset.clientInvalid;
+            const hasServerError = !!root.querySelector('[id$="-error"]');
+            if (!hasServerError) {
+                trigger.removeAttribute('aria-invalid');
+                trigger.classList.remove('border-red-400', 'focus:border-red-500', 'focus:ring-red-100');
+            }
+            if (err) { err.textContent = ''; err.classList.add('hidden'); }
+        }
+    };
+    const visibleOptions = (root) => Array.from(root.querySelectorAll('[data-combobox-option]')).filter((o) => !o.classList.contains('hidden'));
+    const highlight = (root, index) => {
+        const opts = visibleOptions(root);
+        opts.forEach((o, i) => {
+            o.classList.toggle('bg-stone-100', i === index);
+            if (i === index) o.setAttribute('data-highlighted', '1'); else o.removeAttribute('data-highlighted');
+        });
+        root.dataset.comboboxIndex = String(index);
+        if (index >= 0 && opts[index]) opts[index].scrollIntoView({ block: 'nearest' });
+    };
+    const choose = (root, option) => {
+        if (!option) return;
+        const hidden = root.querySelector('[data-combobox-value]');
+        const label = root.querySelector('[data-combobox-label]');
+        const trigger = root.querySelector('[data-combobox-toggle]');
+        hidden.value = option.dataset.value || '';
+        label.textContent = option.dataset.label || '';
+        trigger.classList.remove('text-stone-400');
+        trigger.classList.add('text-stone-900');
+        root.querySelectorAll('[data-combobox-option]').forEach((o) => {
+            const selected = o === option;
+            o.setAttribute('aria-selected', selected ? 'true' : 'false');
+            o.classList.toggle('bg-emerald-50', selected);
+            o.classList.toggle('font-semibold', selected);
+            o.classList.toggle('text-emerald-800', selected);
+            o.classList.toggle('text-stone-700', !selected);
+            o.querySelector('[data-combobox-check]')?.classList.toggle('invisible', !selected);
+        });
+        setError(root, '');
+        hidden.dispatchEvent(new Event('change', { bubbles: true }));
+        closeAll();
+        trigger.focus();
+    };
+    const filter = (root, query) => {
+        const q = (query || '').trim().toLowerCase();
+        let shown = 0;
+        root.querySelectorAll('[data-combobox-option]').forEach((opt) => {
+            const haystack = ((opt.dataset.label || '') + ' ' + (opt.dataset.subtitle || '') + ' ' + (opt.textContent || '')).toLowerCase();
+            const match = !q || haystack.includes(q);
+            opt.classList.toggle('hidden', !match);
+            if (match) shown += 1;
+        });
+        root.querySelector('[data-combobox-empty]')?.classList.toggle('hidden', shown > 0);
+        highlight(root, -1);
+    };
+    const open = (root) => {
+        closeAll(root);
+        const panel = root.querySelector('[data-combobox-panel]');
+        const backdrop = root.querySelector('[data-combobox-backdrop]');
+        const search = root.querySelector('[data-combobox-search]');
+        panel?.classList.remove('hidden');
+        panel?.classList.add('flex');
+        backdrop?.classList.remove('hidden');
+        root.querySelector('[data-combobox-toggle]')?.setAttribute('aria-expanded', 'true');
+        root.dataset.comboboxOpen = '1';
+        if (search) search.value = '';
+        filter(root, '');
+        setTimeout(() => search?.focus(), 30);
+    };
+    document.querySelectorAll('[data-combobox]').forEach((root) => {
+        if (root.dataset.comboboxBound === '1') return;
+        root.dataset.comboboxBound = '1';
+        const trigger = root.querySelector('[data-combobox-toggle]');
+        const search = root.querySelector('[data-combobox-search]');
+        trigger?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (root.dataset.comboboxOpen === '1') closeAll(); else open(root);
+        });
+        trigger?.addEventListener('keydown', (e) => {
+            if (['ArrowDown', 'Enter', ' '].includes(e.key)) {
+                e.preventDefault();
+                open(root);
+            }
+        });
+        root.querySelector('[data-combobox-backdrop]')?.addEventListener('click', () => closeAll());
+        root.querySelector('[data-combobox-close]')?.addEventListener('click', () => { closeAll(); trigger?.focus(); });
+        search?.addEventListener('input', () => filter(root, search.value));
+        search?.addEventListener('keydown', (e) => {
+            const opts = visibleOptions(root);
+            const current = Number(root.dataset.comboboxIndex || -1);
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                highlight(root, opts.length ? (current + 1) % opts.length : -1);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                highlight(root, opts.length ? (current <= 0 ? opts.length - 1 : current - 1) : -1);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const pick = opts[current >= 0 ? current : 0];
+                if (pick) choose(root, pick);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeAll();
+                trigger?.focus();
+            }
+        });
+        root.querySelectorAll('[data-combobox-option]').forEach((opt) => {
+            opt.addEventListener('click', () => choose(root, opt));
+        });
+    });
+    if (document.documentElement.dataset.comboboxDocBound !== '1') {
+        document.documentElement.dataset.comboboxDocBound = '1';
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('[data-combobox]')) return;
+            closeAll();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeAll();
+        });
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            let firstInvalid = null;
+            form.querySelectorAll('[data-combobox]').forEach((root) => {
+                if (root.dataset.comboboxRequired !== '1') return;
+                if (root.closest('[data-step]')?.classList.contains('hidden')) return;
+                const hidden = root.querySelector('[data-combobox-value]');
+                if (hidden && hidden.value.trim() === '') {
+                    const label = root.querySelector('label')?.textContent.replace('*', '').trim() || 'an option';
+                    setError(root, `Please select ${label}.`);
+                    if (!firstInvalid) firstInvalid = root;
+                }
+            });
+            if (firstInvalid) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                firstInvalid.querySelector('[data-combobox-toggle]')?.focus();
+                firstInvalid.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+        }, true);
+    }
+    window.jadeInitComboboxes = initComboboxes;
+}
+
+function initSteppers() {
+    document.querySelectorAll('[data-stepper]').forEach((root) => {
+        if (root.dataset.stepperBound === '1') return;
+        root.dataset.stepperBound = '1';
+        const bar = root.querySelector('[data-step-bar]');
+        const steps = Array.from(root.querySelectorAll('[data-step]'));
+        if (!steps.length) return;
+        const buttons = Array.from((bar || root).querySelectorAll('[data-step-target]'));
+        let active = Number(bar?.dataset.stepActive || 1);
+        const errorStep = steps.find((s) => s.querySelector('[aria-invalid="true"], [id$="-error"]'));
+        if (errorStep) active = Number(errorStep.dataset.step);
+
+        const validate = (stepEl) => {
+            const controls = Array.from(stepEl.querySelectorAll('input, select, textarea')).filter((el) => !el.disabled && el.type !== 'hidden' && el.type !== 'file' && !el.closest('[data-combobox]') && !el.closest('[data-dropzone]'));
+            for (const el of controls) {
+                if (!el.checkValidity()) {
+                    el.reportValidity();
+                    el.focus();
+                    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    return false;
+                }
+            }
+            for (const rootCb of stepEl.querySelectorAll('[data-combobox-required="1"]')) {
+                const hidden = rootCb.querySelector('[data-combobox-value]');
+                if (hidden && hidden.value.trim() === '') {
+                    const err = rootCb.querySelector('[data-client-error]');
+                    const label = rootCb.querySelector('label')?.textContent.replace('*', '').trim() || 'an option';
+                    if (err) { err.textContent = `Please select ${label}.`; err.classList.remove('hidden'); }
+                    rootCb.querySelector('[data-combobox-toggle]')?.setAttribute('aria-invalid', 'true');
+                    rootCb.querySelector('[data-combobox-toggle]')?.focus();
+                    rootCb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    return false;
+                }
+            }
+            return true;
+        };
+        const show = (n) => {
+            active = Math.min(Math.max(Number(n) || 1, 1), steps.length);
+            steps.forEach((s) => s.classList.toggle('hidden', Number(s.dataset.step) !== active));
+            buttons.forEach((b) => {
+                const target = Number(b.dataset.stepTarget);
+                const isActive = target === active;
+                const isDone = target < active;
+                b.classList.toggle('bg-emerald-50', isActive);
+                b.classList.toggle('text-emerald-800', isActive);
+                b.classList.toggle('text-stone-500', !isActive);
+                if (isActive) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+                const dot = b.querySelector('[data-step-dot]');
+                if (dot) {
+                    dot.classList.toggle('border-emerald-600', isActive || isDone);
+                    dot.classList.toggle('bg-emerald-600', isActive || isDone);
+                    dot.classList.toggle('text-white', isActive || isDone);
+                    dot.classList.toggle('border-stone-300', !isActive && !isDone);
+                    dot.classList.toggle('bg-white', !isActive && !isDone);
+                    dot.classList.toggle('text-stone-600', !isActive && !isDone);
+                }
+            });
+            if (bar) bar.dataset.stepActive = String(active);
+            if (bar) bar.scrollIntoView({ block: 'nearest' });
+        };
+        buttons.forEach((b) => b.addEventListener('click', () => {
+            const target = Number(b.dataset.stepTarget);
+            const current = steps.find((s) => Number(s.dataset.step) === active);
+            if (target > active && current && !validate(current)) return;
+            show(target);
+        }));
+        root.querySelectorAll('[data-step-next]').forEach((b) => b.addEventListener('click', () => {
+            const current = steps.find((s) => Number(s.dataset.step) === active);
+            if (current && validate(current) && active < steps.length) show(active + 1);
+        }));
+        root.querySelectorAll('[data-step-prev]').forEach((b) => b.addEventListener('click', () => {
+            if (active > 1) show(active - 1);
+        }));
+        show(active);
+    });
+}
+
+function initDropzones() {
+    if (document.documentElement.dataset.dropzoneDocBound === '1') return;
+    document.documentElement.dataset.dropzoneDocBound = '1';
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const showError = (root, msg) => {
+        const el = root.querySelector('[data-dropzone-error]');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.classList.toggle('hidden', !msg);
+    };
+    const bindAvatar = (root) => {
+        const inputEl = root.querySelector('[data-dropzone-input]');
+        const itemsEl = root.querySelector('[data-dropzone-items]');
+        const preview = root.querySelector('[data-dropzone-preview]');
+        const placeholder = root.querySelector('[data-dropzone-placeholder]');
+        const removeBtn = root.querySelector('[data-dropzone-remove]');
+        const existing = root.dataset.existingAvatar || '';
+        const fieldName = root.dataset.fieldName || 'image';
+        const maxSize = Number(root.dataset.maxSize || 1024) * 1024;
+        let previewUrl = null;
+        const setPreview = (url) => {
+            if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+            if (url) {
+                preview.src = url;
+                preview.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            } else if (existing) {
+                preview.src = existing;
+                preview.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            } else {
+                preview.removeAttribute('src');
+                preview.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+            removeBtn?.classList.toggle('hidden', !itemsEl.querySelector('input[type="hidden"]'));
+        };
+        const upload = async (file) => {
+            showError(root, '');
+            const allowed = (root.dataset.accept || '').split(',').map((s) => s.trim()).filter(Boolean);
+            if (allowed.length && file.type && !allowed.includes(file.type)) {
+                showError(root, 'Choose a JPG, PNG or WebP image.');
+                return;
+            }
+            if (file.size > maxSize) {
+                showError(root, `Image must be ${Math.round(maxSize / 1024 / 1024 * 10) / 10} MB or smaller.`);
+                return;
+            }
+            const fd = new FormData();
+            fd.append(fieldName, file);
+            try {
+                const res = await fetch(root.dataset.uploadUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json' },
+                    body: fd,
+                });
+                if (!res.ok) throw new Error('Upload failed');
+                const folder = (await res.text()).trim();
+                if (!folder) throw new Error('Upload failed');
+                itemsEl.querySelectorAll('input[data-dropzone-folder]').forEach((i) => i.remove());
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = fieldName;
+                hidden.value = folder;
+                hidden.dataset.dropzoneFolder = '1';
+                itemsEl.appendChild(hidden);
+                previewUrl = URL.createObjectURL(file);
+                setPreview(previewUrl);
+            } catch (err) {
+                showError(root, 'The image could not be uploaded. Try again.');
+            }
+        };
+        inputEl?.addEventListener('change', () => {
+            const file = inputEl.files?.[0];
+            if (file) upload(file);
+            inputEl.value = '';
+        });
+        removeBtn?.addEventListener('click', () => {
+            const hidden = itemsEl.querySelector('input[data-dropzone-folder]');
+            if (hidden) {
+                const folder = hidden.value;
+                hidden.remove();
+                fetch(root.dataset.deleteUrl, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json', 'Content-Type': 'text/plain' },
+                    body: folder,
+                }).catch(() => {});
+            }
+            setPreview(null);
+        });
+        setPreview(null);
+    };
+    const bindGallery = (root) => {
+        const inputEl = root.querySelector('[data-dropzone-input]');
+        const itemsEl = root.querySelector('[data-dropzone-items]');
+        const area = root.querySelector('[data-dropzone-area]');
+        const maxFiles = Number(root.dataset.maxFiles || 3);
+        const maxSize = Number(root.dataset.maxSize || 1024) * 1024;
+        const fieldName = root.dataset.fieldName || 'document[]';
+        const countEl = root.querySelector('[data-dropzone-count]');
+        const updateCount = () => {
+            const count = itemsEl.querySelectorAll('[data-dropzone-item]').length;
+            if (countEl) countEl.textContent = `${count} of ${maxFiles} images selected.`;
+        };
+        const addItem = (name, url, existing = false) => {
+            const item = document.createElement('div');
+            item.className = 'relative overflow-hidden rounded-xl border border-stone-200 bg-stone-50';
+            item.dataset.dropzoneItem = '1';
+            if (existing) item.dataset.existing = '1';
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden'; hidden.name = fieldName; hidden.value = name;
+            const img = document.createElement('img');
+            img.src = url; img.alt = 'Product image'; img.className = 'aspect-square w-full object-cover';
+            const btn = document.createElement('button');
+            btn.type = 'button'; btn.dataset.dropzoneRemove = '1';
+            btn.className = 'absolute right-2 top-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-stone-700 shadow hover:bg-white';
+            btn.setAttribute('aria-label', 'Remove image');
+            btn.innerHTML = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>';
+            item.append(hidden, img, btn);
+            itemsEl.appendChild(item);
+            updateCount();
+        };
+        const uploadFiles = async (files) => {
+            showError(root, '');
+            const list = Array.from(files || []);
+            if (!list.length) return;
+            const current = itemsEl.querySelectorAll('[data-dropzone-item]').length;
+            if (current + list.length > maxFiles) {
+                showError(root, `You can upload up to ${maxFiles} images.`);
+                return;
+            }
+            const allowed = (root.dataset.accept || '').split(',').map((s) => s.trim()).filter(Boolean);
+            for (const file of list) {
+                if (allowed.length && file.type && !allowed.includes(file.type)) {
+                    showError(root, 'Choose JPG, PNG or WebP images only.');
+                    continue;
+                }
+                if (file.size > maxSize) {
+                    showError(root, `${file.name} is larger than ${Math.round(maxSize / 1024 / 1024 * 10) / 10} MB.`);
+                    continue;
+                }
+                const fd = new FormData();
+                fd.append('file', file);
+                try {
+                    const res = await fetch(root.dataset.uploadUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json' },
+                        body: fd,
+                    });
+                    if (!res.ok) throw new Error('Upload failed');
+                    const data = await res.json();
+                    addItem(data.name, URL.createObjectURL(file), false);
+                } catch (err) {
+                    showError(root, `Could not upload ${file.name}. Try again.`);
+                }
+            }
+        };
+        inputEl?.addEventListener('change', () => {
+            uploadFiles(inputEl.files);
+            inputEl.value = '';
+        });
+        itemsEl?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-dropzone-remove]');
+            if (!btn) return;
+            const item = btn.closest('[data-dropzone-item]');
+            if (!item) return;
+            const hidden = item.querySelector('input[type="hidden"]');
+            if (item.dataset.existing !== '1' && hidden) {
+                const fd = new FormData(); fd.append('file_name', hidden.value);
+                fetch(root.dataset.deleteUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json' },
+                    body: fd,
+                }).catch(() => {});
+            }
+            const img = item.querySelector('img');
+            if (img?.src?.startsWith('blob:')) URL.revokeObjectURL(img.src);
+            item.remove();
+            updateCount();
+        });
+        if (area) {
+            area.addEventListener('dragover', (e) => { e.preventDefault(); area.classList.add('border-emerald-500', 'bg-emerald-50'); });
+            area.addEventListener('dragleave', () => area.classList.remove('border-emerald-500', 'bg-emerald-50'));
+            area.addEventListener('drop', (e) => {
+                e.preventDefault();
+                area.classList.remove('border-emerald-500', 'bg-emerald-50');
+                uploadFiles(e.dataTransfer?.files);
+            });
+        }
+        updateCount();
+    };
+    document.querySelectorAll('[data-dropzone]').forEach((root) => {
+        if (root.dataset.dropzoneBound === '1') return;
+        root.dataset.dropzoneBound = '1';
+        if (root.dataset.dropzoneVariant === 'avatar') bindAvatar(root); else bindGallery(root);
+    });
+    window.jadeInitDropzones = initDropzones;
+}
+
+function initDrawers() {
+    if (document.documentElement.dataset.drawersBound === '1') return;
+    document.documentElement.dataset.drawersBound = '1';
+    const lastFocus = new WeakMap();
+    const openRoots = () => Array.from(document.querySelectorAll('[data-drawer-root]:not([hidden])'));
+    const lock = () => {
+        document.body.style.overflow = openRoots().length ? 'hidden' : '';
+    };
+    const open = (root) => {
+        if (!root) return;
+        lastFocus.set(root, document.activeElement);
+        root.hidden = false;
+        lock();
+        requestAnimationFrame(() => root.classList.add('is-open'));
+        setTimeout(() => {
+            const panel = root.querySelector('[data-drawer-panel]');
+            const focusable = panel?.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
+            focusable?.focus();
+        }, 80);
+    };
+    const close = (root, navigate = true) => {
+        if (!root) return;
+        const dismissUrl = root.dataset.drawerDismissUrl;
+        if (navigate && dismissUrl) {
+            window.location.href = dismissUrl;
+            return;
+        }
+        root.classList.remove('is-open');
+        setTimeout(() => { root.hidden = true; lock(); }, 210);
+        lock();
+        lastFocus.get(root)?.focus?.();
+    };
+    window.jadeOpenDrawer = (target) => open(typeof target === 'string' ? document.querySelector(target) : target);
+    window.jadeCloseDrawer = (target, navigate = false) => close(typeof target === 'string' ? document.querySelector(target) : target, navigate);
+
+    document.addEventListener('click', (e) => {
+        const toggle = e.target.closest('[data-toggle="drawer"][data-target]');
+        if (toggle) {
+            const target = document.querySelector(toggle.dataset.target);
+            if (target) {
+                e.preventDefault();
+                open(target);
+            }
+            return;
+        }
+        const inline = e.target.closest('[data-inline-edit]');
+        if (inline) {
+            const target = document.querySelector(inline.dataset.inlineEdit);
+            if (target) {
+                e.preventDefault();
+                const form = target.querySelector('form');
+                if (form && inline.dataset.action) form.setAttribute('action', inline.dataset.action);
+                if (inline.dataset.title) {
+                    const titleEl = target.querySelector('[data-drawer-title]');
+                    if (titleEl) titleEl.textContent = inline.dataset.title;
+                }
+                if (inline.dataset.fillLabel !== undefined) {
+                    const labelEl = target.querySelector('[data-drawer-fill-label]');
+                    if (labelEl) labelEl.textContent = inline.dataset.fillLabel;
+                }
+                if (inline.dataset.fill) {
+                    try {
+                        const values = JSON.parse(inline.dataset.fill);
+                        Object.entries(values).forEach(([name, value]) => {
+                            if (!form) return;
+                            const field = form.querySelector(`[name="${name}"]`);
+                            if (!field) return;
+                            if (field.dataset.currencyInput !== undefined) {
+                                window.jadeSetCurrencyInput(field, value);
+                            } else {
+                                field.value = value === null || value === undefined ? '' : String(value);
+                                field.dispatchEvent(new Event('change', { bubbles: true }));
+                            }
+                        });
+                    } catch (err) { /* ignore malformed fill data */ }
+                }
+                open(target);
+            }
+            return;
+        }
+        const closeBtn = e.target.closest('[data-drawer-close]');
+        if (closeBtn) {
+            if (closeBtn.tagName === 'A' && closeBtn.getAttribute('href')) return;
+            const root = closeBtn.closest('[data-drawer-root]');
+            if (root) close(root, true);
+            return;
+        }
+        const backdrop = e.target.closest('[data-drawer-backdrop]');
+        if (backdrop) {
+            const root = backdrop.closest('[data-drawer-root]');
+            if (root) close(root, true);
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const roots = openRoots().filter((r) => r.classList.contains('is-open'));
+        if (!roots.length) return;
+        const root = roots[roots.length - 1];
+        if (root.querySelector('[data-combobox-panel]:not(.hidden)')) return;
+        e.preventDefault();
+        close(root, true);
+    });
+    document.querySelectorAll('[data-drawer-root]').forEach((root) => {
+        if (root.hidden) {
+            root.classList.remove('is-open');
+        } else {
+            root.classList.add('is-open');
+            lock();
+        }
+    });
+}
+
+function initFormShortcuts() {
+    if (document.documentElement.dataset.formShortcutsBound === '1') return;
+    document.documentElement.dataset.formShortcutsBound = '1';
+    const adminFormFor = (el) => {
+        const form = el?.closest?.('form');
+        if (form && form.closest('main, [data-drawer-root], [data-modal]')) return form;
+        return null;
+    };
+    document.addEventListener('keydown', (e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === 's') {
+            const form = adminFormFor(document.activeElement) || document.querySelector('[data-drawer-root].is-open form') || document.querySelector('main form[data-guard-unsaved]') || document.querySelector('main form[data-admin-form]');
+            if (!form || form.dataset.confirm) return;
+            e.preventDefault();
+            if (typeof form.requestSubmit === 'function') form.requestSubmit();
+            return;
+        }
+        if (e.key !== 'Enter' || mod || e.altKey || e.shiftKey || e.isComposing) return;
+        const target = e.target;
+        if (!(target instanceof HTMLInputElement)) return;
+        if (['textarea', 'button', 'submit', 'checkbox', 'radio', 'file', 'search', 'date', 'datetime-local', 'month', 'week', 'time', 'color', 'range'].includes(target.type)) return;
+        if (target.closest('[data-combobox]') || target.id === 'product-search' || target.closest('[data-enter-submit]')) return;
+        const form = adminFormFor(target);
+        if (!form || form.id === 'login' || form.dataset.enterSubmit !== undefined) return;
+        if (form.hasAttribute('wire:submit') || form.hasAttribute('wire:submit.prevent') || form.querySelector('[wire\\:submit]')) return;
+        const controls = Array.from(form.querySelectorAll('input, select, textarea')).filter((el) => !el.disabled && el.type !== 'hidden' && el.type !== 'file' && el.tabIndex !== -1 && el.offsetParent !== null && !el.closest('[data-combobox]') && !el.closest('[data-dropzone]'));
+        const idx = controls.indexOf(target);
+        if (idx === -1) return;
+        const next = controls[idx + 1];
+        e.preventDefault();
+        if (next) {
+            next.focus();
+            if (next instanceof HTMLInputElement && ['text', 'email', 'tel', 'number', 'password', 'search'].includes(next.type)) next.select?.();
+        }
+    });
+}
+
+function initProductSearchFocus() {
+    if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return;
+    if (document.querySelector('[data-drawer-root].is-open, [data-modal]:not(.hidden)')) return;
+    const input = document.getElementById('product-search');
+    if (input && !input.value) setTimeout(() => { if (document.activeElement === document.body) input.focus(); }, 80);
+}
+
+function initProductSearchKeyboard() {
+    if (document.documentElement.dataset.productSearchBound === '1') return;
+    document.documentElement.dataset.productSearchBound = '1';
+    let highlightIndex = -1;
+    const links = () => Array.from(document.querySelectorAll('#search-results .product-link'));
+    const clearHighlight = () => {
+        highlightIndex = -1;
+        links().forEach((el) => {
+            el.classList.remove('bg-emerald-50');
+            el.setAttribute('aria-selected', 'false');
+        });
+    };
+    document.addEventListener('keydown', (e) => {
+        const input = e.target;
+        if (!(input instanceof HTMLElement) || input.id !== 'product-search') return;
+        const items = links();
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (!items.length) return;
+            e.preventDefault();
+            highlightIndex = e.key === 'ArrowDown'
+                ? (highlightIndex + 1) % items.length
+                : (highlightIndex <= 0 ? items.length - 1 : highlightIndex - 1);
+            items.forEach((el, i) => {
+                el.classList.toggle('bg-emerald-50', i === highlightIndex);
+                el.setAttribute('aria-selected', i === highlightIndex ? 'true' : 'false');
+            });
+            items[highlightIndex].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+            if (!items.length) return;
+            e.preventDefault();
+            const pick = items[highlightIndex >= 0 ? highlightIndex : 0];
+            pick?.click();
+            clearHighlight();
+        } else {
+            clearHighlight();
+        }
+    });
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('#search-results, #product-search, [data-product-search]')) return;
+        clearHighlight();
+    });
+    document.addEventListener('livewire:initialized', clearHighlight);
+}
+
 ready(() => {
     initSidebar();
     initToasts();
     initConfirmModal();
+    initInlineValidation();
+    initPasswordToggles();
+    initCurrencyInputs();
+    initFillButtons();
+    initComboboxes();
+    initSteppers();
+    initDropzones();
+    initDrawers();
+    initFormShortcuts();
+    initProductSearchFocus();
+    initProductSearchKeyboard();
     initForms();
     initUnsavedGuard();
-    initLegacyModals();
+    initModals();
     initCsvExports();
     initTables();
     // Retry for inline Yajra scripts or Livewire navigation that finishes after DOMContentLoaded.
