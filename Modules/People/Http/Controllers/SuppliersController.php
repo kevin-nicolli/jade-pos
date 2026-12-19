@@ -50,6 +50,10 @@ class SuppliersController extends Controller
 
         toast('Supplier Created!', 'success');
 
+        if ($request->input('save_action') === 'add_another') {
+            return redirect()->route('suppliers.create');
+        }
+
         return redirect()->route('suppliers.index');
     }
 

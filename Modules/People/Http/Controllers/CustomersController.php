@@ -50,6 +50,10 @@ class CustomersController extends Controller
 
         toast('Customer Created!', 'success');
 
+        if ($request->input('save_action') === 'add_another') {
+            return redirect()->route('customers.create');
+        }
+
         return redirect()->route('customers.index');
     }
 
