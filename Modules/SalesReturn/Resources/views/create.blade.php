@@ -11,50 +11,43 @@
 @endsection
 
 @section('content')
-<form id="sale_return-form" action="{{ route('sale-returns.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+    @php
+        $customers = \Modules\People\Entities\Customer::orderBy('customer_name')->get();
+        $customerOptions = $customers->map(fn ($customer) => [
+            'value' => $customer->id,
+            'label' => $customer->customer_name,
+            'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
+        ])->all();
+    @endphp
+    <form id="sale_return-form" action="{{ route('sale-returns.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
-        
         <x-ui.card title="Sale Return Details" subtitle="Reference, customer and payment information.">
-
-<div class="admin-form-grid-3">
-    <x-ui.input label="Reference" name="reference" required readonly  :value="'SLRN'" />
-    <x-ui.select label="Customer" name="customer_id" required >
-        <option value="0">Select Customer</option>
-        @foreach(\Modules\People\Entities\Customer::all() as $party)
-    <option value="{{ $party->id }}" @selected(old('customer_id', 0) == $party->id)>{{ $party->customer_name }}</option>
-@endforeach
-    </x-ui.select>
-    <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
-</div>
-<div class="admin-form-grid-3">
-    <x-ui.select label="Status" name="status" required>
-        <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
-<option value="Shipped" @selected(old('status', 'Pending') === 'Shipped')>Shipped</option>
-<option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>
-    </x-ui.select>
-    <div class="space-y-1.5">
-        <label for="payment_method" class="block text-sm font-semibold text-stone-700">Payment Method <span class="text-red-500">*</span></label>
-        <select name="payment_method" id="payment_method" required class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-        <option value="Cash" @selected(old('payment_method') === 'Cash')>Cash</option>
-        <option value="Other" @selected(old('payment_method') === 'Other')>Other</option>
-    </select>
-        @error('payment_method')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
-    </div>
-    <div class="space-y-1.5">
-    <label for="paid_amount" class="block text-sm font-semibold text-stone-700">Amount Received <span class="text-red-500">*</span></label>
-    <div class="flex gap-2">
-        <input id="paid_amount" name="paid_amount" type="text" inputmode="decimal" required  value="{{ old('paid_amount') }}" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white text-stone-900 px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" placeholder="0.00">
-        <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
-    </div>
-    @error('paid_amount')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
-</div>
-</div>
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Reference" name="reference" required readonly :value="'SLRN'" hint="Generated when the return is saved." />
+                <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="old('customer_id')" />
+                <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
+            </div>
+            <div class="admin-form-grid-3">
+                <x-ui.select label="Status" name="status" required hint="Returned stock is restored when status is Completed.">
+                    <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
+                    <option value="Shipped" @selected(old('status', 'Pending') === 'Shipped')>Shipped</option>
+                    <option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>
+                </x-ui.select>
+                <x-ui.select label="Payment Method" name="payment_method" required>
+                    <option value="Cash" @selected(old('payment_method', 'Cash') === 'Cash')>Cash</option>
+                    <option value="Other" @selected(old('payment_method') === 'Other')>Other</option>
+                </x-ui.select>
+                <x-ui.currency-input label="Amount Received" name="paid_amount" id="paid_amount" required :value="old('paid_amount')" hint="Use the button to copy the live cart total.">
+                    <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" data-fill-cart-total title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
+                </x-ui.currency-input>
+            </div>
         </x-ui.card>
-        <x-ui.card title="Products" subtitle="Search and add products to this order.">
-            <livewire:product-cart :cartInstance="'sale_return'"/>
+        <x-ui.card title="Products" subtitle="Search products by name or code and add them to this return.">
+            <div class="mb-4"><livewire:search-product /></div>
+            <livewire:product-cart :cartInstance="'sale_return'" />
         </x-ui.card>
         <x-ui.card title="Note">
-            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="null" placeholder="Optional notes for this sale return" />
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="old('note')" placeholder="Optional notes for this sale return" />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('sale-returns.index') }}" class="btn btn-secondary">Cancel</a>
@@ -62,22 +55,3 @@
         </div>
     </form>
 @endsection
-
-@push('page_scripts')
-    <script src="{{ asset('js/jquery-mask-money.js') }}"></script>
-    <script>
-        $(document).ready(function () {
-            $('#paid_amount').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-                allowZero: true,
-            });
-            $('#getTotalAmount').on('click', function () { $('#paid_amount').maskMoney('mask', {{ Cart::instance('sale_return')->total() }}); });
-            $('#sale_return-form, #sale-form, #purchase-form').on('submit', function () {
-                var paid_amount = $('#paid_amount').maskMoney('unmasked')[0];
-                $('#paid_amount').val(paid_amount);
-            });
-        });
-    </script>
-@endpush
