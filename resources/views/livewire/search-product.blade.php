@@ -3,7 +3,7 @@
         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-stone-400">
             <i class="bi bi-search"></i>
         </span>
-        <input wire:keydown.escape="resetQuery" id="product-search" wire:model.live.debounce.500ms="query"
+        <input wire:keydown.escape="resetQuery" id="product-search" data-autofocus wire:model.live.debounce.500ms="query"
                type="text" enterkeyhint="search" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-10 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                placeholder="Type product name or code..." autocomplete="off">
         @if(!empty($query))

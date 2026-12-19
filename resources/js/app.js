@@ -1408,7 +1408,7 @@ function initDrawers() {
         requestAnimationFrame(() => root.classList.add('is-open'));
         setTimeout(() => {
             const panel = root.querySelector('[data-drawer-panel]');
-            const focusable = panel?.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
+            const focusable = panel?.querySelector('[data-autofocus], input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
             focusable?.focus();
         }, 80);
     };
@@ -1590,6 +1590,43 @@ function initFormShortcuts() {
     });
 }
 
+function initAdjustmentPreviews() {
+    const updateRow = (row) => {
+        const stock = parseFloat(row.dataset.stock || '0');
+        const qtyEl = row.querySelector('[data-adjustment-qty]');
+        const typeEl = row.querySelector('[data-adjustment-type]');
+        const resultEl = row.querySelector('[data-adjustment-result]');
+        const warnEl = row.querySelector('[data-adjustment-warning]');
+        if (!qtyEl || !resultEl) return;
+        const qty = parseFloat(qtyEl.value);
+        const type = typeEl?.value === 'sub' ? 'sub' : 'add';
+        if (!Number.isFinite(qty) || qty < 0) {
+            resultEl.textContent = '—';
+            resultEl.classList.remove('text-red-700');
+            resultEl.classList.add('text-stone-900');
+            warnEl?.classList.add('hidden');
+            return;
+        }
+        const result = type === 'sub' ? stock - qty : stock + qty;
+        resultEl.textContent = `${stock} → ${result}`;
+        const negative = result < 0;
+        resultEl.classList.toggle('text-red-700', negative);
+        resultEl.classList.toggle('text-stone-900', !negative);
+        warnEl?.classList.toggle('hidden', !negative);
+    };
+    document.addEventListener('input', (e) => {
+        const row = e.target.closest?.('[data-adjustment-row]');
+        if (row) updateRow(row);
+    });
+    document.addEventListener('change', (e) => {
+        const row = e.target.closest?.('[data-adjustment-row]');
+        if (row) updateRow(row);
+    });
+    document.addEventListener('livewire:initialized', () => {
+        document.querySelectorAll('[data-adjustment-row]').forEach(updateRow);
+    });
+}
+
 function initProductSearchFocus() {
     if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return;
     if (document.querySelector('[data-drawer-root].is-open, [data-modal]:not(.hidden)')) return;
@@ -1653,6 +1690,7 @@ ready(() => {
     initSteppers();
     initDropzones();
     initDrawers();
+    initAdjustmentPreviews();
     initFormShortcuts();
     initProductSearchFocus();
     initProductSearchKeyboard();
