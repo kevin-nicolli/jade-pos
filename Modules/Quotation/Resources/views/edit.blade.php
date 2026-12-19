@@ -11,35 +11,36 @@
 @endsection
 
 @section('content')
-<div class="mb-1"><x-ui.card title="Add Products" subtitle="Search products to update this order."><livewire:search-product/></x-ui.card></div>
+    @php
+        $customers = \Modules\People\Entities\Customer::orderBy('customer_name')->get();
+        $customerOptions = $customers->map(fn ($customer) => [
+            'value' => $customer->id,
+            'label' => $customer->customer_name,
+            'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
+        ])->all();
+    @endphp
     <form id="quotation-form" action="{{ route('quotations.update', $quotation) }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
         @method('patch')
-        <x-ui.card title="Quotation Details" subtitle="Reference, customer and payment information.">
-
-<div class="admin-form-grid-3">
-    <x-ui.input label="Reference" name="reference" required readonly bg-stone-100 :value="$quotation->reference" />
-    <x-ui.select label="Customer" name="customer_id" required >
-        
-        @foreach(\Modules\People\Entities\Customer::all() as $party)
-    <option value="{{ $party->id }}" @selected(old('customer_id', $quotation->customer_id) == $party->id)>{{ $party->customer_name }}</option>
-@endforeach
-    </x-ui.select>
-    <x-ui.input label="Date" name="date" type="date" required :value="$quotation->getAttributes()['date']" />
-</div>
-<div class="admin-form-grid-3">
-    <x-ui.select label="Status" name="status" required>
-        <option value="Pending" @selected(old('status', $quotation->status) === 'Pending')>Pending</option>
-<option value="Sent" @selected(old('status', $quotation->status) === 'Sent')>Sent</option>
-    </x-ui.select>
-    
-</div>
+        <x-ui.card title="Quotation Details" subtitle="Reference, customer and status information.">
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Reference" name="reference" required readonly :value="$quotation->reference" />
+                <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="$quotation->customer_id" />
+                <x-ui.input label="Date" name="date" type="date" required :value="$quotation->getAttributes()['date']" />
+            </div>
+            <div class="admin-form-grid-3">
+                <x-ui.select label="Status" name="status" required>
+                    <option value="Pending" @selected(old('status', $quotation->status) === 'Pending')>Pending</option>
+                    <option value="Sent" @selected(old('status', $quotation->status) === 'Sent')>Sent</option>
+                </x-ui.select>
+            </div>
         </x-ui.card>
-        <x-ui.card title="Order Items" subtitle="Update quantities or remove items from this order.">
-            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation"/>
+        <x-ui.card title="Order Items" subtitle="Search products, then update quantities or items in this quotation.">
+            <div class="mb-4"><livewire:search-product /></div>
+            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation" />
         </x-ui.card>
         <x-ui.card title="Note">
-            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="$quotation->note" placeholder="Optional notes for this quotation" />
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$quotation->note" placeholder="Optional notes for this quotation" />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>

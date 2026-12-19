@@ -11,34 +11,35 @@
 @endsection
 
 @section('content')
-<form id="quotation-form" action="{{ route('quotations.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+    @php
+        $customers = \Modules\People\Entities\Customer::orderBy('customer_name')->get();
+        $customerOptions = $customers->map(fn ($customer) => [
+            'value' => $customer->id,
+            'label' => $customer->customer_name,
+            'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
+        ])->all();
+    @endphp
+    <form id="quotation-form" action="{{ route('quotations.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
-        
-        <x-ui.card title="Quotation Details" subtitle="Reference, customer and payment information.">
-
-<div class="admin-form-grid-3">
-    <x-ui.input label="Reference" name="reference" required readonly  :value="'QT'" />
-    <x-ui.select label="Customer" name="customer_id" required >
-        <option value="0">Select Customer</option>
-        @foreach(\Modules\People\Entities\Customer::all() as $party)
-    <option value="{{ $party->id }}" @selected(old('customer_id', 0) == $party->id)>{{ $party->customer_name }}</option>
-@endforeach
-    </x-ui.select>
-    <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
-</div>
-<div class="admin-form-grid-3">
-    <x-ui.select label="Status" name="status" required>
-        <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
-<option value="Sent" @selected(old('status', 'Pending') === 'Sent')>Sent</option>
-    </x-ui.select>
-    
-</div>
+        <x-ui.card title="Quotation Details" subtitle="Reference, customer and status information.">
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Reference" name="reference" required readonly :value="'QT'" hint="Generated when the quotation is saved." />
+                <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="old('customer_id')" />
+                <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
+            </div>
+            <div class="admin-form-grid-3">
+                <x-ui.select label="Status" name="status" required>
+                    <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
+                    <option value="Sent" @selected(old('status', 'Pending') === 'Sent')>Sent</option>
+                </x-ui.select>
+            </div>
         </x-ui.card>
-        <x-ui.card title="Products" subtitle="Search and add products to this order.">
-            <livewire:product-cart :cartInstance="'quotation'"/>
+        <x-ui.card title="Products" subtitle="Search products by name or code and add them to this quotation.">
+            <div class="mb-4"><livewire:search-product /></div>
+            <livewire:product-cart :cartInstance="'quotation'" />
         </x-ui.card>
         <x-ui.card title="Note">
-            <x-ui.textarea label="Note (If Needed)" name="note" rows="4" :value="null" placeholder="Optional notes for this quotation" />
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="old('note')" placeholder="Optional notes for this quotation" />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>

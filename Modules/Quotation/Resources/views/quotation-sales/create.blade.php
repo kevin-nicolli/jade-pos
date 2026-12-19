@@ -11,54 +11,57 @@
 @endsection
 
 @section('content')
-<div class="space-y-5">
-        <x-ui.card title="Add Products" subtitle="Search products to add or adjust before creating the sale.">
-            <livewire:search-product/>
+    @php
+        $quotationSource = \Modules\Quotation\Entities\Quotation::find($quotation_id) ?? $sale;
+        $sourceCustomer = $quotationSource->customer_id ? \Modules\People\Entities\Customer::find($quotationSource->customer_id) : null;
+        $customers = \Modules\People\Entities\Customer::orderBy('customer_name')->get();
+        $customerOptions = $customers->map(fn ($customer) => [
+            'value' => $customer->id,
+            'label' => $customer->customer_name,
+            'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
+        ])->all();
+    @endphp
+    <div class="space-y-5">
+        <x-ui.card title="Quotation {{ $quotationSource->reference }}" subtitle="Converting this quotation into a sale.">
+            <dl class="grid gap-3 text-sm sm:grid-cols-3">
+                <div><dt class="admin-detail-label">Reference</dt><dd class="admin-detail-value mt-1">{{ $quotationSource->reference }}</dd></div>
+                <div><dt class="admin-detail-label">Customer</dt><dd class="admin-detail-value mt-1">{{ $sourceCustomer->customer_name ?? 'No customer on quotation' }}</dd></div>
+                <div><dt class="admin-detail-label">Quotation Date</dt><dd class="admin-detail-value mt-1">{{ $quotationSource->getAttributes()['date'] ?? '-' }}</dd></div>
+            </dl>
         </x-ui.card>
         <form id="sale-form" action="{{ route('sales.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
             @csrf
-            <x-ui.card title="Sale Details" subtitle="Convert this quotation into a sale.">
+            <input type="hidden" name="quotation_id" value="{{ $quotation_id }}">
+            <x-ui.card title="Sale Details" subtitle="Confirm customer, status and payment before creating the sale.">
                 <div class="admin-form-grid-3">
-                    <x-ui.input label="Reference" name="reference" required readonly value="SL" />
-                    <x-ui.select label="Customer" name="customer_id" required>
-                        <option value="0">Select Customer</option>
-                        @foreach(\Modules\People\Entities\Customer::all() as $customer)
-                            <option value="{{ $customer->id }}" @selected(old('customer_id', 0) == $customer->id)>{{ $customer->customer_name }}</option>
-                        @endforeach
-                    </x-ui.select>
+                    <x-ui.input label="Reference" name="reference" required readonly :value="old('reference', 'SL')" hint="Generated when the sale is saved." />
+                    <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="$quotationSource->customer_id" />
                     <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
                 </div>
                 <div class="admin-form-grid-3">
-                    <x-ui.select label="Status" name="status" required>
-                        <option value="Pending" @selected(old('status') === 'Pending')>Pending</option>
-                        <option value="Shipped" @selected(old('status') === 'Shipped')>Shipped</option>
-                        <option value="Completed" @selected(old('status') === 'Completed')>Completed</option>
+                    <x-ui.select label="Status" name="status" required hint="Stock is deducted when status is Shipped or Completed.">
+                        <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
+                        @if(settings()->enable_shipping)<option value="Shipped" @selected(old('status', 'Pending') === 'Shipped')>Shipped</option>@endif
+                        <option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>
                     </x-ui.select>
-                    <div class="space-y-1.5">
-                        <label for="payment_method" class="block text-sm font-semibold text-stone-700">Payment Method <span class="text-red-500">*</span></label>
-                        <select name="payment_method" id="payment_method" required class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-                            <option value="Cash">Cash</option>
-                            <option value="Credit Card">Credit Card</option>
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="Cheque">Cheque</option>
-                            <option value="Other">Other</option>
-                        </select>
-                    </div>
-                    <div class="space-y-1.5">
-                        <label for="paid_amount" class="block text-sm font-semibold text-stone-700">Amount Received <span class="text-red-500">*</span></label>
-                        <div class="flex gap-2">
-                            <input id="paid_amount" name="paid_amount" type="text" inputmode="decimal" required value="{{ old('paid_amount') }}" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" placeholder="0.00">
-                            <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
-                        </div>
-                    </div>
+                    <x-ui.select label="Payment Method" name="payment_method" required>
+                        <option value="Cash" @selected(old('payment_method', 'Cash') === 'Cash')>Cash</option>
+                        <option value="Credit Card" @selected(old('payment_method') === 'Credit Card')>Credit Card</option>
+                        <option value="Bank Transfer" @selected(old('payment_method') === 'Bank Transfer')>Bank Transfer</option>
+                        <option value="Cheque" @selected(old('payment_method') === 'Cheque')>Cheque</option>
+                        <option value="Other" @selected(old('payment_method') === 'Other')>Other</option>
+                    </x-ui.select>
+                    <x-ui.currency-input label="Amount Received" name="paid_amount" id="paid_amount" required :value="old('paid_amount')" hint="Use the button to copy the live cart total.">
+                        <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" data-fill-cart-total title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
+                    </x-ui.currency-input>
                 </div>
             </x-ui.card>
-            <x-ui.card title="Products">
-                <livewire:product-cart :cartInstance="'sale'"/>
+            <x-ui.card title="Products" subtitle="Search products to add or adjust before creating the sale.">
+                <div class="mb-4"><livewire:search-product /></div>
+                <livewire:product-cart :cartInstance="'sale'" />
             </x-ui.card>
             <x-ui.card title="Note">
-                <x-ui.textarea label="Note (If Needed)" name="note" rows="4" placeholder="Optional notes for this sale" />
-                <input type="hidden" name="quotation_id" value="{{ $quotation_id }}">
+                <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="old('note')" placeholder="Optional notes for this sale" />
             </x-ui.card>
             <div class="admin-sticky-actions">
                 <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>
@@ -67,24 +70,3 @@
         </form>
     </div>
 @endsection
-
-@push('page_scripts')
-    <script src="{{ asset('js/jquery-mask-money.js') }}"></script>
-    <script>
-        $(document).ready(function () {
-            $('#paid_amount').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-                allowZero: true,
-            });
-            $('#getTotalAmount').on('click', function () {
-                $('#paid_amount').maskMoney('mask', {{ Cart::instance('sale')->total() }});
-            });
-            $('#sale-form').on('submit', function () {
-                var paid_amount = $('#paid_amount').maskMoney('unmasked')[0];
-                $('#paid_amount').val(paid_amount);
-            });
-        });
-    </script>
-@endpush

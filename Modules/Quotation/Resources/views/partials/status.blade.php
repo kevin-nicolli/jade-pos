@@ -1,9 +1,7 @@
 @if ($data->status == 'Pending')
-    <span class="badge badge-info">
-        {{ $data->status }}
-    </span>
+    <x-ui.badge variant="sky">{{ $data->status }}</x-ui.badge>
+@elseif ($data->status == 'Shipped')
+    <x-ui.badge variant="stone">{{ $data->status }}</x-ui.badge>
 @else
-    <span class="badge badge-success">
-        {{ $data->status }}
-    </span>
+    <x-ui.badge variant="emerald">{{ $data->status }}</x-ui.badge>
 @endif
