@@ -1,13 +1,7 @@
 @if ($data->payment_status == 'Partial')
-    <span class="badge badge-warning">
-        {{ $data->payment_status }}
-    </span>
+    <x-ui.badge variant="amber">{{ $data->payment_status }}</x-ui.badge>
 @elseif ($data->payment_status == 'Paid')
-    <span class="badge badge-success">
-        {{ $data->payment_status }}
-    </span>
+    <x-ui.badge variant="emerald">{{ $data->payment_status }}</x-ui.badge>
 @else
-    <span class="badge badge-danger">
-        {{ $data->payment_status }}
-    </span>
+    <x-ui.badge variant="red">{{ $data->payment_status }}</x-ui.badge>
 @endif
