@@ -84,6 +84,22 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
+        $lowStockProducts = \Modules\Product\Entities\Product::query()
+            ->whereColumn('product_quantity', '<=', 'product_stock_alert')
+            ->orderBy('product_quantity')
+            ->limit(5)
+            ->get();
+
+        $recentSales = Sale::query()
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $heldSalesCount = Sale::query()
+            ->where('status', 'On Hold')
+            ->count();
+
         return view('dashboard', [
             'revenue' => $revenue,
             'prev_revenue' => $prev_revenue,
@@ -93,6 +109,9 @@ class DashboardController extends Controller
             'prev_profit' => $prev_profit,
             'top_products' => $top_products,
             'top_categories' => $top_categories,
+            'lowStockProducts' => $lowStockProducts,
+            'recentSales' => $recentSales,
+            'heldSalesCount' => $heldSalesCount,
         ]);
     }
 

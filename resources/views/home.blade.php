@@ -3,167 +3,93 @@
 @section('title', 'Home')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item active">Home</li>
     </ol>
 @endsection
 
-@push('page_css')
-    <style>
-        .btn a {
-            text-decoration: none;
-        }
-
-        .btn-custom {
-            font-size: 1.5rem;
-            padding: 1rem 2rem;
-            border-radius: 10px;
-            margin: 0.5rem;
-            transition: background-color 0.3s ease;
-            color: #fff;
-            /*width: 220px;*/
-            text-align: center; /* Center text horizontally */
-            line-height: 2; /* Vertically center text */
-            width: 100% !important; /* Dynamic width based on content */
-            min-width: 270px; /* Minimum width for consistency */
-            height: 150px;
-        }
-
-        .btn-custom i {
-            font-size: 35px;
-        }
-
-        .btn-custom:hover {
-            transform: scale(1.05);
-            color: #fff;
-        }
-
-        .btn-sales {
-            background-color: #FF5733;
-        }
-
-        .btn-products {
-            background-color: #078fa6;
-        }
-
-        .btn-stock-adjustments {
-            background-color: rgba(222, 0, 79, 0.62);
-        }
-
-        .btn-quotations {
-            background-color: #F39C12;
-        }
-
-        .btn-purchases {
-            background-color: #27AE60;
-        }
-
-        .btn-purchase-returns {
-            background-color: #9B59B6;
-        }
-
-        .btn-sale-returns {
-            background-color: #E74C3C;
-        }
-
-        .btn-expenses {
-            background-color: #3498DB;
-        }
-
-        .btn-reports {
-            background-color: #34495E;
-        }
-
-        .btn-user-management {
-            background-color: #2980B9;
-        }
-
-        .btn-settings {
-            background-color: #D35400;
-        }
-    </style>
-@endpush
-
 @section('content')
-    <div class="container-fluid">
-        <div class="row bg-white p-lg-4">
-            <div class="col-lg-12">
-                <h4 class="text-justify text">
-                    {{--                        <i class="bi bi-sun"></i>--}}
-                    {{$greeting}}, <strong class="text-info">{{ auth()->user()->name }}</strong>
-                </h4>
+    <div class="space-y-5">
+        <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <p class="text-sm font-medium text-emerald-700">{{ $greeting }},</p>
+                    <h1 class="mt-0.5 text-2xl font-bold tracking-tight text-stone-900">{{ auth()->user()->name }}</h1>
+                    <p class="mt-1 text-sm text-stone-500">Choose a module to get started.</p>
+                </div>
+                @can('create_pos_sales')
+                    <a href="{{ route('app.pos.index') }}" class="btn btn-primary min-h-[48px]"><x-ui.icon name="barcode" class="h-5 w-5" /> Open POS</a>
+                @endcan
             </div>
         </div>
-        <div class="row border-light bg-white p-lg-5">
 
-            <div class="row">
-                <div class="col-md-4 col-lg-4">
-                    <a href="/sales" class="btn btn-custom btn-sales">
-                        <i class="bi bi-cart-check"></i><br>
-                        Sales
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/products" class="btn btn-md btn-custom btn-products">
-                        <i class="bi bi-journal-bookmark"></i><br>
-                        Products
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/adjustments" class="btn btn-md btn-custom btn-stock-adjustments">
-                        <i class="bi bi-clipboard-check"></i><br>
-                        Stock Adjustments
-                    </a>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/quotations" class="btn btn-md btn-custom btn-quotations">
-                        <i class="bi bi-receipt"></i><br>
-                        Quotations
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/purchases" class="btn btn-md btn-custom btn-purchases">
-                        <i class="bi bi-bag"></i><br>
-                        Purchases
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/purchase-returns" class="btn btn-md btn-custom btn-purchase-returns">
-                        <i class="bi bi-arrow-return-right"></i><br>
-                        Purchase Returns
-                    </a>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/sale-returns" class="btn btn-md btn-custom btn-sale-returns">
-                        <i class="bi bi-arrow-return-left"></i><br>
-                        Sale Returns
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/expenses" class="btn btn-md btn-custom btn-expenses">
-                        <i class="bi bi-wallet2"></i><br>
-                        Expenses
-                    </a>
-                </div>
-                <div class="col-md-4 col-lg-4">
-
-                    <a href="/settings" class="btn btn-md btn-custom btn-settings">
-                        <i class="bi bi-sliders"></i><br>
-                        Settings
-                    </a>
-                </div>
-            </div>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            @can('access_dashboard')
+                <a href="{{ route('dashboard') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><x-ui.icon name="dashboard" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Dashboard</span><span class="mt-0.5 block text-xs text-stone-500">KPIs, charts and low-stock alerts</span></span>
+                </a>
+            @endcan
+            @can('access_sales')
+                <a href="{{ route('sales.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><x-ui.icon name="cart" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Sales</span><span class="mt-0.5 block text-xs text-stone-500">View sales, payments and invoices</span></span>
+                </a>
+            @endcan
+            @can('access_products')
+                <a href="{{ route('products.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><x-ui.icon name="package" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Products</span><span class="mt-0.5 block text-xs text-stone-500">Catalog, pricing and stock levels</span></span>
+                </a>
+            @endcan
+            @can('access_adjustments')
+                <a href="{{ route('adjustments.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><x-ui.icon name="clipboard" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Stock Adjustments</span><span class="mt-0.5 block text-xs text-stone-500">Record stock increases and reductions</span></span>
+                </a>
+            @endcan
+            @can('access_quotations')
+                <a href="{{ route('quotations.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><x-ui.icon name="document" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Quotations</span><span class="mt-0.5 block text-xs text-stone-500">Create quotes and convert to sales</span></span>
+                </a>
+            @endcan
+            @can('access_purchases')
+                <a href="{{ route('purchases.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><x-ui.icon name="truck" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Purchases</span><span class="mt-0.5 block text-xs text-stone-500">Supplier orders and purchase payments</span></span>
+                </a>
+            @endcan
+            @can('access_purchase_returns')
+                <a href="{{ route('purchase-returns.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><x-ui.icon name="return" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Purchase Returns</span><span class="mt-0.5 block text-xs text-stone-500">Return items to suppliers</span></span>
+                </a>
+            @endcan
+            @can('access_sale_returns')
+                <a href="{{ route('sale-returns.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700"><x-ui.icon name="return" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Sale Returns</span><span class="mt-0.5 block text-xs text-stone-500">Process customer returns and refunds</span></span>
+                </a>
+            @endcan
+            @can('access_expenses')
+                <a href="{{ route('expenses.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700"><x-ui.icon name="wallet" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Expenses</span><span class="mt-0.5 block text-xs text-stone-500">Track operating costs</span></span>
+                </a>
+            @endcan
+            @can('access_reports')
+                <a href="{{ route('sales-report.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700"><x-ui.icon name="chart" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Reports</span><span class="mt-0.5 block text-xs text-stone-500">Sales, purchases, payments and profit</span></span>
+                </a>
+            @endcan
+            @can('access_settings')
+                <a href="{{ route('settings.index') }}" class="group flex min-h-[96px] items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700"><x-ui.icon name="settings" class="h-5 w-5" /></span>
+                    <span class="min-w-0"><span class="block text-sm font-bold text-stone-900 group-hover:text-emerald-700">Settings</span><span class="mt-0.5 block text-xs text-stone-500">Store, POS, company and mail options</span></span>
+                </a>
+            @endcan
         </div>
     </div>
 @endsection

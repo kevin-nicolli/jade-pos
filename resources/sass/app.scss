@@ -356,6 +356,11 @@
 }
 @media print {
     .admin-sidebar, [data-admin-overlay], header.fixed, footer, .d-print-none, [data-admin-sidebar] { display: none !important; }
+    .print-table { display: block !important; }
+    .print-cards { display: none !important; }
+    .admin-table-wrap { overflow: visible !important; border: 0 !important; }
+    .admin-table-wrap table { min-width: 0 !important; }
+    a { text-decoration: none !important; color: inherit !important; }
     .admin-content { padding: 0 !important; }
     body { background: #fff !important; }
     .card, .shadow-sm { box-shadow: none !important; }

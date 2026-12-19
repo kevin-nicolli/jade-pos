@@ -781,6 +781,28 @@ function initStaticTableShell(shell) {
     return true;
 }
 
+function initCsvExports() {
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-export-csv]');
+        if (!button) return;
+        const table = document.getElementById(button.dataset.exportCsv);
+        if (!table) return;
+        const rows = Array.from(table.querySelectorAll('tr')).filter((tr) => tr.querySelectorAll('th, td').length > 1);
+        const csv = rows.map((tr) => Array.from(tr.querySelectorAll('th, td')).map((cell) => {
+            let value = (cell.innerText || '').replace(/\s+/g, ' ').trim();
+            if (cell.querySelector('.admin-chip, button, a.btn')) value = value.replace(/\s*(Edit|View|Delete|Payments|Add Payment|PDF|Make Sale|Email)$/g, '').trim();
+            return '"' + value.replace(/"/g, '""') + '"';
+        }).join(',')).join('\r\n');
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = button.dataset.exportFilename || 'report.csv';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+    });
+}
+
 function initTables() {
     document.querySelectorAll('[data-admin-table]').forEach((shell) => initDataTableShell(shell));
     document.querySelectorAll('[data-admin-static-table]').forEach((shell) => initStaticTableShell(shell));
@@ -793,6 +815,7 @@ ready(() => {
     initForms();
     initUnsavedGuard();
     initLegacyModals();
+    initCsvExports();
     initTables();
     // Retry for inline Yajra scripts or Livewire navigation that finishes after DOMContentLoaded.
     let attempts = 0;

@@ -29,5 +29,6 @@
         </footer>
     </div>
     @vite('resources/js/app.js')
+    @stack('page_scripts')
 </body>
 </html>

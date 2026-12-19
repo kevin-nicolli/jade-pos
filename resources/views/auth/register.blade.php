@@ -1,86 +1,38 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+@extends('layouts.auth')
 
-    <title>Register | {{ config('app.name') }}</title>
+@section('title', 'Register')
 
-    <!-- Favicon -->
-    <link rel="icon" href="{{ asset('images/favicon.png') }}">
-    <!-- CoreUI CSS -->
-    <link rel="stylesheet" href="{{ assets('css/app.css') }}" crossorigin="anonymous">
-    <!-- Bootstrap Icons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css">
-</head>
-<body class="c-app flex-row align-items-center">
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card mx-4">
-                <div class="card-body p-4">
-                    <form method="post" action="{{ url('/register') }}">
-                        @csrf
-                        <h1>Register</h1>
-                        <p class="text-muted">Create your account</p>
-                        <div class="input-group mb-3">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">
-                                    <i class="bi bi-person"></i>
-                              </span>
-                            </div>
-                            <input type="text" class="form-control @error('name') is-invalid @enderror"
-                                   name="name" value="{{ old('name') }}"
-                                   placeholder="Full Name">
-                            @error('name')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="input-group mb-3">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">
-                                    <i class="bi bi-envelope"></i>
-                                </span>
-                            </div>
-                            <input type="email" class="form-control @error('email') is-invalid @enderror"
-                                   name="email" value="{{ old('email') }}" placeholder="Email">
-                            @error('email')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="input-group mb-3">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">
-                                    <i class="bi bi-lock"></i>
-                              </span>
-                            </div>
-                            <input type="password" class="form-control @error('password') is-invalid @enderror"
-                                   name="password" placeholder="Password">
-                            @error('password')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="input-group mb-4">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">
-                                  <i class="bi bi-lock"></i>
-                              </span>
-                            </div>
-                            <input type="password" name="password_confirmation" class="form-control"
-                                   placeholder="Confirm password">
-                        </div>
-                        <button type="submit" class="btn btn-md btn-primary btn-block btn-flat mb-3">Register</button>
-                        <a href="{{ route('login') }}" class="text-center">I already have a membership.</a>
-                    </form>
-                </div>
-            </div>
+@section('content')
+    <x-ui.card padding="p-5 sm:p-6">
+        <div class="mb-5">
+            <h1 class="text-xl font-bold tracking-tight text-stone-900">Create your account</h1>
+            <p class="mt-1 text-sm text-stone-500">Register to get started.</p>
         </div>
-    </div>
-</div>
-
-<!-- CoreUI -->
-<script src="{{ asset('js/app.js') }}" defer></script>
-
-</body>
-</html>
+        <form method="post" action="{{ url('/register') }}" class="space-y-4" data-guard-unsaved>
+            @csrf
+            <div class="space-y-1.5">
+                <label for="name" class="block text-sm font-semibold text-stone-700">Name <span class="text-red-500">*</span></label>
+                <input id="name" type="text" name="name" value="{{ old('name') }}" placeholder="Full name" autocomplete="name" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('name') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
+                @error('name')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div class="space-y-1.5">
+                <label for="email" class="block text-sm font-semibold text-stone-700">Email <span class="text-red-500">*</span></label>
+                <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="you@example.com" autocomplete="email" inputmode="email" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('email') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
+                @error('email')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div class="space-y-1.5">
+                <label for="password" class="block text-sm font-semibold text-stone-700">Password <span class="text-red-500">*</span></label>
+                <input id="password" type="password" name="password" placeholder="Password" autocomplete="new-password" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('password') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
+                @error('password')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div class="space-y-1.5">
+                <label for="password_confirmation" class="block text-sm font-semibold text-stone-700">Confirm Password <span class="text-red-500">*</span></label>
+                <input id="password_confirmation" type="password" name="password_confirmation" placeholder="Repeat password" autocomplete="new-password" required class="w-full min-h-[48px] rounded-xl border {{ false ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
+            </div>
+            <button type="submit" class="btn btn-primary min-h-[48px] w-full">Register</button>
+        </form>
+        <div class="mt-4 text-center text-xs">
+            <a href="{{ route('login') }}" class="font-semibold text-emerald-700 hover:underline">I already have a membership.</a>
+        </div>
+    </x-ui.card>
+@endsection

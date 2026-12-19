@@ -1,242 +1,193 @@
 @extends('layouts.app')
 
-@section('title', 'Home')
+@section('title', 'Dashboard')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
-        <li class="breadcrumb-item active">Home</li>
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+        <li class="breadcrumb-item active">Dashboard</li>
     </ol>
 @endsection
 
 @section('content')
-    <div class="container-fluid">
+    @php
+        $categories = [];
+        foreach ($top_categories as $category) {
+            $categories[$category->category_name] = $category->profit / 100;
+        }
+        $products = [];
+        foreach ($top_products as $product) {
+            $products[$product->product_name] = $product->profit / 100;
+        }
+    @endphp
+    <div class="space-y-5" data-dashboard-charts
+         data-sales-purchases-url="{{ route('sales-purchases.chart') }}"
+         data-current-month-url="{{ route('current-month.chart') }}"
+         data-payment-flow-url="{{ route('payment-flow.chart') }}">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-bold text-stone-900 sm:text-xl">Store overview</h2>
+                <p class="mt-0.5 text-xs text-stone-500">Key numbers for {{ now()->format('F Y') }} and quick access to daily operations.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @can('access_products')
+                    <a href="{{ route('products.create') }}" class="btn btn-secondary"><x-ui.icon name="plus" class="h-4 w-4" /> Product</a>
+                @endcan
+                @can('access_sales')
+                    <a href="{{ route('sales.create') }}" class="btn btn-secondary"><x-ui.icon name="plus" class="h-4 w-4" /> Sale</a>
+                @endcan
+                <a href="{{ route('app.pos.index') }}" class="btn btn-primary"><x-ui.icon name="cart" class="h-4 w-4" /> Open POS</a>
+            </div>
+        </div>
+
         @can('show_total_stats')
-            <div class="row">
-                <div class="col-md-6 col-lg-3">
-                    <div class="card border-0">
-                        <div class="card-body p-0 d-flex align-items-center shadow-sm">
-                            <div class="bg-gradient-primary p-4 mfe-3 rounded-left">
-                                <i class="bi bi-bar-chart font-2xl"></i>
-                            </div>
-                            <div>
-                                <div class="text-value text-primary">{{ format_currency($revenue) }}</div>
-                                <div class="text-muted text-uppercase font-weight-bold small">Revenue <small
-                                        class="{{$revenue>$prev_revenue? 'text-success' : 'text-danger'}} small text-right">
-                                        +{{ format_currency($revenue-$prev_revenue)}}</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-6 col-lg-3">
-                    <div class="card border-0">
-                        <div class="card-body p-0 d-flex align-items-center shadow-sm">
-                            <div class="bg-gradient-warning p-4 mfe-3 rounded-left">
-                                <i class="bi bi-arrow-return-left font-2xl"></i>
-                            </div>
-                            <div>
-                                <div class="text-value text-warning">{{ format_currency($sale_returns) }}</div>
-                                <div class="text-muted text-uppercase font-weight-bold small">Sales Return</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-6 col-lg-3">
-                    <div class="card border-0">
-                        <div class="card-body p-0 d-flex align-items-center shadow-sm">
-                            <div class="bg-gradient-info p-4 mfe-3 rounded-left">
-                                <i class="bi bi-arrow-return-right font-2xl"></i>
-                            </div>
-                            <div>
-                                <div class="text-value text-success">{{ format_currency($purchase_returns) }}</div>
-                                <div class="text-muted text-uppercase font-weight-bold small">Purchases Return</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-6 col-lg-3">
-                    <div class="card border-0">
-                        <div class="card-body p-0 d-flex align-items-center shadow-sm">
-                            <div class="bg-gradient-success p-4 mfe-3 rounded-left">
-                                <i class="bi bi-trophy font-2xl"></i>
-                            </div>
-                            <div>
-                                <div class="text-value text-info">{{ format_currency($profit) }}</div>
-                                <div class="text-muted text-uppercase font-weight-bold small">Profit <small
-                                        class="{{ $profit>$prev_profit? 'text-success' : 'text-danger' }} small text-right">
-                                        +{{ format_currency($profit-$prev_profit)}}</small></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <x-ui.stat label="Revenue" :value="format_currency($revenue)" icon="coins" tone="emerald"
+                    :hint="($revenue >= $prev_revenue ? '+' : '') . format_currency($revenue - $prev_revenue) . ' vs last month'" />
+                <x-ui.stat label="Sales Return" :value="format_currency($sale_returns)" icon="return" tone="amber" hint="Completed sale returns" />
+                <x-ui.stat label="Purchases Return" :value="format_currency($purchase_returns)" icon="truck" tone="sky" hint="Completed purchase returns" />
+                <x-ui.stat label="Profit" :value="format_currency($profit)" icon="chart" tone="violet"
+                    :hint="($profit >= $prev_profit ? '+' : '') . format_currency($profit - $prev_profit) . ' vs last month'" />
             </div>
         @endcan
-        <div class="row mb-4">
+
+        <div class="grid gap-5 lg:grid-cols-3">
             @can('show_month_overview')
-                <div class="col-lg-4">
-                    <div class="card border-0 shadow-sm mh-100" style="height: 100%;">
-                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
-                            Overview of {{ now()->format('F Y') }}
-                        </div>
-                        <div class="card-body d-flex justify-content-center">
-                            <div class="chart-container" style="position: relative; height:auto; width:280px">
-                                <canvas id="currentMonthChart"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <x-ui.card title="Overview of {{ now()->format('F Y') }}" subtitle="Sales, purchases and expenses this month." class="{{ auth()->user()->can('show_weekly_sales_purchases') ? 'lg:col-span-1' : 'lg:col-span-3' }}">
+                    <div class="relative h-64"><canvas id="currentMonthChart"></canvas></div>
+                </x-ui.card>
             @endcan
             @can('show_weekly_sales_purchases')
-                <div class="col-lg-8">
-                    @can('show_weekly_sales_purchases')
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
-                                Overview of Last 7 Days
-                            </div>
-                            <div class="card-body">
-                                <canvas id="salesPurchasesChart"></canvas>
-                            </div>
-                        </div>
-                    @endcan
-
-                </div>
+                <x-ui.card title="Last 7 Days" subtitle="Sales, purchases and expenses." class="{{ auth()->user()->can('show_month_overview') ? 'lg:col-span-2' : 'lg:col-span-3' }}">
+                    <div class="relative h-64 sm:h-72"><canvas id="salesPurchasesChart"></canvas></div>
+                </x-ui.card>
             @endcan
         </div>
 
         @can('show_monthly_cashflow')
-            <div class="row mb-4">
-                <div class="col-lg-12">
-                    <div class="card border-0 shadow-sm" style="height: 100%;">
-                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
-                            Monthly Cash Flow (Payment Sent & Received)
-                        </div>
-                        <div class="card-body">
-                            <canvas id="paymentChart"></canvas>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <x-ui.card title="Monthly Cash Flow" subtitle="Payments sent and received over the last 12 months.">
+                <div class="relative h-64 sm:h-80"><canvas id="paymentChart"></canvas></div>
+            </x-ui.card>
         @endcan
 
-        @php
-            $categories = [];
-        @endphp
-        <div class="row mb-4">
+        <div class="grid gap-5 lg:grid-cols-2">
             @can('show_top_categories')
-                <div class="col-lg-6">
-                    <div class="card border-0 shadow-sm mh-400" style="height: 100%;">
-                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
-                            Top product categories of {{ now()->format('F Y') }}
+                <x-ui.card title="Top Product Categories" subtitle="{{ now()->format('F Y') }}">
+                    @if($top_categories->count())
+                        <div class="relative mb-4 h-52"><canvas id="currentMonthCategoriesChart"></canvas></div>
+                        <div class="admin-table-wrap">
+                            <table>
+                                <thead><tr><th>Category</th><th class="text-right">Sales</th><th class="text-right">Profit</th></tr></thead>
+                                <tbody>
+                                @foreach($top_categories as $index => $category)
+                                    <tr>
+                                        <td class="font-medium text-stone-900">{{ $index + 1 }}. {{ $category->category_name }}</td>
+                                        <td class="text-right tabular-nums">{{ format_currency($category->total_sales / 100) }}</td>
+                                        <td class="text-right font-semibold tabular-nums">{{ format_currency($category->profit / 100) }}</td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
                         </div>
-
-                        <div class="card-body d-flex justify-content-center">
-                            <div class="col-lg-12">
-                                <div class="chart-container">
-                                    <canvas id="currentMonthCategoriesChart"></canvas>
-                                </div>
-                                <div class="overflow-auto" style="max-height: 140px;">
-                                    <table>
-                                        <thead>
-                                        <tr class="border-bottom">
-                                            <th>Category Name</th>
-                                            <th>Sales</th>
-                                            <th>Profit</th>
-                                        </tr>
-                                        </thead>
-                                        <tbody>
-                                        @php
-                                            $i = 0;
-                                        @endphp
-
-                                        @foreach ($top_categories as $category)
-                                            @php
-                                                $categories[$category->category_name] = $category->profit / 100;
-                                                $i += 1;
-                                            @endphp
-                                            <tr>
-                                                <td>{{ $i . '. ' . $category->category_name }}</td>
-                                                <td>{{ format_currency($category->total_sales / 100) }}</td>
-                                                <td>{{ format_currency($category->profit / 100) }}</td>
-                                            </tr>
-                                        @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                    @else
+                        <x-ui.empty-state title="No category sales yet" description="Completed sales this month will appear here." />
+                    @endif
+                </x-ui.card>
             @endcan
-
-            @php
-                $products = [];
-            @endphp
             @can('show_top_products')
-                <div class="col-lg-6">
-                    <div class="card border-0 shadow-sm mh-400" style="height: 100%;">
-                        <div class="card-header text-xxl-center text-xxl-center font-lg font-weight-bold">
-                            Top products of {{ now()->format('F Y') }}
+                <x-ui.card title="Top Products" subtitle="{{ now()->format('F Y') }}">
+                    @if($top_products->count())
+                        <div class="admin-table-wrap">
+                            <table>
+                                <thead><tr><th>Product</th><th class="text-right">Sales</th><th class="text-right">Profit</th><th class="text-right">Qty Sold</th></tr></thead>
+                                <tbody>
+                                @foreach($top_products as $index => $product)
+                                    <tr>
+                                        <td><a href="{{ route('products.show', $product->id) }}" class="font-semibold text-emerald-700 hover:underline">{{ $index + 1 }}. {{ $product->product_name }}</a></td>
+                                        <td class="text-right tabular-nums">{{ format_currency($product->total_sales / 100) }}</td>
+                                        <td class="text-right tabular-nums">{{ format_currency($product->profit / 100) }}</td>
+                                        <td class="text-right tabular-nums">{{ $product->total_quantity . ' ' . $product->product_unit }}</td>
+                                    </tr>
+                                @endforeach
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="card-body d-flex justify-content-center">
-                            <div class="col-lg-12">
-
-                                {{--                            <div class="chart-container">--}}
-                                {{--                                <canvas id="currentMonthProductsChart"></canvas>--}}
-                                {{--                            </div>--}}
-                                <div>
-
-                                    <table class="table-striped table-hover table-responsive">
-                                        <thead>
-                                        <tr class="text-center">
-                                            <th>Product Name</th>
-                                            <th>Sales</th>
-                                            <th>Profit</th>
-                                            <th>Quantity Sold</th>
-                                        </tr>
-                                        </thead>
-                                        <tbody>
-
-                                        @php
-                                            $i = 0;
-                                        @endphp
-                                        @foreach ($top_products as $product)
-                                            @php
-                                                $products[$product->product_name] = $product->profit / 100;
-                                                $i += 1;
-                                            @endphp
-                                            <tr class="">
-                                                <td style="padding: 5px;"><strong>{{ $i }}. </strong><a
-                                                        href="{{ route('products.show', $product->id) }}" class="text-decoration-none text-dark">{{ $product->product_name }}</a>
-                                                </td>
-                                                <td style="padding: 5px;">{{ format_currency($product->total_sales / 100) }}</td>
-                                                <td style="padding: 5px;">{{ format_currency($product->profit / 100) }}</td>
-                                                <td style="padding: 5px;">{{ $product->total_quantity . ' ' . $product->product_unit }}</td>
-                                            </tr>
-                                        @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                    @else
+                        <x-ui.empty-state title="No product sales yet" description="Completed sales this month will appear here." />
+                    @endif
+                </x-ui.card>
             @endcan
         </div>
 
-        @endsection
+        <div class="grid gap-5 lg:grid-cols-3">
+            @can('access_products')
+                <x-ui.card title="Low Stock Alerts" subtitle="Products at or below alert quantity." class="lg:col-span-1">
+                    <x-slot:actions><a href="{{ route('products.index') }}" class="text-xs font-semibold text-emerald-700 hover:underline">View all</a></x-slot:actions>
+                    @if($lowStockProducts->count())
+                        <ul class="divide-y divide-stone-100">
+                            @foreach($lowStockProducts as $product)
+                                <li class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                                    <div class="min-w-0">
+                                        <a href="{{ route('products.show', $product->id) }}" class="block truncate text-sm font-semibold text-stone-900 hover:text-emerald-700">{{ $product->product_name }}</a>
+                                        <div class="text-[11px] text-stone-500">{{ $product->product_code }}</div>
+                                    </div>
+                                    <x-ui.badge variant="amber" dot>{{ $product->product_quantity . ' ' . $product->product_unit }}</x-ui.badge>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <x-ui.empty-state title="Stock levels are healthy" description="No products are below their alert quantity." icon="check" />
+                    @endif
+                </x-ui.card>
+            @endcan
 
-        @section('third_party_scripts')
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"
-                    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-        @endsection
+            @can('access_sales')
+                <x-ui.card title="Recent Transactions" subtitle="Latest sales recorded." class="lg:col-span-1">
+                    @if($recentSales->count())
+                        <ul class="divide-y divide-stone-100">
+                            @foreach($recentSales as $sale)
+                                <li class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                                    <div class="min-w-0">
+                                        <a href="{{ route('sales.show', $sale) }}" class="block truncate text-sm font-semibold text-stone-900 hover:text-emerald-700">{{ $sale->reference }}</a>
+                                        <div class="text-[11px] text-stone-500">{{ $sale->customer_name ?: 'Walk-in customer' }} · {{ \Carbon\Carbon::parse($sale->date)->format('d M, Y') }}</div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-sm font-bold text-stone-900 tabular-nums">{{ format_currency($sale->total_amount) }}</div>
+                                        <x-ui.badge variant="{{ strtolower($sale->status) === 'completed' ? 'emerald' : (strtolower($sale->status) === 'shipped' ? 'sky' : 'amber') }}">{{ $sale->status }}</x-ui.badge>
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <x-ui.empty-state title="No recent sales" description="New sales will appear here." icon="cart" />
+                    @endif
+                </x-ui.card>
+            @endcan
 
-        @push('page_scripts')
-            <script>
-                let categories = JSON.parse('{!!json_encode($categories)!!}');
-                let products = JSON.parse('{!!json_encode($products)!!}');
-            </script>
+            <x-ui.card title="POS, Sync & Backup" subtitle="Offline checkout and data safety." class="lg:col-span-1">
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                        <div>
+                            <div class="text-sm font-semibold text-stone-900">Held sales</div>
+                            <div class="text-xs text-stone-500">Orders waiting to be resumed</div>
+                        </div>
+                        <a href="{{ route('app.pos.held') }}" class="btn btn-secondary btn-sm">{{ $heldSalesCount }} held</a>
+                    </div>
+                    <p class="text-xs leading-relaxed text-stone-500">
+                        The POS keeps selling offline and queues records for sync. Full backup, CSV exports and backup import live in the POS <strong>Backup &amp; Data</strong> sheet.
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="{{ route('app.pos.index') }}" class="btn btn-primary"><x-ui.icon name="cart" class="h-4 w-4" /> Open POS</a>
+                        <a href="{{ route('settings.index') }}" class="btn btn-secondary"><x-ui.icon name="settings" class="h-4 w-4" /> Settings</a>
+                    </div>
+                </div>
+            </x-ui.card>
+        </div>
+    </div>
+
+    <script id="dashboard-data" type="application/json">{!! json_encode(['categories' => $categories, 'products' => $products]) !!}</script>
+@endsection
+
+@push('page_scripts')
     @vite('resources/js/chart-config.js')
-    @endpush
+@endpush

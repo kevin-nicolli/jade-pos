@@ -1,121 +1,75 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+@extends('layouts.auth')
 
-    <title>Login | {{ config('app.name') }}</title>
+@section('title', 'Login')
 
-    <!-- Favicon -->
-    <link rel="icon" href="{{ asset('images/favicon.png') }}">
-    <!-- CoreUI CSS -->
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}" crossorigin="anonymous">
-    <!-- Bootstrap Icons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css">
-</head>
-
-<body class="c-app flex-row align-items-center">
-<div class="container">
-    <div class="row mb-3">
-        <div class="col-12 d-flex justify-content-center">
-            <img width="200" src="{{ asset('images/logo.png') }}" alt="Logo">
+@section('content')
+    <x-ui.card class="p-0 sm:p-0" padding="p-5 sm:p-6">
+        <div class="mb-5">
+            <h1 class="text-xl font-bold tracking-tight text-stone-900">Sign in</h1>
+            <p class="mt-1 text-sm text-stone-500">Access the Jade Store backoffice.</p>
         </div>
-    </div>
-    <div class="row justify-content-center">
-        <div class="col-md-5">
-            @if(Session::has('account_deactivated'))
-                <div class="alert alert-danger" role="alert">
-                    {{ Session::get('account_deactivated') }}
-                </div>
-            @endif
-            <div class="card p-4 border-0 shadow-sm">
-                <div class="card-body">
-                    <form id="login" method="post" action="{{ url('/login') }}">
-                        @csrf
-                        <h1>Login</h1>
-                        <p class="text-muted">Sign In to your account</p>
-                        <div class="input-group mb-3">
-                            <div class="input-group-prepend">
-                                    <span class="input-group-text">
-                                      <i class="bi bi-person"></i>
-                                    </span>
-                            </div>
-                            <input id="email" type="email" class="form-control @error('email') is-invalid @enderror"
-                                   name="email" value="{{ old('email') }}"
-                                   placeholder="Email">
-                            @error('email')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="input-group mb-4">
-                            <div class="input-group-prepend">
-                                    <span class="input-group-text">
-                                      <i class="bi bi-lock"></i>
-                                    </span>
-                            </div>
-                            <input id="password" type="password"
-                                   class="form-control @error('password') is-invalid @enderror"
-                                   placeholder="Password" name="password">
-                            @error('password')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="row">
-                            <div class="col-4">
-                                <button id="submit" class="btn btn-lg btn-primary px-4 d-flex align-items-center"
-                                        type="submit">
-                                    Login
-                                    <div id="spinner" class="spinner-border text-info" role="status"
-                                         style="height: 20px;width: 20px;margin-left: 5px;display: none;">
-                                        <span class="sr-only">Loading...</span>
-                                    </div>
-                                </button>
-                            </div>
-                            <div class="col-8 text-right">
-                                <a class="btn btn-md btn-link px-0" href="{{ route('password.request') }}">
-                                    Forgot password?
-                                </a>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+        @if(Session::has('account_deactivated'))
+            <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ Session::get('account_deactivated') }}</div>
+        @endif
+        <form id="login" method="post" action="{{ url('/login') }}" class="space-y-4">
+            @csrf
+            <div class="space-y-1.5">
+                <label for="email" class="block text-sm font-semibold text-stone-700">Email <span class="text-red-500">*</span></label>
+                <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="you@example.com" autocomplete="email" inputmode="email" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('email') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
+                @error('email')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
             </div>
-
-            <p class="text-center mt-5 lead">
-                Jade Store {{ date('Y') }}
-            </p>
+            <div class="space-y-1.5">
+                <label for="password" class="block text-sm font-semibold text-stone-700">Password <span class="text-red-500">*</span></label>
+                <div class="relative">
+                    <input id="password" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('password') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2 pr-16">
+                    <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 inline-flex min-w-[48px] items-center justify-center rounded-r-xl px-3 text-xs font-semibold text-stone-500 hover:text-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" aria-label="Show password">Show</button>
+                </div>
+                @error('password')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <button id="submit" type="submit" class="btn btn-primary min-h-[48px] w-full">
+                <span>Sign in</span>
+                <span id="spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-label="Signing in"></span>
+            </button>
+        </form>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <a href="{{ route('password.request') }}" class="font-semibold text-emerald-700 hover:underline">Forgot password?</a>
+            <a href="{{ url('/') }}" class="text-stone-500 hover:text-stone-800">Back to store</a>
         </div>
-    </div>
-</div>
+    </x-ui.card>
+@endsection
 
-<!-- CoreUI -->
-<script src="{{ asset('js/app.js') }}" defer></script>
-<script>
-    let login = document.getElementById('login');
-    let submit = document.getElementById('submit');
-    let email = document.getElementById('email');
-    let password = document.getElementById('password');
-    let spinner = document.getElementById('spinner')
+@push('page_scripts')
+    <script>
+        (function () {
+            var login = document.getElementById('login');
+            var submit = document.getElementById('submit');
+            var email = document.getElementById('email');
+            var password = document.getElementById('password');
+            var spinner = document.getElementById('spinner');
+            var toggle = document.getElementById('togglePassword');
 
-    login.addEventListener('submit', (e) => {
-        submit.disabled = true;
-        email.readonly = true;
-        password.readonly = true;
+            toggle && toggle.addEventListener('click', function () {
+                var show = password.type === 'password';
+                password.type = show ? 'text' : 'password';
+                toggle.textContent = show ? 'Hide' : 'Show';
+                toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            });
 
-        spinner.style.display = 'block';
+            login && login.addEventListener('submit', function () {
+                submit.disabled = true;
+                email.readOnly = true;
+                password.readOnly = true;
+                spinner && spinner.classList.remove('hidden');
+                HTMLFormElement.prototype.submit.call(login);
+            });
 
-        login.submit();
-    });
-
-    setTimeout(() => {
-        submit.disabled = false;
-        email.readonly = false;
-        password.readonly = false;
-
-        spinner.style.display = 'none';
-    }, 3000);
-</script>
-
-</body>
-</html>
+            setTimeout(function () {
+                if (!submit) return;
+                submit.disabled = false;
+                email.readOnly = false;
+                password.readOnly = false;
+                spinner && spinner.classList.add('hidden');
+            }, 3000);
+        })();
+    </script>
+@endpush
