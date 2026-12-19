@@ -1,3 +1,1 @@
-@foreach($roles as $role)
-    <span class="badge badge-primary">{{ $role }}</span>
-@endforeach
+<x-ui.badge variant="stone">{{ $role }}</x-ui.badge>

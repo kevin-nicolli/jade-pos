@@ -834,6 +834,62 @@ function initPasswordToggles() {
     });
 }
 
+function initPasswordMatch() {
+    if (document.documentElement.dataset.passwordMatchBound === '1') return;
+    document.documentElement.dataset.passwordMatchBound = '1';
+    const update = (helper) => {
+        const source = document.getElementById(helper.dataset.passwordMatch);
+        const confirm = document.getElementById(helper.dataset.passwordConfirm);
+        if (!source || !confirm) return;
+        helper.classList.remove('text-emerald-600', 'text-red-600');
+        if (!confirm.value) {
+            helper.textContent = '';
+            helper.classList.add('hidden');
+            return;
+        }
+        const matches = source.value === confirm.value;
+        helper.textContent = matches ? 'Passwords match.' : 'Passwords do not match.';
+        helper.classList.remove('hidden');
+        helper.classList.add(matches ? 'text-emerald-600' : 'text-red-600');
+    };
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLInputElement)) return;
+        document.querySelectorAll('[data-password-match]').forEach((helper) => {
+            if (el.id === helper.dataset.passwordMatch || el.id === helper.dataset.passwordConfirm) update(helper);
+        });
+    });
+    document.querySelectorAll('[data-password-match]').forEach(update);
+}
+
+function initEmailNormalize() {
+    if (document.documentElement.dataset.emailNormalizeBound === '1') return;
+    document.documentElement.dataset.emailNormalizeBound = '1';
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLInputElement) || el.dataset.emailNormalize === undefined) return;
+        const start = el.selectionStart;
+        const lower = el.value.toLowerCase();
+        if (lower !== el.value) {
+            el.value = lower;
+            if (start !== null) el.setSelectionRange(start, start);
+        }
+    });
+    document.addEventListener('blur', (e) => {
+        const el = e.target;
+        if (el instanceof HTMLInputElement && el.dataset.emailNormalize !== undefined) {
+            el.value = el.value.trim().toLowerCase();
+        }
+    }, true);
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        form.querySelectorAll('[data-email-normalize]').forEach((el) => {
+            if (el instanceof HTMLInputElement) el.value = el.value.trim().toLowerCase();
+        });
+    }, true);
+}
+
 function initCurrencyInputs() {
     const boundForms = new WeakSet();
     const separators = (input) => ({
@@ -1684,6 +1740,8 @@ ready(() => {
     initConfirmModal();
     initInlineValidation();
     initPasswordToggles();
+    initPasswordMatch();
+    initEmailNormalize();
     initCurrencyInputs();
     initFillButtons();
     initComboboxes();
