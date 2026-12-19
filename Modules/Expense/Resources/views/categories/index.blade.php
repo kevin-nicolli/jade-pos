@@ -11,27 +11,38 @@
 @endsection
 
 @section('content')
-    <x-ui.datatable :data-table="$dataTable" add-modal-target="#expenseCategoryCreateModal" add-label="Add Category" />
+    @php
+        $createOpen = old('_expense_category_form') === 'create';
+        $editOpen = old('_expense_category_form') === 'edit';
+        $editId = old('category_id');
+    @endphp
+    <x-ui.datatable :data-table="$dataTable" add-modal-target="#expenseCategoryCreateDrawer" add-label="Add Category" />
 
-    <div class="modal" id="expenseCategoryCreateModal" tabindex="-1" role="dialog" aria-labelledby="expenseCategoryCreateModalLabel" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="expenseCategoryCreateModalLabel">Create Expense Category</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                </div>
-                <form action="{{ route('expense-categories.store') }}" method="POST" data-admin-form>
-                    @csrf
-                    <div class="modal-body">
-                        <x-ui.input label="Category Name" name="category_name" required :value="old('category_name')" placeholder="e.g. Rent, Utilities" />
-                        <x-ui.textarea label="Description" name="category_description" rows="3" :value="old('category_description')" placeholder="Optional notes" />
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                        <x-ui.button type="submit" icon="check">Create Category</x-ui.button>
-                    </div>
-                </form>
+    <x-ui.drawer id="expenseCategoryCreateDrawer" title="Create Expense Category" subtitle="Group expenses for clearer reporting." :open="$createOpen" max-width="sm:max-w-md">
+        <form action="{{ route('expense-categories.store') }}" method="POST" class="space-y-4" data-admin-form>
+            @csrf
+            <input type="hidden" name="_expense_category_form" value="create">
+            <x-ui.input id="expense-category-create-name" label="Category Name" name="category_name" required placeholder="e.g. Rent, Utilities" autocomplete="off" enterkeyhint="done" />
+            <x-ui.textarea id="expense-category-create-description" label="Description" name="category_description" rows="2" placeholder="Optional notes (up to 1000 characters)" maxlength="1000" />
+            <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
+                <button type="button" class="btn btn-secondary" data-drawer-close>Cancel</button>
+                <x-ui.button type="submit" icon="check">Create Category</x-ui.button>
             </div>
-        </div>
-    </div>
+        </form>
+    </x-ui.drawer>
+
+    <x-ui.drawer id="expenseCategoryEditDrawer" title="Edit Expense Category" subtitle="Rename or update this category." :open="$editOpen" max-width="sm:max-w-md">
+        <form action="{{ $editId ? route('expense-categories.update', $editId) : '#' }}" method="POST" class="space-y-4" data-admin-form>
+            @csrf
+            @method('patch')
+            <input type="hidden" name="_expense_category_form" value="edit">
+            <input type="hidden" name="category_id" value="{{ $editId }}">
+            <x-ui.input id="expense-category-edit-name" label="Category Name" name="category_name" required :value="old('category_name')" placeholder="e.g. Rent, Utilities" autocomplete="off" enterkeyhint="done" />
+            <x-ui.textarea id="expense-category-edit-description" label="Description" name="category_description" rows="2" :value="old('category_description')" placeholder="Optional notes (up to 1000 characters)" maxlength="1000" />
+            <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
+                <button type="button" class="btn btn-secondary" data-drawer-close>Cancel</button>
+                <x-ui.button type="submit" icon="check">Update Category</x-ui.button>
+            </div>
+        </form>
+    </x-ui.drawer>
 @endsection

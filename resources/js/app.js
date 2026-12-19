@@ -1512,9 +1512,19 @@ function initFormShortcuts() {
         if (form && form.closest('main, [data-drawer-root], [data-modal]')) return form;
         return null;
     };
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-set-today]');
+        if (!btn) return;
+        const input = btn.dataset.setToday ? document.querySelector(btn.dataset.setToday) : btn.closest('div')?.querySelector('input[type="date"]');
+        if (!(input instanceof HTMLInputElement)) return;
+        const now = new Date();
+        const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        input.value = local;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     document.addEventListener('keydown', (e) => {
         const mod = e.ctrlKey || e.metaKey;
-        if (mod && e.key.toLowerCase() === 's') {
+        if (mod && (e.key.toLowerCase() === 's' || e.key === 'Enter')) {
             const form = adminFormFor(document.activeElement) || document.querySelector('[data-drawer-root].is-open form') || document.querySelector('main form[data-guard-unsaved]') || document.querySelector('main form[data-admin-form]');
             if (!form || form.dataset.confirm) return;
             e.preventDefault();
