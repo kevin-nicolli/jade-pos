@@ -87,6 +87,8 @@
         @apply inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold;
     }
     .admin-row-actions { @apply flex items-center gap-1.5 whitespace-nowrap; }
+    .admin-mobile-actions .admin-row-actions { @apply flex-wrap whitespace-normal; }
+    .admin-mobile-actions form.inline { @apply inline-flex; }
     .admin-datatable-shell table.admin-datatable .action-label { display: none; }
     .admin-datatable-shell table.admin-datatable { min-width: 860px; }
     .admin-sticky-actions {

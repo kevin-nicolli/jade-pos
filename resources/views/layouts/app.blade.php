@@ -39,6 +39,9 @@
         $toastType = session('error') ? 'error' : (session('warning') ? 'warning' : 'success');
     }
 @endphp
+@php
+try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = null; }
+@endphp
 <!DOCTYPE html>
 <html lang="en" class="h-full">
 <head>
@@ -59,7 +62,7 @@
             <x-ui.icon name="menu" class="h-6 w-6" />
         </button>
         <div class="min-w-0 flex-1 truncate text-sm font-bold text-stone-900">{{ $pageTitle }}</div>
-        @if(settings()->enable_pos)
+        @if($shellSettings?->enable_pos)
             @can('create_pos_sales')
                 <a href="{{ route('app.pos.index') }}" class="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
                     <x-ui.icon name="cart" class="h-4 w-4" /> POS
@@ -77,7 +80,7 @@
             <a href="{{ route('dashboard') }}" class="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm"><x-ui.icon name="store" class="h-5 w-5" /></span>
                 <span class="admin-sidebar-label min-w-0">
-                    <span class="block truncate text-sm font-bold text-white">{{ settings()->company_name ?: 'Jade POS' }}</span>
+                    <span class="block truncate text-sm font-bold text-white">{{ $shellSettings?->company_name ?: 'Jade POS' }}</span>
                     <span class="block truncate text-[10px] font-semibold uppercase tracking-wider text-stone-400">Backoffice</span>
                 </span>
             </a>
@@ -102,7 +105,7 @@
                 </div>
                 <div class="admin-sidebar-label flex shrink-0 items-center gap-1">
                     <a href="{{ route('profile.edit') }}" class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-400 hover:bg-stone-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" aria-label="Profile" title="Profile"><x-ui.icon name="user" class="h-4 w-4" /></a>
-                    <form action="{{ route('logout') }}" method="POST">
+                    <form id="logout-form" action="{{ route('logout') }}" method="POST">
                         @csrf
                         <button type="submit" class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-400 hover:bg-stone-800 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" aria-label="Log out" title="Log out"><x-ui.icon name="logout" class="h-4 w-4" /></button>
                     </form>
@@ -127,7 +130,7 @@
                     @endif
                 </div>
                 <div class="hidden items-center gap-2 sm:flex">
-                    @if(settings()->enable_pos)
+                    @if($shellSettings?->enable_pos)
                         @can('create_pos_sales')
                             <a href="{{ route('app.pos.index') }}" class="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
                                 <x-ui.icon name="cart" class="h-4 w-4" /> Open POS
@@ -157,7 +160,7 @@
             </main>
 
             <footer class="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 pt-4 text-[11px] text-stone-400">
-                <span>{{ settings()->company_name ?: 'Jade Store' }} &copy; {{ date('Y') }}</span>
+                <span>{{ $shellSettings?->company_name ?: 'Jade Store' }} &copy; {{ date('Y') }}</span>
                 <span class="tabular-nums">Backoffice</span>
             </footer>
         </div>

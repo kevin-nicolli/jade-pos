@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+@php
+try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = null; }
+@endphp
 <html lang="en" class="h-full">
 <head>
     <meta charset="UTF-8">
@@ -15,7 +18,7 @@
         <header class="flex items-center justify-between px-4 py-4 sm:px-6">
             <a href="{{ url('/') }}" class="inline-flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-600 text-white shadow-sm"><x-ui.icon name="store" class="h-5 w-5" /></span>
-                <span class="text-sm font-bold text-stone-900">{{ settings()->company_name ?: 'Jade POS' }}</span>
+                <span class="text-sm font-bold text-stone-900">{{ $shellSettings?->company_name ?: 'Jade POS' }}</span>
             </a>
             <span class="text-xs text-stone-400">Backoffice</span>
         </header>
@@ -25,7 +28,7 @@
             </div>
         </main>
         <footer class="pb-safe px-4 pb-4 text-center text-xs text-stone-400">
-            {{ settings()->company_name ?: 'Jade Store' }} &copy; {{ date('Y') }}
+            {{ $shellSettings?->company_name ?: 'Jade Store' }} &copy; {{ date('Y') }}
         </footer>
     </div>
     @vite('resources/js/app.js')
