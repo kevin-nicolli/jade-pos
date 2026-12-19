@@ -11,20 +11,10 @@
         <form method="post" action="{{ url('/password/reset') }}" class="space-y-4">
             @csrf
             <input type="hidden" name="token" value="{{ $token ?? old('token') }}">
-            <div class="space-y-1.5">
-                <label for="email" class="block text-sm font-semibold text-stone-700">Email <span class="text-red-500">*</span></label>
-                <input id="email" type="email" name="email" value="{{ $email ?? old('email') }}" placeholder="you@example.com" autocomplete="email" inputmode="email" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('email') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
-                @error('email')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
-            </div>
-            <div class="space-y-1.5">
-                <label for="password" class="block text-sm font-semibold text-stone-700">New Password <span class="text-red-500">*</span></label>
-                <input id="password" type="password" name="password" placeholder="New password" autocomplete="new-password" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('password') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
-                @error('password')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
-            </div>
-            <div class="space-y-1.5">
-                <label for="password_confirmation" class="block text-sm font-semibold text-stone-700">Confirm Password <span class="text-red-500">*</span></label>
-                <input id="password_confirmation" type="password" name="password_confirmation" placeholder="Repeat new password" autocomplete="new-password" required class="w-full min-h-[48px] rounded-xl border {{ false ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
-            </div>
+            <x-ui.input id="email" label="Email" name="email" type="email" required :value="$email ?? null" placeholder="you@example.com" autocomplete="email" inputmode="email" data-email-normalize enterkeyhint="next" />
+            <x-ui.input id="password" label="New Password" name="password" type="password" required placeholder="New password" autocomplete="new-password" hint="At least 8 characters." enterkeyhint="next" />
+            <x-ui.input id="password_confirmation" label="Confirm Password" name="password_confirmation" type="password" required placeholder="Repeat new password" autocomplete="new-password" enterkeyhint="done" />
+            <p class="hidden text-xs font-medium" data-password-match="password" data-password-confirm="password_confirmation" role="status"></p>
             <button type="submit" class="btn btn-primary min-h-[48px] w-full"><x-ui.icon name="check" class="h-4 w-4" /> Reset Password</button>
         </form>
         <div class="mt-4 text-center text-xs">

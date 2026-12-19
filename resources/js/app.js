@@ -890,6 +890,15 @@ function initEmailNormalize() {
     }, true);
 }
 
+function initAuthAutofocus() {
+    if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return;
+    const input = document.querySelector('[data-auth-autofocus]');
+    if (!(input instanceof HTMLInputElement) || input.value) return;
+    setTimeout(() => {
+        if (document.activeElement === document.body) input.focus();
+    }, 80);
+}
+
 function initSettingsPreviews() {
     if (document.documentElement.dataset.settingsPreviewsBound === '1') return;
     document.documentElement.dataset.settingsPreviewsBound = '1';
@@ -1822,6 +1831,7 @@ ready(() => {
     initDrawers();
     initAdjustmentPreviews();
     initFormShortcuts();
+    initAuthAutofocus();
     initProductSearchFocus();
     initProductSearchKeyboard();
     initForms();

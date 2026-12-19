@@ -13,11 +13,7 @@
         @endif
         <form method="post" action="{{ url('/password/email') }}" class="space-y-4">
             @csrf
-            <div class="space-y-1.5">
-                <label for="email" class="block text-sm font-semibold text-stone-700">Email <span class="text-red-500">*</span></label>
-                <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="you@example.com" autocomplete="email" inputmode="email" required class="w-full min-h-[48px] rounded-xl border {{ $errors->has('email') ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-stone-300 focus:border-emerald-500 focus:ring-emerald-100' }} bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:outline-none focus:ring-2">
-                @error('email')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
-            </div>
+            <x-ui.input id="email" label="Email" name="email" type="email" required :value="old('email')" placeholder="you@example.com" autocomplete="email" inputmode="email" data-email-normalize data-auth-autofocus enterkeyhint="send" hint="Use the email address linked to your account." />
             <button type="submit" class="btn btn-primary min-h-[48px] w-full"><x-ui.icon name="document" class="h-4 w-4" /> Send Password Reset Link</button>
         </form>
         <div class="mt-4 text-center text-xs">
