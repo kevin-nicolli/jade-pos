@@ -1,0 +1,307 @@
+import { db, getMeta, setMeta, mapProduct, mapUnit, mapSetting, mapCustomer } from './db.js';
+import { round3 } from './format.js';
+
+const PAGE_LIMIT = 200;
+const MAX_BACKOFF_MS = 60000;
+
+export function createSyncEngine({ api, onChange }) {
+    const state = {
+        online: navigator.onLine,
+        syncing: false,
+        queueCount: 0,
+        needsReview: 0,
+        lastError: null,
+        status: 'synced',
+    };
+
+    let running = null;
+    let intervalId = null;
+    let started = false;
+
+    function getState() {
+        return { ...state };
+    }
+
+    function computeStatus() {
+        if (state.syncing) return 'syncing';
+        if (!state.online) return 'offline';
+        if (state.needsReview > 0 || state.lastError) return 'issue';
+        return state.queueCount > 0 ? 'syncing' : 'synced';
+    }
+
+    function emit() {
+        state.status = computeStatus();
+        onChange(getState());
+    }
+
+    function badgeText() {
+        if (!state.online || state.status === 'offline') {
+            return `Offline • ${state.queueCount} queued`;
+        }
+        if (state.status === 'issue' || state.needsReview > 0 || state.lastError) {
+            return 'Sync error';
+        }
+        return 'Online';
+    }
+
+    async function refreshQueueCount() {
+        const entries = await db.sync_queue.toArray();
+        state.queueCount = entries.length;
+        state.needsReview = entries.filter((e) => e.status === 'needs_review').length;
+    }
+
+    async function pendingBaseByProduct() {
+        const map = {};
+        const unsynced = await db.sales.filter((s) => s.sync_status !== 'synced' && s.sync_status !== 'dismissed').toArray();
+        for (const sale of unsynced) {
+            for (const item of sale.items || []) {
+                if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
+                const id = String(item.product_id);
+                map[id] = (map[id] || 0) + Number(item.base_quantity ?? 0);
+            }
+        }
+        return map;
+    }
+
+    async function storeProduct(item, pendingByProduct) {
+        const a = item.attributes || {};
+        const id = String(item.id);
+        if (a.deleted_at) {
+            await db.products.delete(id);
+            return;
+        }
+        const product = mapProduct(item);
+        const pending = pendingByProduct[id] || 0;
+        product.quantity = round3(Math.max(0, product.server_quantity - pending));
+        await db.products.put(product);
+    }
+
+    async function storeUnit(item) {
+        const a = item.attributes || {};
+        const id = String(item.id);
+        if (a.deleted_at) {
+            await db.units.delete(id);
+            return;
+        }
+        await db.units.put(mapUnit(item));
+    }
+
+    async function storeCustomer(item) {
+        const a = item.attributes || {};
+        const id = String(item.id);
+        if (a.deleted_at) {
+            await db.customers.delete(id);
+            return;
+        }
+        await db.customers.put(mapCustomer(item));
+    }
+
+    async function storeSetting(item) {
+        const a = item.attributes || {};
+        if (a.deleted_at) {
+            await db.settings.delete(String(item.id));
+            return;
+        }
+        await db.settings.put(mapSetting(item));
+    }
+
+    async function pullResource(resource, storeFn) {
+        const cursorKey = `cursor_${resource}`;
+        const updatedSince = await getMeta(cursorKey, null);
+        let cursor = null;
+        let serverTime = null;
+        let guard = 0;
+
+        do {
+            const query = { limit: PAGE_LIMIT };
+            if (updatedSince) query.updated_since = updatedSince;
+            if (cursor) query.cursor = cursor;
+
+            const json = await api.get(`/${resource}`, query);
+            if (json?.meta?.server_time) serverTime = json.meta.server_time;
+
+            for (const item of json?.data || []) {
+                await storeFn(item);
+            }
+
+            cursor = json?.meta?.next_cursor || null;
+            guard += 1;
+        } while (cursor && guard < 500);
+
+        if (serverTime) {
+            await setMeta(cursorKey, serverTime);
+        }
+    }
+
+    async function pullAll() {
+        await pullResource('units', storeUnit);
+        await pullResource('settings', storeSetting);
+        await pullResource('customers', storeCustomer);
+        const pendingByProduct = await pendingBaseByProduct();
+        await pullResource('products', (item) => storeProduct(item, pendingByProduct));
+    }
+
+    async function pushQueue() {
+        const entries = await db.sync_queue.orderBy('created_at').toArray();
+        const now = Date.now();
+
+        for (const entry of entries) {
+            if (entry.status === 'needs_review') continue;
+            if (entry.next_attempt_at && entry.next_attempt_at > now) continue;
+
+            try {
+                const json = await api.post('/sales', entry.payload);
+                const sale = json?.data || {};
+                await db.transaction('rw', db.sales, db.sync_queue, async () => {
+                    await db.sales.update(entry.client_uuid, {
+                        sync_status: 'synced',
+                        server_id: sale.id ? String(sale.id) : null,
+                        server_reference: sale.attributes?.reference || null,
+                        synced_at: new Date().toISOString(),
+                        error: null,
+                    });
+                    await db.sync_queue.delete(entry.client_uuid);
+                });
+            } catch (err) {
+                const attempts = (entry.attempts || 0) + 1;
+                const status = err?.status || 0;
+                const rejected = status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+
+                if (rejected) {
+                    await db.transaction('rw', db.sales, db.sync_queue, async () => {
+                        await db.sync_queue.update(entry.client_uuid, {
+                            status: 'needs_review',
+                            attempts,
+                            last_error: err.message,
+                            updated_at: new Date().toISOString(),
+                        });
+                        await db.sales.update(entry.client_uuid, {
+                            sync_status: 'needs_review',
+                            error: err.message,
+                        });
+                    });
+                    state.lastError = `Sale rejected: ${err.message}`;
+                    continue;
+                }
+
+                const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(attempts, 6));
+                await db.sync_queue.update(entry.client_uuid, {
+                    attempts,
+                    next_attempt_at: Date.now() + delay,
+                    last_error: err.message,
+                    updated_at: new Date().toISOString(),
+                });
+                state.lastError = status === 401
+                    ? 'Session expired. Sign in again to sync.'
+                    : `Sync failed: ${err.message}`;
+                break;
+            }
+        }
+
+        await refreshQueueCount();
+    }
+
+    async function runSync({ pull = true, push = true } = {}) {
+        if (running) return running;
+
+        running = (async () => {
+            state.syncing = true;
+            await refreshQueueCount();
+            emit();
+
+            try {
+                if (!navigator.onLine) {
+                    state.online = false;
+                    return;
+                }
+                state.online = true;
+
+                if (push) await pushQueue();
+                if (pull) await pullAll();
+
+                await refreshQueueCount();
+                if (state.needsReview === 0 && state.queueCount === 0) {
+                    state.lastError = null;
+                } else if (state.needsReview > 0) {
+                    state.lastError = state.lastError || 'Some sales need review.';
+                }
+            } catch (err) {
+                state.lastError = err?.status === 401
+                    ? 'Session expired. Sign in again to sync.'
+                    : err?.message || 'Sync failed';
+            } finally {
+                state.syncing = false;
+                await refreshQueueCount();
+                emit();
+            }
+        })();
+
+        try {
+            await running;
+        } finally {
+            running = null;
+        }
+    }
+
+    async function handleOnline() {
+        try {
+            state.online = true;
+            await db.sync_queue.filter((e) => e.status !== 'needs_review').modify({ next_attempt_at: 0 });
+            emit();
+            await runSync();
+        } catch (err) {
+            state.online = true;
+            state.lastError = err?.message || 'Sync failed';
+            emit();
+        }
+    }
+
+    function handleOffline() {
+        state.online = false;
+        emit();
+    }
+
+    function start() {
+        if (started) return;
+        started = true;
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+
+        intervalId = window.setInterval(async () => {
+            try {
+                if (!navigator.onLine || running) return;
+                const due = await db.sync_queue
+                    .filter((e) => e.status !== 'needs_review' && (!e.next_attempt_at || e.next_attempt_at <= Date.now()))
+                    .count();
+                if (due > 0) {
+                    await runSync();
+                }
+            } catch (err) {
+                state.lastError = err?.message || 'Sync failed';
+                emit();
+            }
+        }, 15000);
+    }
+
+    function stop() {
+        if (intervalId !== null) {
+            window.clearInterval(intervalId);
+            intervalId = null;
+        }
+        window.removeEventListener('online', handleOnline);
+        window.removeEventListener('offline', handleOffline);
+        started = false;
+    }
+
+    return {
+        start,
+        stop,
+        runSync,
+        pullAll,
+        pushQueue,
+        refreshQueueCount,
+        getState,
+        badgeText,
+        emit,
+    };
+}

@@ -1406,18 +1406,29 @@ function initDropzones() {
             if (file) upload(file);
             inputEl.value = '';
         });
-        removeBtn?.addEventListener('click', () => {
+        removeBtn?.addEventListener('click', async () => {
             const hidden = itemsEl.querySelector('input[data-dropzone-folder]');
-            if (hidden) {
-                const folder = hidden.value;
-                hidden.remove();
-                fetch(root.dataset.deleteUrl, {
+            if (!hidden) {
+                setPreview(null);
+                return;
+            }
+            const folder = hidden.value;
+            showError(root, '');
+            removeBtn.disabled = true;
+            try {
+                const res = await fetch(root.dataset.deleteUrl, {
                     method: 'DELETE',
                     headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json', 'Content-Type': 'text/plain' },
                     body: folder,
-                }).catch(() => {});
+                });
+                if (!res.ok) throw new Error('Delete failed');
+                hidden.remove();
+                setPreview(null);
+            } catch (err) {
+                showError(root, 'The image could not be removed. Try again.');
+            } finally {
+                removeBtn.disabled = false;
             }
-            setPreview(null);
         });
         setPreview(null);
     };
@@ -1490,19 +1501,28 @@ function initDropzones() {
             uploadFiles(inputEl.files);
             inputEl.value = '';
         });
-        itemsEl?.addEventListener('click', (e) => {
+        itemsEl?.addEventListener('click', async (e) => {
             const btn = e.target.closest('[data-dropzone-remove]');
             if (!btn) return;
             const item = btn.closest('[data-dropzone-item]');
             if (!item) return;
             const hidden = item.querySelector('input[type="hidden"]');
             if (item.dataset.existing !== '1' && hidden) {
+                showError(root, '');
+                btn.disabled = true;
                 const fd = new FormData(); fd.append('file_name', hidden.value);
-                fetch(root.dataset.deleteUrl, {
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json' },
-                    body: fd,
-                }).catch(() => {});
+                try {
+                    const res = await fetch(root.dataset.deleteUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf(), 'Accept': 'application/json' },
+                        body: fd,
+                    });
+                    if (!res.ok) throw new Error('Delete failed');
+                } catch (err) {
+                    btn.disabled = false;
+                    showError(root, 'The image could not be removed. Try again.');
+                    return;
+                }
             }
             const img = item.querySelector('img');
             if (img?.src?.startsWith('blob:')) URL.revokeObjectURL(img.src);

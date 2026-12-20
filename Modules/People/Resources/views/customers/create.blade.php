@@ -11,16 +11,30 @@
 @endsection
 
 @section('content')
+    @php
+        $selectedType = old('customer_type', \App\Enums\SaleChannel::B2C->value);
+    @endphp
     <form id="customer-form" action="{{ route('customers.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
         <x-ui.card title="Contact Information" subtitle="Required fields are marked with *">
             <div class="admin-form-grid">
+                <x-ui.select label="Customer Type" name="customer_type" data-customer-type>
+                    <option value="b2c" @selected($selectedType === 'b2c')>B2C — Retail customer</option>
+                    <option value="b2b" @selected($selectedType === 'b2b')>B2B — Wholesale / business customer</option>
+                </x-ui.select>
                 <x-ui.input label="Customer Name" name="customer_name" required placeholder="Full name" autocomplete="name" enterkeyhint="next" />
-                <x-ui.input label="Email" name="customer_email" type="email" required placeholder="name@example.com" autocomplete="email" inputmode="email" enterkeyhint="next" />
+            </div>
+            <div class="admin-form-grid-3" data-b2b-fields>
+                <x-ui.input label="Business Name" name="business_name" placeholder="Registered business name" autocomplete="organization" enterkeyhint="next" />
+                <x-ui.input label="TIN" name="tin" placeholder="e.g. 123-456-789-000" enterkeyhint="next" />
+                <x-ui.input label="Credit Terms (days)" name="credit_terms_days" type="number" min="0" max="3650" step="1" placeholder="e.g. 30" inputmode="numeric" enterkeyhint="next" />
             </div>
             <div class="admin-form-grid-3">
+                <x-ui.input label="Email" name="customer_email" type="email" required placeholder="name@example.com" autocomplete="email" inputmode="email" enterkeyhint="next" />
                 <x-ui.input label="Phone" name="customer_phone" type="tel" required placeholder="e.g. 0917 000 0000" autocomplete="tel" inputmode="tel" enterkeyhint="next" />
                 <x-ui.input label="City" name="city" required placeholder="City" autocomplete="address-level2" enterkeyhint="next" />
+            </div>
+            <div class="admin-form-grid">
                 <x-ui.input label="Country" name="country" required :value="old('country', 'Philippines')" placeholder="Country" autocomplete="country-name" enterkeyhint="next" />
             </div>
             <x-ui.textarea label="Address" name="address" rows="3" required placeholder="Street, barangay, province" autocomplete="street-address" />
@@ -32,3 +46,25 @@
         </div>
     </form>
 @endsection
+
+@push('page_scripts')
+    <script>
+        function initCustomerTypeToggle() {
+            var form = document.getElementById('customer-form');
+            if (!form) return;
+            var typeEl = form.querySelector('[name="customer_type"]');
+            var fields = form.querySelectorAll('[data-b2b-fields]');
+            var toggle = function () {
+                var isB2B = typeEl && typeEl.value === 'b2b';
+                fields.forEach(function (el) { el.classList.toggle('hidden', !isB2B); });
+            };
+            typeEl?.addEventListener('change', toggle);
+            toggle();
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initCustomerTypeToggle);
+        } else {
+            initCustomerTypeToggle();
+        }
+    </script>
+@endpush
