@@ -113,6 +113,7 @@ class PosCatalogTest extends TestCase
         $page = $this->actingAs($user)->get(route('app.pos.index'));
         $page->assertOk();
         $page->assertSee('Hidden Store');
+        $page->assertSee('"canVoidSales":true', false);
         $page->assertDontSee($token);
         $page->assertDontSee('syncToken');
         $this->assertStringContainsString('no-store', (string) $page->headers->get('Cache-Control'));
@@ -129,10 +130,12 @@ class PosCatalogTest extends TestCase
         $prewarm->assertDontSee('resume-secret');
         $prewarm->assertDontSee($token);
         $prewarm->assertDontSee('"syncToken"');
+        $prewarm->assertDontSee('"canVoidSales":true', false);
 
         $session = $this->getJson(route('app.pos.session'));
         $session->assertOk()
             ->assertJsonPath('syncToken', $token)
+            ->assertJsonPath('canVoidSales', true)
             ->assertJsonPath('user.id', $user->id);
         $this->assertStringContainsString('no-store', (string) $session->headers->get('Cache-Control'));
 

@@ -12,11 +12,6 @@ class SaleReturn extends Model
 
     protected $guarded = [];
 
-    public function sale()
-    {
-        return $this->belongsTo(\Modules\Sale\Entities\Sale::class, 'sale_id', 'id');
-    }
-
     public function saleReturnDetails() {
         return $this->hasMany(SaleReturnDetail::class, 'sale_return_id', 'id');
     }

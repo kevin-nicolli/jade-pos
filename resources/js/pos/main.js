@@ -66,6 +66,7 @@ const state = {
     },
     checkoutGuardUntil: 0,
     receipt: null,
+    canVoidSales: Boolean(config.canVoidSales),
     receiptVoidReason: '',
     receiptVoidError: null,
     importPreview: null,
@@ -871,6 +872,13 @@ function nextTabNumber() {
     return state.tabs.reduce((max, tab) => Math.max(max, Number(tab.number || 0)), 0) + 1;
 }
 
+function pricingSnapshotFor(tab) {
+    return Object.fromEntries(getLines(tab).map((line) => [line.lineId, {
+        price: line.calc.price,
+        sub_total: line.calc.sub_total,
+    }]));
+}
+
 async function parkActiveCart() {
     const tab = activeTab();
     if (!tab || tab.held) return;
@@ -879,10 +887,7 @@ async function parkActiveCart() {
         return;
     }
     const now = new Date().toISOString();
-    const pricingSnapshot = Object.fromEntries(getLines(tab).map((line) => [line.lineId, {
-        price: line.calc.price,
-        sub_total: line.calc.sub_total,
-    }]));
+    const pricingSnapshot = pricingSnapshotFor(tab);
     await db.carts.update(tab.id, {
         held: true,
         held_at: now,
@@ -928,9 +933,17 @@ async function resumeLatestHeldCart() {
     const pricingSnapshot = target.pricing_snapshot || null;
     const current = activeTab();
     const now = new Date().toISOString();
+    const currentSnapshot = current && current.id !== target.id && !current.held && (current.items || []).length
+        ? pricingSnapshotFor(current)
+        : null;
     await db.transaction('rw', db.carts, async () => {
         if (current && current.id !== target.id && !current.held && (current.items || []).length) {
-            await db.carts.update(current.id, { held: true, held_at: now, updated_at: now });
+            await db.carts.update(current.id, {
+                held: true,
+                held_at: now,
+                pricing_snapshot: currentSnapshot,
+                updated_at: now,
+            });
         }
         await db.carts.update(target.id, {
             held: false,
@@ -1179,12 +1192,24 @@ async function restoreLocalStockForSale(sale, timestamp) {
     }
 }
 
+function isSaleVoided(sale) {
+    return Boolean(sale?.voided_at || sale?.status === 'Void' || sale?.sync_status === 'voided');
+}
+
+async function setCanVoidSales(value, persist = true) {
+    state.canVoidSales = Boolean(value);
+    if (persist) await db.meta.put({ key: 'can_void_sales', value: state.canVoidSales });
+}
+
 async function voidReceiptSale() {
     const sale = state.receipt;
     if (!sale) return;
-    if (sale.voided_at || sale.status === 'Void') {
+    if (isSaleVoided(sale)) {
         showToast('Sale is already voided.', 'error');
         return;
+    }
+    if (!state.canVoidSales) {
+        throw new Error('Void requires delete sales permission.');
     }
     const reason = String(state.receiptVoidReason || '').trim();
     if (!reason) {
@@ -1202,6 +1227,10 @@ async function voidReceiptSale() {
         const sessionPayload = await fetchSessionPayload();
         if (!sessionPayload?.csrfToken) {
             throw new Error('Session expired. Sign in again to void this sale.');
+        }
+        if (!sessionPayload.canVoidSales) {
+            await setCanVoidSales(false);
+            throw new Error('Void requires delete sales permission.');
         }
         const base = String(config.appUrl || '/app/pos').replace(/\/+$/, '');
         const response = await fetch(`${base}/${encodeURIComponent(sale.server_id)}/void`, {
@@ -1228,7 +1257,9 @@ async function voidReceiptSale() {
         }
         await db.transaction('rw', db.sales, db.products, async () => {
             const fresh = await db.sales.get(sale.client_uuid);
-            if (fresh) await restoreLocalStockForSale(fresh, nowIso);
+            if (fresh && !isSaleVoided(fresh)) {
+                await restoreLocalStockForSale(fresh, nowIso);
+            }
             await db.sales.update(sale.client_uuid, {
                 status: 'Void',
                 payment_status: 'Void',
@@ -1255,7 +1286,7 @@ async function voidReceiptSale() {
 
     const fresh = await db.sales.get(sale.client_uuid);
     if (!fresh) throw new Error('Sale not found.');
-    if (fresh.voided_at || fresh.status === 'Void') return;
+    if (isSaleVoided(fresh)) return;
     await db.transaction('rw', db.sales, db.sync_queue, db.products, async () => {
         await db.sync_queue.delete(sale.client_uuid);
         await restoreLocalStockForSale(fresh, nowIso);
@@ -2045,7 +2076,7 @@ function openReceiptSheet(sale) {
 }
 
 function receiptSheetHtml(sale) {
-    const voided = Boolean(sale.voided_at || sale.status === 'Void');
+    const voided = isSaleVoided(sale);
     const syncStatus = sale.sync_status || 'queued';
     const syncLabel = voided ? 'Voided' : syncStatus === 'synced' ? 'Synced' : syncStatus === 'needs_review' ? 'Needs Review' : 'Queued (offline)';
     const syncClass = voided
@@ -2124,12 +2155,14 @@ function receiptSheetHtml(sale) {
 
         ${voided
             ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" data-testid="receipt-voided">Sale voided${sale.void_reason ? ` · ${fmt.escapeHtml(sale.void_reason)}` : ''}</div>`
-            : `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
-                <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments and utang reverse. Requires elevated permission.</div>
-                <input type="text" data-input="receipt-void-reason" data-testid="receipt-void-reason" class="pos-input" maxlength="1000" placeholder="Reason for void" value="${fmt.escapeHtml(state.receiptVoidReason || '')}">
-                ${state.receiptVoidError ? `<div class="text-xs font-semibold text-red-700" data-testid="receipt-void-error">${fmt.escapeHtml(state.receiptVoidError)}</div>` : ''}
-                <button type="button" data-action="receipt-void" data-testid="receipt-void" class="pos-btn-secondary h-12 w-full text-sm text-red-700">Void Sale</button>
-            </div>`}
+            : state.canVoidSales
+                ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
+                    <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments and utang reverse. Requires elevated permission.</div>
+                    <input type="text" data-input="receipt-void-reason" data-testid="receipt-void-reason" class="pos-input" maxlength="1000" placeholder="Reason for void" value="${fmt.escapeHtml(state.receiptVoidReason || '')}">
+                    ${state.receiptVoidError ? `<div class="text-xs font-semibold text-red-700" data-testid="receipt-void-error">${fmt.escapeHtml(state.receiptVoidError)}</div>` : ''}
+                    <button type="button" data-action="receipt-void" data-testid="receipt-void" class="pos-btn-secondary h-12 w-full text-sm text-red-700">Void Sale</button>
+                </div>`
+                : `<div class="mt-3 text-[11px] text-stone-500" data-testid="receipt-void-restricted">Void requires delete sales permission.</div>`}
 
         <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" data-action="receipt-print" data-testid="receipt-print" class="pos-btn-secondary h-14 text-sm">Print / Share</button>
@@ -3237,6 +3270,12 @@ async function boot() {
     mountShell();
     bindEvents();
     await db.open();
+    if (config.canVoidSales === null || config.canVoidSales === undefined) {
+        const storedCanVoid = await db.meta.get('can_void_sales');
+        await setCanVoidSales(storedCanVoid?.value, false);
+    } else {
+        await setCanVoidSales(config.canVoidSales);
+    }
     await ensureTabs();
     await reloadLocal();
     state.checkout.taxPercentage = defaultTaxRate();
@@ -3262,6 +3301,9 @@ async function boot() {
     if (navigator.onLine) {
         await sync.runSync();
         const sessionPayload = await fetchSessionPayload({ consume: true });
+        if (sessionPayload) {
+            await setCanVoidSales(sessionPayload.canVoidSales);
+        }
         resumedImport = await importResumedSale(sessionPayload?.resumedSale || config.resumedSale || null);
         await reloadLocal();
         if (resumedImport?.tabId) state.activeTabId = resumedImport.tabId;

@@ -18,7 +18,7 @@
             'label' => $customer->customer_name,
             'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
         ])->all();
-        $saleOptions = \Modules\Sale\Entities\Sale::orderByDesc('id')->limit(100)->get()
+        $saleOptions = \Modules\Sale\Entities\Sale::where('status', '!=', 'Void')->orderByDesc('id')->limit(100)->get()
             ->mapWithKeys(fn ($sale) => [$sale->id => $sale->reference . ' · ' . $sale->customer_name . ' · ' . format_currency($sale->total_amount)])
             ->all();
     @endphp

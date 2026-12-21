@@ -16,7 +16,7 @@ class UpdateSaleReturnRequest extends FormRequest
     {
         return [
             'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
-            'sale_id' => ['nullable', 'integer', Rule::exists('sales', 'id')->whereNull('deleted_at')],
+            'sale_id' => ['nullable', 'integer', Rule::exists('sales', 'id')->where(fn ($query) => $query->whereNull('deleted_at')->where('status', '!=', 'Void'))],
             'date' => ['required', 'date'],
             'reference' => ['required', 'string', 'max:255'],
             'tax_percentage' => ['required', 'integer', 'min:0', 'max:100'],
@@ -49,6 +49,13 @@ class UpdateSaleReturnRequest extends FormRequest
 
             if ($this->toCents($this->input('paid_amount')) > $this->toCents($this->input('total_amount'))) {
                 $validator->errors()->add('paid_amount', 'The paid amount must not be greater than the total amount.');
+            }
+
+            if ($this->filled('sale_id')) {
+                $sale = \Modules\Sale\Entities\Sale::find($this->input('sale_id'));
+                if ($sale && $sale->customer_id !== null && (int) $sale->customer_id !== (int) $this->input('customer_id')) {
+                    $validator->errors()->add('sale_id', 'The selected sale does not belong to the selected customer.');
+                }
             }
         });
     }

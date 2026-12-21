@@ -78,6 +78,7 @@ class PosController extends Controller
                 'scan_cooldown_ms' => Config::integer('pos.scanner.cooldown_ms', 1500),
             ],
             'resumedSale' => $resumedSale,
+            'canVoidSales' => $isPrewarmShell ? null : Gate::allows('delete_sales'),
             'version' => '1.0.0',
         ];
 
@@ -105,6 +106,7 @@ class PosController extends Controller
         return response()->json([
             'syncToken' => $user?->api_token,
             'csrfToken' => csrf_token(),
+            'canVoidSales' => Gate::allows('delete_sales'),
             'resumedSale' => $resumedSale,
             'user' => [
                 'id' => $user?->id,
@@ -270,16 +272,15 @@ class PosController extends Controller
     {
         abort_if(Gate::denies('create_pos_sales'), 403);
 
-        $sale = Sale::with('saleDetails.product')->findOrFail($id);
-
-        if ($sale->status !== 'On Hold') {
-            toast('Only held sales can be resumed.', 'error');
-            return redirect()->route('app.pos.held');
-        }
-
         $resumePayload = null;
 
-        DB::transaction(function () use ($sale, &$resumePayload) {
+        $resumed = DB::transaction(function () use ($id, &$resumePayload) {
+            $sale = Sale::with('saleDetails.product')->whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if ($sale->status !== 'On Hold') {
+                return false;
+            }
+
             $cart = Cart::instance('sale');
             $cart->destroy();
 
@@ -402,7 +403,14 @@ class PosController extends Controller
                 'reprice_warning' => $repriceWarning,
                 'items' => $payloadItems,
             ];
+
+            return true;
         });
+
+        if (!$resumed) {
+            toast('Only held sales can be resumed.', 'error');
+            return redirect()->route('app.pos.held');
+        }
 
         session()->put('pos_keep_cart', true);
         session()->put('pos_resume_payload', $resumePayload);
@@ -439,11 +447,13 @@ class PosController extends Controller
             }
 
             $previous = $sale->status;
-            $raw = DB::table('sales')->where('id', $sale->id)->first(['paid_amount', 'due_amount', 'change_amount']);
+            $reversedPaidCents = (int) $sale->getRawOriginal('paid_amount');
+            $reversedDueCents = (int) $sale->getRawOriginal('due_amount');
+            $reversedChangeCents = (int) $sale->getRawOriginal('change_amount');
             $reversedPaymentCents = 0;
             $payments = $sale->salePayments()->get();
             foreach ($payments as $payment) {
-                $reversedPaymentCents += (int) DB::table('sale_payments')->where('id', $payment->id)->value('amount');
+                $reversedPaymentCents += (int) $payment->getRawOriginal('amount');
                 $payment->delete();
             }
 
@@ -465,9 +475,9 @@ class PosController extends Controller
             $checkout->audit($sale, 'voided', $previous, 'Void', $reason, [
                 'reversed_payment_count' => $payments->count(),
                 'reversed_payment_cents' => $reversedPaymentCents,
-                'reversed_paid_cents' => (int) ($raw->paid_amount ?? 0),
-                'reversed_due_cents' => (int) ($raw->due_amount ?? 0),
-                'reversed_change_cents' => (int) ($raw->change_amount ?? 0),
+                'reversed_paid_cents' => $reversedPaidCents,
+                'reversed_due_cents' => $reversedDueCents,
+                'reversed_change_cents' => $reversedChangeCents,
             ]);
         });
 
@@ -511,14 +521,10 @@ class PosController extends Controller
             return false;
         }
 
-        $query = SaleReturn::whereNull('sale_id')
+        return SaleReturn::whereNull('sale_id')
+            ->where('customer_id', $sale->customer_id)
             ->where('date', '>=', (string) $sale->date)
-            ->whereHas('saleReturnDetails', fn ($details) => $details->whereIn('product_id', $productIds));
-
-        if ($sale->customer_id !== null) {
-            $query->where('customer_id', $sale->customer_id);
-        }
-
-        return $query->exists();
+            ->whereHas('saleReturnDetails', fn ($details) => $details->whereIn('product_id', $productIds))
+            ->exists();
     }
 }

@@ -174,9 +174,102 @@ class VoidReversalAndReturnGuardTest extends TestCase
         $cashier->givePermissionTo('create_pos_sales');
 
         $this->actingAs($cashier)
+            ->getJson(route('app.pos.session'))
+            ->assertOk()
+            ->assertJsonPath('canVoidSales', false);
+
+        $this->actingAs($cashier)
             ->post(route('app.pos.void', $sale->id), ['reason' => 'Not allowed'])
             ->assertStatus(403);
         $this->assertSame('Completed', $sale->fresh()->status);
+    }
+
+    public function test_void_legacy_guard_matches_customer_and_rejects_void_sale_links(): void
+    {
+        $this->actingAs($this->adminUser());
+        $customer = $this->createCustomer('Named Return Customer');
+        $product = $this->createProduct([
+            'product_price' => 100,
+            'product_quantity' => 10,
+            'product_unit' => 'pc',
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        $this->addCartItem('sale', $product, 1, 100.0);
+        $this->post(route('app.pos.store'), $this->salePayload([
+            'total_amount' => 100,
+            'paid_amount' => 100,
+        ]))->assertRedirect();
+        $sale = Sale::firstOrFail();
+        $this->assertNull($sale->customer_id);
+
+        // An unlinked return for another customer must not block a walk-in sale.
+        $this->addCartItem('sale_return', $product->fresh(), 1, 100.0);
+        $this->post(route('sale-returns.store'), [
+            'customer_id' => $customer->id,
+            'date' => now()->format('Y-m-d'),
+            'reference' => 'SR-LEGACY',
+            'tax_percentage' => 0,
+            'discount_percentage' => 0,
+            'shipping_amount' => 0,
+            'total_amount' => 100,
+            'paid_amount' => 0,
+            'status' => 'Pending',
+            'payment_method' => 'Cash',
+            'note' => null,
+        ])->assertRedirect(route('sale-returns.index'));
+
+        $this->from(route('sales.index'))
+            ->post(route('app.pos.void', $sale->id), ['reason' => 'Other customer return'])
+            ->assertRedirect(route('sales.index'));
+        $this->assertSame('Void', $sale->fresh()->status);
+
+        // A return cannot be linked to an already voided sale.
+        $this->addCartItem('sale_return', $product->fresh(), 1, 100.0);
+        $this->from(route('sale-returns.create'))
+            ->post(route('sale-returns.store'), [
+                'customer_id' => $customer->id,
+                'sale_id' => $sale->id,
+                'date' => now()->format('Y-m-d'),
+                'reference' => 'SR-VOID',
+                'tax_percentage' => 0,
+                'discount_percentage' => 0,
+                'shipping_amount' => 0,
+                'total_amount' => 100,
+                'paid_amount' => 0,
+                'status' => 'Pending',
+                'payment_method' => 'Cash',
+                'note' => null,
+            ])->assertSessionHasErrors('sale_id');
+
+        // A return cannot link to a sale that belongs to another customer.
+        $saleCustomer = $this->createCustomer('Sale Owner Customer');
+        $otherCustomer = $this->createCustomer('Other Return Customer');
+        $this->addCartItem('sale', $product->fresh(), 1, 100.0);
+        $this->post(route('app.pos.store'), $this->salePayload([
+            'customer_id' => $saleCustomer->id,
+            'total_amount' => 100,
+            'paid_amount' => 100,
+        ]))->assertRedirect();
+        $ownedSale = Sale::orderByDesc('id')->firstOrFail();
+
+        $this->addCartItem('sale_return', $product->fresh(), 1, 100.0);
+        $this->from(route('sale-returns.create'))
+            ->post(route('sale-returns.store'), [
+                'customer_id' => $otherCustomer->id,
+                'sale_id' => $ownedSale->id,
+                'date' => now()->format('Y-m-d'),
+                'reference' => 'SR-OTHER',
+                'tax_percentage' => 0,
+                'discount_percentage' => 0,
+                'shipping_amount' => 0,
+                'total_amount' => 100,
+                'paid_amount' => 0,
+                'status' => 'Pending',
+                'payment_method' => 'Cash',
+                'note' => null,
+            ])->assertSessionHasErrors('sale_id');
     }
 
     public function test_hold_saves_channel_and_resume_preserves_stored_price_with_reprice_warning(): void
