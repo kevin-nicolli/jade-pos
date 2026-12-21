@@ -2606,6 +2606,7 @@ function registerServiceWorker() {
         try {
             const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
             window.__JADE_POS_SW_REG__ = reg;
+            reg.update().catch(() => {});
 
             const showBanner = (worker) => {
                 if (!worker || !navigator.serviceWorker.controller) return;

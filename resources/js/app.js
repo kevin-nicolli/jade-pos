@@ -8,6 +8,21 @@ const ready = (fn) => {
     }
 };
 
+function refreshPosServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+
+    navigator.serviceWorker.getRegistrations()
+        .then((registrations) => Promise.all(registrations.map(async (registration) => {
+            try {
+                await registration.update();
+            } catch {
+                // Ignore offline or server errors.
+            }
+            registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        })))
+        .catch(() => {});
+}
+
 function initSidebar() {
     const body = document.body;
     const sidebar = document.querySelector('[data-admin-sidebar]');
@@ -1835,6 +1850,7 @@ function initProductSearchKeyboard() {
 }
 
 ready(() => {
+    refreshPosServiceWorker();
     initSidebar();
     initToasts();
     initConfirmModal();

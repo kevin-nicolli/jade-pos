@@ -70,7 +70,7 @@ export default defineConfig({
                 cleanupOutdatedCaches: true,
                 inlineWorkboxRuntime: true,
                 clientsClaim: true,
-                skipWaiting: false,
+                skipWaiting: true,
                 // Fetch the neutral shell URL so prefetching never follows the auth redirect to /login.
                 // Only fall back for /app/pos itself; /app/pos/held must remain a server-rendered page.
                 navigateFallback: '/app/pos?shell=1',
