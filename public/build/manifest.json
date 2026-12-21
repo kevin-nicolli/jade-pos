@@ -1,17 +1,63 @@
 {
-  "resources/js/app.js": {
-    "file": "assets/app-f795383a.js",
+  "_auto-fWO-G7RE.js": {
+    "file": "assets/auto-fWO-G7RE.js",
+    "name": "auto"
+  },
+  "resources/css/pos.css": {
+    "file": "assets/pos-nHlEwUqh.css",
+    "name": "pos",
+    "names": [
+      "pos.css"
+    ],
+    "src": "resources/css/pos.css",
+    "isEntry": true
+  },
+  "resources/js/analytics-workspace.js": {
+    "file": "assets/analytics-workspace-BHAzToxt.js",
+    "name": "analytics-workspace",
+    "src": "resources/js/analytics-workspace.js",
     "isEntry": true,
-    "src": "resources/js/app.js"
+    "imports": [
+      "_auto-fWO-G7RE.js"
+    ]
+  },
+  "resources/js/analytics.js": {
+    "file": "assets/analytics-5byLwTdj.js",
+    "name": "analytics",
+    "src": "resources/js/analytics.js",
+    "isEntry": true,
+    "imports": [
+      "_auto-fWO-G7RE.js"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-H2bBpo0R.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true
   },
   "resources/js/chart-config.js": {
-    "file": "assets/chart-config-5c99e0a8.js",
+    "file": "assets/chart-config-Dabre9uf.js",
+    "name": "chart-config",
+    "src": "resources/js/chart-config.js",
     "isEntry": true,
-    "src": "resources/js/chart-config.js"
+    "imports": [
+      "_auto-fWO-G7RE.js"
+    ]
+  },
+  "resources/js/pos/main.js": {
+    "file": "assets/main-B9sDg1O_.js",
+    "name": "main",
+    "src": "resources/js/pos/main.js",
+    "isEntry": true
   },
   "resources/sass/app.scss": {
-    "file": "assets/app-f16b9b9f.css",
-    "isEntry": true,
-    "src": "resources/sass/app.scss"
+    "file": "assets/app-Dny7ZyNJ.css",
+    "name": "app",
+    "names": [
+      "app.css"
+    ],
+    "src": "resources/sass/app.scss",
+    "isEntry": true
   }
 }

@@ -16,7 +16,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\People\Entities\Customer;
-use Modules\Product\Entities\Category;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SalePayment;
 use Modules\Sale\Http\Requests\StorePosSaleRequest;
@@ -30,6 +29,7 @@ class PosController extends Controller
         // Workbox precaches this neutral shell so a logged-out SW update cannot cache the login page.
         $isPrewarmShell = (string) $request->query('shell') === '1';
         $resumedSale = null;
+        $setting = null;
 
         if (!$isPrewarmShell) {
             if (!$request->user()) {
@@ -42,11 +42,9 @@ class PosController extends Controller
             }
 
             $resumedSale = session()->get('pos_resume_payload');
-            Customer::all();
-            Category::all();
+            $setting = Setting::with('currency')->first();
         }
 
-        $setting = Setting::with('currency')->first();
         $currency = $setting?->currency;
 
         $posConfig = [
@@ -83,7 +81,12 @@ class PosController extends Controller
             'version' => '1.0.0',
         ];
 
-        return view('sale::pos.pwa', compact('posConfig'));
+        $response = response()->view('sale::pos.pwa', compact('posConfig'));
+        if (!$isPrewarmShell) {
+            $response->header('Cache-Control', 'no-store, private');
+        }
+
+        return $response;
     }
 
     public function session(Request $request)

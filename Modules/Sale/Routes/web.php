@@ -11,10 +11,14 @@
 |
 */
 
+// POS shell is user-neutral and can be precached without a session.
+// PosController enforces login/permission for normal requests.
+Route::get('/app/pos', 'PosController@index')->name('app.pos.index');
+
 Route::group(['middleware' => 'auth'], function () {
 
     //POS
-    Route::get('/app/pos', 'PosController@index')->name('app.pos.index');
+    Route::get('/app/pos/session', 'PosController@session')->name('app.pos.session');
     Route::post('/app/pos', 'PosController@store')->name('app.pos.store');
     Route::post('/app/pos/hold', 'PosController@hold')->name('app.pos.hold');
     Route::get('/app/pos/held', 'PosController@held')->name('app.pos.held');

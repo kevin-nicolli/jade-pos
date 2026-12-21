@@ -6,6 +6,7 @@ use App\Livewire\Pos\ProductList;
 use App\Livewire\SearchProduct;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Modules\Product\Entities\Category;
 use Tests\Support\InteractsWithPos;
@@ -97,5 +98,55 @@ class PosCatalogTest extends TestCase
         $this->get(route('app.pos.index'))
             ->assertOk()
             ->assertSee('POS');
+    }
+
+    public function test_pos_shell_does_not_embed_sync_token_and_session_endpoint_is_uncached(): void
+    {
+        $user = $this->adminUser();
+        $token = str_repeat('a', 60);
+        $user->forceFill(['api_token' => $token])->save();
+        $this->settings()->update([
+            'company_name' => 'Hidden Store',
+            'company_address' => 'Hidden Address',
+        ]);
+
+        $page = $this->actingAs($user)->get(route('app.pos.index'));
+        $page->assertOk();
+        $page->assertSee('Hidden Store');
+        $page->assertDontSee($token);
+        $page->assertDontSee('syncToken');
+        $this->assertStringContainsString('no-store', (string) $page->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $page->headers->get('Cache-Control'));
+
+        // The public precache URL returns a neutral shell without store or session data.
+        $prewarm = $this->withSession(['pos_resume_payload' => ['secret' => 'resume-secret']])
+            ->actingAs($user)
+            ->get(route('app.pos.index') . '?shell=1');
+        $prewarm->assertOk();
+        $prewarm->assertSee('Jade POS');
+        $prewarm->assertDontSee('Hidden Store');
+        $prewarm->assertDontSee('Hidden Address');
+        $prewarm->assertDontSee('resume-secret');
+        $prewarm->assertDontSee($token);
+        $prewarm->assertDontSee('"syncToken"');
+
+        $session = $this->getJson(route('app.pos.session'));
+        $session->assertOk()
+            ->assertJsonPath('syncToken', $token)
+            ->assertJsonPath('user.id', $user->id);
+        $this->assertStringContainsString('no-store', (string) $session->headers->get('Cache-Control'));
+
+        // A user without an API token gets one on demand from the session endpoint.
+        $user->forceFill(['api_token' => null])->save();
+        $fresh = $this->getJson(route('app.pos.session'))->assertOk();
+        $this->assertNotEmpty($fresh->json('syncToken'));
+
+        Auth::logout();
+        $this->get(route('app.pos.index'))->assertRedirect(route('login'));
+        $guestShell = $this->get(route('app.pos.index') . '?shell=1');
+        $guestShell->assertOk();
+        $guestShell->assertDontSee('Hidden Store');
+        $guestShell->assertDontSee($token);
+        $this->getJson(route('app.pos.session'))->assertStatus(401);
     }
 }

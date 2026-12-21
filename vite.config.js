@@ -71,10 +71,12 @@ export default defineConfig({
                 inlineWorkboxRuntime: true,
                 clientsClaim: true,
                 skipWaiting: false,
-                navigateFallback: '/app/pos',
-                navigateFallbackAllowlist: [/^\/app\/pos(\/.*)?$/],
+                // Fetch the neutral shell URL so prefetching never follows the auth redirect to /login.
+                // Only fall back for /app/pos itself; /app/pos/held must remain a server-rendered page.
+                navigateFallback: '/app/pos?shell=1',
+                navigateFallbackAllowlist: [/^\/app\/pos\/?$/],
                 additionalManifestEntries: [
-                    { url: '/app/pos', revision: buildRevision },
+                    { url: '/app/pos?shell=1', revision: buildRevision },
                     { url: '/images/fallback_product_image.png', revision: '1' },
                     { url: '/icons/icon-192.png', revision: '1' },
                     { url: '/icons/icon-512.png', revision: '1' },
