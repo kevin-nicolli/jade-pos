@@ -2,18 +2,18 @@
 
 namespace App\Livewire\Reports;
 
+use App\Support\Validation\ValidationOptions;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Modules\People\Entities\Customer;
-use Modules\People\Entities\Supplier;
 use Modules\Purchase\Entities\PurchasePayment;
 use Modules\PurchasesReturn\Entities\PurchaseReturnPayment;
+use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SalePayment;
 use Modules\SalesReturn\Entities\SaleReturnPayment;
 
 class PaymentsReport extends Component
 {
-
     use WithPagination;
 
     protected $paginationTheme = 'bootstrap';
@@ -22,59 +22,85 @@ class PaymentsReport extends Component
     public $end_date;
     public $payments;
     public $payment_method;
-
-    protected $rules = [
-        'start_date' => 'required|date|before:end_date',
-        'end_date'   => 'required|date|after:start_date',
-        'payments'   => 'required|string'
-    ];
+    public $channel = 'all';
     protected $query;
 
-    public function mount() {
-        $this->start_date = today()->subDays(30)->format('Y-m-d');
+    protected function rules(): array
+    {
+        return [
+            'start_date' => 'required|date|before_or_equal:end_date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+            'payments' => 'required|string|in:sale,sale_return,purchase,purchase_return',
+            'payment_method' => ['nullable', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
+            'channel' => ['nullable', 'string', 'in:all,b2c,b2b'],
+        ];
+    }
+
+    public function mount()
+    {
+        $this->start_date = today()->subDays(29)->format('Y-m-d');
         $this->end_date = today()->format('Y-m-d');
         $this->payments = '';
+        $this->payment_method = '';
+        $this->channel = 'all';
         $this->query = null;
     }
 
-    public function render() {
+    public function render()
+    {
         $this->getQuery();
+        $channel = Sale::normalizeChannel($this->channel);
 
         return view('livewire.reports.payments-report', [
             'information' => $this->query ? $this->query->orderBy('date', 'desc')
-                ->when($this->start_date, function ($query) {
-                    return $query->whereDate('date', '>=', $this->start_date);
-                })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
+                ->whereBetween('date', [$this->start_date, $this->end_date])
                 ->when($this->payment_method, function ($query) {
                     return $query->where('payment_method', $this->payment_method);
                 })
-                ->paginate(10) : collect()
+                ->when($channel !== 'all', function ($query) use ($channel) {
+                    if ($this->payments === 'sale') {
+                        return $query->whereHas('sale', fn ($sale) => $sale->forChannel($channel));
+                    }
+                    if ($this->payments === 'sale_return') {
+                        return $query->whereHas('saleReturn', fn ($return) => $return->forChannel($channel));
+                    }
+
+                    // Purchase payments are store-wide and appear only under All Channels.
+                    return $query->whereRaw('1 = 0');
+                })
+                ->paginate(10) : collect(),
+            'paymentMethods' => ValidationOptions::PAYMENT_METHODS,
         ]);
     }
 
-    public function generateReport() {
+    public function generateReport()
+    {
         $this->validate();
-        $this->render();
     }
 
-    public function updatedPayments($value) {
+    public function updatedPayments($value)
+    {
         $this->resetPage();
     }
 
-    public function getQuery() {
-        if ($this->payments == 'sale') {
-            $this->query = SalePayment::query()->with('sale');
-        } elseif ($this->payments == 'sale_return') {
-            $this->query = SaleReturnPayment::query()->with('saleReturn');
-        } elseif ($this->payments == 'purchase') {
-            $this->query = PurchasePayment::query()->with('purchase');
-        } elseif ($this->payments == 'purchase_return') {
-            $this->query = PurchaseReturnPayment::query()->with('purchaseReturn');
-        } else {
-            $this->query = null;
-        }
+    public function updatedPaymentMethod($value)
+    {
+        $this->resetPage();
+    }
+
+    public function updatedChannel($value)
+    {
+        $this->resetPage();
+    }
+
+    public function getQuery()
+    {
+        $this->query = match ($this->payments) {
+            'sale' => SalePayment::query()->with('sale'),
+            'sale_return' => SaleReturnPayment::query()->with('saleReturn'),
+            'purchase' => PurchasePayment::query()->with('purchase'),
+            'purchase_return' => PurchaseReturnPayment::query()->with('purchaseReturn'),
+            default => null,
+        };
     }
 }

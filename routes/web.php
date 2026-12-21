@@ -52,5 +52,44 @@ Route::group(['middleware' => 'auth'], function () {
 
     Route::get('/payment-flow/chart-data', 'DashboardController@paymentChart')
         ->name('payment-flow.chart');
+
+    Route::get('/analytics/overview', 'AnalyticsController@overview')
+        ->name('analytics.overview');
+
+    Route::get('/analytics/kpis', 'AnalyticsController@kpis')
+        ->name('analytics.kpis');
+
+    Route::get('/analytics/timeseries', 'AnalyticsController@timeseries')
+        ->name('analytics.timeseries');
+
+    Route::get('/analytics/breakdown', 'AnalyticsController@breakdown')
+        ->name('analytics.breakdown');
+
+    Route::get('/analytics/payments', 'AnalyticsController@payments')
+        ->name('analytics.payments');
+
+    Route::get('/analytics/peak', 'AnalyticsController@peak')
+        ->name('analytics.peak');
+
+    Route::get('/analytics/products', 'AnalyticsController@products')
+        ->name('analytics.products');
+
+    Route::get('/analytics/exceptions', 'AnalyticsController@exceptions')
+        ->name('analytics.exceptions');
+
+    Route::get('/analytics/ai-summary', 'AnalyticsController@insights')
+        ->name('analytics.insights');
+
+    Route::post('/analytics/ai-summary', 'AnalyticsController@regenerateInsights')
+        ->name('analytics.insights.regenerate');
+
+    Route::post('/analytics/ask', 'AnalyticsController@ask')
+        ->name('analytics.ask');
+
+    Route::post('/analytics/pin', 'AnalyticsController@pin')
+        ->name('analytics.pin');
+
+    Route::delete('/analytics/pin', 'AnalyticsController@unpin')
+        ->name('analytics.unpin');
 });
 

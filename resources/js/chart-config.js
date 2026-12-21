@@ -14,8 +14,19 @@ function formatMoney(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-async function fetchJson(url) {
-    const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
+function withChannel(url, channel) {
+    if (!channel || channel === 'all') return url;
+    try {
+        const target = new URL(url, window.location.origin);
+        target.searchParams.set('channel', channel);
+        return target.toString();
+    } catch (error) {
+        return url;
+    }
+}
+
+async function fetchJson(url, channel = 'all') {
+    const response = await fetch(withChannel(url, channel), { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
     if (!response.ok) throw new Error('Chart data request failed');
     return response.json();
 }
@@ -43,10 +54,11 @@ function init() {
     const root = document.querySelector('[data-dashboard-charts]');
     if (!root) return;
     Chart.defaults.font.family = 'inherit';
+    const channel = root.dataset.channel || 'all';
 
     const salesCanvas = document.getElementById('salesPurchasesChart');
     if (salesCanvas && root.dataset.salesPurchasesUrl) {
-        fetchJson(root.dataset.salesPurchasesUrl).then((response) => {
+        fetchJson(root.dataset.salesPurchasesUrl, channel).then((response) => {
             const sales = response.sales || {};
             const purchases = response.purchases || {};
             const expenses = response.expenses || {};
@@ -67,7 +79,7 @@ function init() {
 
     const overviewCanvas = document.getElementById('currentMonthChart');
     if (overviewCanvas && root.dataset.currentMonthUrl) {
-        fetchJson(root.dataset.currentMonthUrl).then((response) => {
+        fetchJson(root.dataset.currentMonthUrl, channel).then((response) => {
             new Chart(overviewCanvas, {
                 type: 'doughnut',
                 data: {
@@ -94,7 +106,7 @@ function init() {
 
     const paymentCanvas = document.getElementById('paymentChart');
     if (paymentCanvas && root.dataset.paymentFlowUrl) {
-        fetchJson(root.dataset.paymentFlowUrl).then((response) => {
+        fetchJson(root.dataset.paymentFlowUrl, channel).then((response) => {
             const base = chartBaseOptions();
             base.scales = { ...base.scales, y: { ...base.scales.y, beginAtZero: true } };
             new Chart(paymentCanvas, {

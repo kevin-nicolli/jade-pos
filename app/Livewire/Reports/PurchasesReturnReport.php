@@ -5,6 +5,7 @@ namespace App\Livewire\Reports;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Modules\PurchasesReturn\Entities\PurchaseReturn;
+use Modules\Sale\Entities\Sale;
 
 class PurchasesReturnReport extends Component
 {
@@ -20,24 +21,30 @@ class PurchasesReturnReport extends Component
     public $supplier_id;
     public $purchase_return_status;
     public $payment_status;
+    public $channel = 'all';
 
     protected $rules = [
-        'start_date' => 'required|date|before:end_date',
-        'end_date'   => 'required|date|after:start_date',
+        'start_date' => 'required|date|before_or_equal:end_date',
+        'end_date'   => 'required|date|after_or_equal:start_date',
     ];
 
     public function mount($suppliers) {
         $this->suppliers = $suppliers;
-        $this->start_date = today()->subDays(30)->format('Y-m-d');
+        $this->start_date = today()->subDays(29)->format('Y-m-d');
         $this->end_date = today()->format('Y-m-d');
         $this->supplier_id = '';
         $this->purchase_return_status = '';
         $this->payment_status = '';
+        $this->channel = 'all';
     }
 
     public function render() {
-        $purchase_returns = PurchaseReturn::whereDate('date', '>=', $this->start_date)
-            ->whereDate('date', '<=', $this->end_date)
+        $channel = Sale::normalizeChannel($this->channel);
+        $purchase_returns = PurchaseReturn::whereBetween('date', [$this->start_date, $this->end_date])
+            ->when($channel !== 'all', function ($query) {
+                // Purchase returns are store-wide and appear only under All Channels.
+                return $query->whereRaw('1 = 0');
+            })
             ->when($this->supplier_id, function ($query) {
                 return $query->where('supplier_id', $this->supplier_id);
             })
@@ -56,6 +63,5 @@ class PurchasesReturnReport extends Component
 
     public function generateReport() {
         $this->validate();
-        $this->render();
     }
 }

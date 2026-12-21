@@ -7,11 +7,19 @@ use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Modules\Sale\Entities\Sale;
 use Throwable;
 
 /**
  * Read-only analytics queries. Every public method returns aggregated metrics only.
  * Customer records, notes, credentials and other PII are never selected.
+ *
+ * Channel policy: a sale is B2B when sale_channel is b2b or any line is wholesale.
+ * Returns, COGS and sale payments follow the parent sale. Store-wide costs without
+ * a channel (expenses, purchases, purchase returns, purchase payments, purchase
+ * return payments) are allocated in summaries by gross sales share so
+ * B2C + B2B always equals All. Transaction lists show those shared records only
+ * under All Channels.
  */
 class AnalyticsService
 {
@@ -40,10 +48,7 @@ class AnalyticsService
     public function resolveRange(string $preset = '30d', ?string $startDate = null, ?string $endDate = null, string $channel = 'all'): array
     {
         $preset = $preset !== '' ? $preset : '30d';
-        $channel = strtolower(trim($channel));
-        if (!in_array($channel, ['all', 'b2c', 'b2b'], true)) {
-            $channel = 'all';
-        }
+        $channel = Sale::normalizeChannel($channel);
         $today = CarbonImmutable::today();
 
         switch ($preset) {
@@ -193,14 +198,14 @@ class AnalyticsService
                     ->selectRaw('date as bucket, SUM(total_amount) as value')
                     ->groupBy('date')
                     ->pluck('value', 'bucket'),
-                'returns' => DB::table('sale_returns')
+                'returns' => $this->applySaleReturnChannel(DB::table('sale_returns')
                     ->whereNull('deleted_at')
                     ->where('status', 'Completed')
-                    ->whereBetween('date', $dateRange)
+                    ->whereBetween('date', $dateRange), $range)
                     ->selectRaw('date as bucket, SUM(total_amount) as value')
                     ->groupBy('date')
                     ->pluck('value', 'bucket'),
-                'cogs' => $this->applyDetailChannel(DB::table('sale_details')
+                'cogs' => $this->applySaleChannel(DB::table('sale_details')
                     ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                     ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
                     ->whereNull('sales.deleted_at')
@@ -209,7 +214,7 @@ class AnalyticsService
                     ->selectRaw('sales.date as bucket, SUM(' . self::BASE_QTY_SQL . ' * COALESCE(sale_details.unit_cost, products.product_cost, 0)) as value')
                     ->groupBy('sales.date')
                     ->pluck('value', 'bucket'),
-                'return_cogs' => $this->completedSaleReturnCogsByDate($dateRange),
+                'return_cogs' => $this->completedSaleReturnCogsByDate($dateRange, $range),
                 'expenses' => DB::table('expenses')
                     ->whereNull('deleted_at')
                     ->whereBetween('date', $dateRange)
@@ -232,11 +237,17 @@ class AnalyticsService
                     ->pluck('value', 'bucket'),
             ];
 
+            $dailyShares = $this->dailyChannelShares($dateRange);
+            $sharedFields = ['expenses', 'purchases', 'purchase_returns'];
             foreach ($dateAggregates as $field => $rows) {
                 foreach ($rows as $date => $value) {
                     $key = substr((string) $date, 0, 10);
                     if (isset($daily[$key])) {
-                        $daily[$key][$field] += (float) $value;
+                        $amount = (float) $value;
+                        if (in_array($field, $sharedFields, true)) {
+                            $amount = $this->allocateSharedForDay($amount, $key, $range, $dailyShares);
+                        }
+                        $daily[$key][$field] += $amount;
                     }
                 }
             }
@@ -361,7 +372,7 @@ class AnalyticsService
         }
 
         return $this->remember('breakdown_' . $dimension, $range, [], function () use ($range, $dimension) {
-            $query = $this->applyDetailChannel(DB::table('sale_details')
+            $query = $this->applySaleChannel(DB::table('sale_details')
                 ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                 ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
                 ->whereNull('sales.deleted_at')
@@ -418,8 +429,8 @@ class AnalyticsService
     public function channelBreakdown(array $range): array
     {
         return $this->remember('breakdown_channel', $range, [], function () use ($range) {
-            $channelExpr = "CASE WHEN COALESCE(sales.sale_channel, 'b2c') = 'b2b' OR COALESCE(sale_details.is_wholesale, 0) = 1 THEN 1 ELSE 0 END";
-            $raw = $this->applyDetailChannel(DB::table('sale_details')
+            $channelExpr = 'CASE WHEN ' . Sale::b2bConditionSql() . ' THEN 1 ELSE 0 END';
+            $raw = $this->applySaleChannel(DB::table('sale_details')
                 ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                 ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
                 ->whereNull('sales.deleted_at')
@@ -663,7 +674,7 @@ class AnalyticsService
         }
 
         return $this->remember('top_products', $range, ['metric' => $metric, 'limit' => $limit], function () use ($range, $metric, $limit) {
-            $rows = $this->applyDetailChannel(DB::table('sale_details')
+            $rows = $this->applySaleChannel(DB::table('sale_details')
                 ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                 ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
                 ->whereNull('sales.deleted_at')
@@ -717,7 +728,7 @@ class AnalyticsService
             $end = CarbonImmutable::parse($range['end_date'])->startOfDay();
             $windowStart = $end->subDays(29);
 
-            $lastSales = $this->applyDetailChannel(DB::table('sale_details')
+            $lastSales = $this->applySaleChannel(DB::table('sale_details')
                 ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                 ->whereNull('sales.deleted_at')
                 ->where('sales.status', 'Completed'), $range)
@@ -843,19 +854,22 @@ class AnalyticsService
                 ->selectRaw('COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount_cents')
                 ->first();
 
-            $saleReturns = DB::table('sale_returns')
+            $saleReturns = $this->applySaleReturnChannel(DB::table('sale_returns')
                 ->whereNull('deleted_at')
                 ->where('status', 'Completed')
-                ->whereBetween('date', $dateRange)
+                ->whereBetween('date', $dateRange), $range)
                 ->selectRaw('COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount_cents')
                 ->first();
 
-            $purchaseReturns = DB::table('purchase_returns')
+            $purchaseReturnRow = DB::table('purchase_returns')
                 ->whereNull('deleted_at')
                 ->where('status', 'Completed')
                 ->whereBetween('date', $dateRange)
                 ->selectRaw('COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount_cents')
                 ->first();
+            $shareState = $this->channelShareState($dateRange, (string) ($range['channel'] ?? 'all'));
+            $purchaseReturnCount = $this->allocateSharedCount((int) ($purchaseReturnRow->count ?? 0), $shareState);
+            $purchaseReturnAmount = $this->allocateSharedCents((float) ($purchaseReturnRow->amount_cents ?? 0), $shareState);
 
             $adjustmentCount = (int) DB::table('adjustments')
                 ->whereNull('deleted_at')
@@ -875,7 +889,7 @@ class AnalyticsService
                 ->whereBetween('date', $dateRange), $range)
                 ->sum('discount_amount');
 
-            $lineDiscountCents = (float) $this->applyDetailChannel(DB::table('sale_details')
+            $lineDiscountCents = (float) $this->applySaleChannel(DB::table('sale_details')
                 ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
                 ->whereNull('sales.deleted_at')
                 ->where('sales.status', 'Completed')
@@ -911,8 +925,8 @@ class AnalyticsService
                     'amount' => $this->cents($saleReturns->amount_cents ?? 0),
                 ],
                 'purchase_returns' => [
-                    'count' => (int) ($purchaseReturns->count ?? 0),
-                    'amount' => $this->cents($purchaseReturns->amount_cents ?? 0),
+                    'count' => $purchaseReturnCount,
+                    'amount' => $this->cents($purchaseReturnAmount),
                 ],
                 'adjustments' => [
                     'count' => $adjustmentCount,
@@ -941,15 +955,21 @@ class AnalyticsService
         return $this->remember('cash_summary', $range, [], function () use ($range) {
             $dateRange = [$range['start_date'], $range['end_date']];
 
+            $shareState = $this->channelShareState($dateRange, (string) ($range['channel'] ?? 'all'));
+
             $salePaymentQuery = DB::table('sale_payments')
                 ->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
                 ->whereNull('sale_payments.deleted_at')
                 ->whereBetween('sale_payments.date', $dateRange);
             $salePayments = (float) $this->applySaleChannel($salePaymentQuery, $range)->sum('sale_payments.amount');
-            $purchaseReturnPayments = (float) DB::table('purchase_return_payments')->whereBetween('date', $dateRange)->sum('amount');
-            $purchasePayments = (float) DB::table('purchase_payments')->whereBetween('date', $dateRange)->sum('amount');
-            $saleReturnPayments = (float) DB::table('sale_return_payments')->whereBetween('date', $dateRange)->sum('amount');
-            $expenses = (float) DB::table('expenses')->whereNull('deleted_at')->whereBetween('date', $dateRange)->sum('amount');
+            $purchaseReturnPayments = $this->allocateSharedCents((float) DB::table('purchase_return_payments')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
+            $purchasePayments = $this->allocateSharedCents((float) DB::table('purchase_payments')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
+            $saleReturnPaymentQuery = DB::table('sale_return_payments')
+                ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_payments.sale_return_id')
+                ->whereNull('sale_returns.deleted_at')
+                ->whereBetween('sale_return_payments.date', $dateRange);
+            $saleReturnPayments = (float) $this->applySaleReturnChannel($saleReturnPaymentQuery, $range)->sum('sale_return_payments.amount');
+            $expenses = $this->allocateSharedCents((float) DB::table('expenses')->whereNull('deleted_at')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
 
             $cashInCents = $salePayments + $purchaseReturnPayments;
             $cashOutCents = $purchasePayments + $saleReturnPayments + $expenses;
@@ -959,16 +979,16 @@ class AnalyticsService
                 ->where('status', 'Completed')
                 ->whereBetween('date', $dateRange), $range)
                 ->sum('total_amount');
-            $purchasesCents = (float) DB::table('purchases')
+            $purchasesCents = $this->allocateSharedCents((float) DB::table('purchases')
                 ->whereNull('deleted_at')
                 ->where('status', 'Completed')
                 ->whereBetween('date', $dateRange)
-                ->sum('total_amount');
-            $purchaseReturnTotalCents = (float) DB::table('purchase_returns')
+                ->sum('total_amount'), $shareState);
+            $purchaseReturnTotalCents = $this->allocateSharedCents((float) DB::table('purchase_returns')
                 ->whereNull('deleted_at')
                 ->where('status', 'Completed')
                 ->whereBetween('date', $dateRange)
-                ->sum('total_amount');
+                ->sum('total_amount'), $shareState);
 
             return [
                 'cash_in' => $this->cents($cashInCents),
@@ -1002,10 +1022,11 @@ class AnalyticsService
             $totals = $this->periodTotals($range['start_date'], $range['end_date'], $range);
             $cash = $this->cashSummary($range);
 
+            $shareState = $this->channelShareState($dateRange, (string) ($range['channel'] ?? 'all'));
             $salesCount = (int) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
-            $purchasesCount = (int) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count();
-            $saleReturnsCount = (int) DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count();
-            $purchaseReturnsCount = (int) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count();
+            $purchasesCount = $this->allocateSharedCount((int) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count(), $shareState);
+            $saleReturnsCount = (int) $this->applySaleReturnChannel(DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
+            $purchaseReturnsCount = $this->allocateSharedCount((int) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count(), $shareState);
 
             return [
                 'range' => $this->rangeForResponse($range),
@@ -1091,14 +1112,16 @@ class AnalyticsService
     {
         $dateRange = [$startDate, $endDate];
 
+        $shareState = $this->channelShareState($dateRange, (string) ($range['channel'] ?? 'all'));
+
         $salesCents = (float) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->sum('total_amount');
-        $saleReturnCents = (float) DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount');
-        $purchasesCents = (float) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount');
-        $purchaseReturnCents = (float) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount');
-        $expensesCents = (float) DB::table('expenses')->whereNull('deleted_at')->whereBetween('date', $dateRange)->sum('amount');
+        $saleReturnCents = (float) $this->applySaleReturnChannel(DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->sum('total_amount');
+        $purchasesCents = $this->allocateSharedCents((float) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount'), $shareState);
+        $purchaseReturnCents = $this->allocateSharedCents((float) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount'), $shareState);
+        $expensesCents = $this->allocateSharedCents((float) DB::table('expenses')->whereNull('deleted_at')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
         $transactions = (int) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
 
-        $grossCogsCents = (float) $this->applyDetailChannel(DB::table('sale_details')
+        $grossCogsCents = (float) $this->applySaleChannel(DB::table('sale_details')
             ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
             ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
             ->whereNull('sales.deleted_at')
@@ -1106,7 +1129,7 @@ class AnalyticsService
             ->whereBetween('sales.date', $dateRange), $range)
             ->selectRaw('COALESCE(SUM(' . self::BASE_QTY_SQL . ' * COALESCE(sale_details.unit_cost, products.product_cost, 0)), 0) as total')
             ->value('total');
-        $cogsCents = $grossCogsCents - $this->completedSaleReturnCogsTotal($dateRange);
+        $cogsCents = $grossCogsCents - $this->completedSaleReturnCogsTotal($dateRange, $range);
         $netPurchasesCents = $purchasesCents - $purchaseReturnCents;
 
         $revenueCents = $salesCents - $saleReturnCents;
@@ -1136,9 +1159,9 @@ class AnalyticsService
         return '(' . self::BASE_QTY_SQL . " - COALESCE((SELECT SUM(CASE WHEN srd.base_quantity > 0 THEN srd.base_quantity ELSE srd.quantity END) FROM sale_return_details srd INNER JOIN sale_returns sr ON sr.id = srd.sale_return_id WHERE srd.sale_detail_id = sale_details.id AND sr.deleted_at IS NULL AND sr.status = 'Completed'), 0))";
     }
 
-    private function completedSaleReturnCogsQuery(array $dateRange)
+    private function completedSaleReturnCogsQuery(array $dateRange, array $range)
     {
-        return DB::table('sale_return_details')
+        $query = DB::table('sale_return_details')
             ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_details.sale_return_id')
             ->leftJoin('sale_details as linked_sale_details', 'linked_sale_details.id', '=', 'sale_return_details.sale_detail_id')
             ->leftJoin('products as return_products', function ($join) {
@@ -1147,22 +1170,28 @@ class AnalyticsService
             ->whereNull('sale_returns.deleted_at')
             ->where('sale_returns.status', 'Completed')
             ->whereBetween('sale_returns.date', $dateRange);
+
+        return $this->applySaleReturnChannel(
+            $query,
+            $range,
+            'COALESCE(sale_returns.sale_id, linked_sale_details.sale_id)'
+        );
     }
 
-    private function completedSaleReturnCogsTotal(array $dateRange): float
+    private function completedSaleReturnCogsTotal(array $dateRange, array $range): float
     {
         $expression = self::RETURN_QTY_SQL . ' * COALESCE(sale_return_details.unit_cost, linked_sale_details.unit_cost, return_products.product_cost, 0)';
 
-        return (float) $this->completedSaleReturnCogsQuery($dateRange)
+        return (float) $this->completedSaleReturnCogsQuery($dateRange, $range)
             ->selectRaw('COALESCE(SUM(' . $expression . '), 0) as total')
             ->value('total');
     }
 
-    private function completedSaleReturnCogsByDate(array $dateRange)
+    private function completedSaleReturnCogsByDate(array $dateRange, array $range)
     {
         $expression = self::RETURN_QTY_SQL . ' * COALESCE(sale_return_details.unit_cost, linked_sale_details.unit_cost, return_products.product_cost, 0)';
 
-        return $this->completedSaleReturnCogsQuery($dateRange)
+        return $this->completedSaleReturnCogsQuery($dateRange, $range)
             ->selectRaw('sale_returns.date as bucket, COALESCE(SUM(' . $expression . '), 0) as value')
             ->groupBy('sale_returns.date')
             ->pluck('value', 'bucket');
@@ -1320,30 +1349,118 @@ class AnalyticsService
 
     private function applySaleChannel($query, array $range)
     {
-        $channel = $range['channel'] ?? 'all';
+        $channel = Sale::normalizeChannel($range['channel'] ?? 'all');
         if (!in_array($channel, ['b2c', 'b2b'], true)) {
             return $query;
         }
 
-        $b2b = "(COALESCE(sales.sale_channel, 'b2c') = 'b2b' OR EXISTS (SELECT 1 FROM sale_details AS channel_sd WHERE channel_sd.sale_id = sales.id AND channel_sd.is_wholesale = 1))";
+        $b2b = Sale::b2bConditionSql();
 
         return $channel === 'b2b'
             ? $query->whereRaw($b2b)
             : $query->whereRaw("NOT {$b2b}");
     }
 
-    private function applyDetailChannel($query, array $range)
+    private function applySaleReturnChannel($query, array $range, string $saleIdExpression = 'sale_returns.sale_id')
     {
-        $channel = $range['channel'] ?? 'all';
+        $channel = Sale::normalizeChannel($range['channel'] ?? 'all');
         if (!in_array($channel, ['b2c', 'b2b'], true)) {
             return $query;
         }
 
-        $b2b = "(COALESCE(sales.sale_channel, 'b2c') = 'b2b' OR COALESCE(sale_details.is_wholesale, 0) = 1)";
+        $b2b = "EXISTS (SELECT 1 FROM sales AS channel_sales WHERE channel_sales.id = {$saleIdExpression} AND " . Sale::b2bConditionSql('channel_sales') . ')';
 
         return $channel === 'b2b'
             ? $query->whereRaw($b2b)
             : $query->whereRaw("NOT {$b2b}");
+    }
+
+    /**
+     * @return array{channel: string, ratio: float}
+     */
+    private function channelShareState(array $dateRange, string $channel): array
+    {
+        $channel = Sale::normalizeChannel($channel);
+        if ($channel === 'all') {
+            return ['channel' => 'all', 'ratio' => 1.0];
+        }
+
+        $row = DB::table('sales')
+            ->whereNull('deleted_at')
+            ->where('status', 'Completed')
+            ->whereBetween('date', $dateRange)
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total_cents, COALESCE(SUM(CASE WHEN ' . Sale::b2bConditionSql() . ' THEN total_amount ELSE 0 END), 0) as b2b_cents')
+            ->first();
+
+        $total = (float) ($row->total_cents ?? 0);
+        $b2b = (float) ($row->b2b_cents ?? 0);
+        $ratio = $total > 0 ? (($total - $b2b) / $total) : 0.5;
+
+        return ['channel' => $channel, 'ratio' => $ratio];
+    }
+
+    private function allocateSharedCents(float $totalCents, array $state): float
+    {
+        if (($state['channel'] ?? 'all') === 'all' || abs($totalCents) < 0.00001) {
+            return $totalCents;
+        }
+
+        $b2c = round($totalCents * (float) ($state['ratio'] ?? 0.5));
+
+        return $state['channel'] === 'b2c' ? $b2c : $totalCents - $b2c;
+    }
+
+    private function allocateSharedCount(int $total, array $state): int
+    {
+        if (($state['channel'] ?? 'all') === 'all' || $total === 0) {
+            return $total;
+        }
+
+        $b2c = (int) round($total * (float) ($state['ratio'] ?? 0.5));
+
+        return $state['channel'] === 'b2c' ? $b2c : $total - $b2c;
+    }
+
+    /**
+     * Daily gross-sales split used to allocate store-wide costs per trend bucket.
+     *
+     * @return array<string, array{total: float, b2b: float}>
+     */
+    private function dailyChannelShares(array $dateRange): array
+    {
+        $rows = DB::table('sales')
+            ->whereNull('deleted_at')
+            ->where('status', 'Completed')
+            ->whereBetween('date', $dateRange)
+            ->selectRaw('date as bucket, SUM(total_amount) as total_cents, SUM(CASE WHEN ' . Sale::b2bConditionSql() . ' THEN total_amount ELSE 0 END) as b2b_cents')
+            ->groupBy('date')
+            ->get();
+
+        $shares = [];
+        foreach ($rows as $row) {
+            $key = substr((string) $row->bucket, 0, 10);
+            $shares[$key] = [
+                'total' => (float) ($row->total_cents ?? 0),
+                'b2b' => (float) ($row->b2b_cents ?? 0),
+            ];
+        }
+
+        return $shares;
+    }
+
+    private function allocateSharedForDay(float $totalCents, string $date, array $range, array $shares): float
+    {
+        $channel = Sale::normalizeChannel($range['channel'] ?? 'all');
+        if ($channel === 'all' || abs($totalCents) < 0.00001) {
+            return $totalCents;
+        }
+
+        $total = (float) ($shares[$date]['total'] ?? 0);
+        $b2b = (float) ($shares[$date]['b2b'] ?? 0);
+        $ratio = $total > 0 ? (($total - $b2b) / $total) : 0.5;
+        $b2c = round($totalCents * $ratio);
+
+        return $channel === 'b2c' ? $b2c : $totalCents - $b2c;
     }
 
     private function remember(string $key, array $range, array $extra, Closure $callback): array

@@ -2,95 +2,58 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Analytics\AnalyticsService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Modules\Expense\Entities\Expense;
-use Modules\Purchase\Entities\Purchase;
+use Modules\Product\Entities\Product;
 use Modules\Sale\Entities\Sale;
-use Modules\Sale\Entities\SaleDetails;
-use Modules\SalesReturn\Entities\SaleReturn;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $sales = Sale::completed()->sum('total_amount');
-        $sale_returns = SaleReturn::completed()->sum('total_amount');
-        $prev_sales = Sale::completed()->whereMonth('date', date('m', strtotime('-1 months')))
-            ->whereYear('date', date('Y', strtotime('-1 months')))->sum('total_amount');
-        $prev_sale_returns = SaleReturn::completed()->whereMonth('date', date('m', strtotime('-1 months')))
-            ->whereYear('date', date('Y', strtotime('-1 months')))->sum('total_amount');
-        $purchase_returns = \Modules\PurchasesReturn\Entities\PurchaseReturn::completed()->sum('total_amount');
-        $product_costs = 0;
-        $prev_product_costs = 0;
-
-        foreach (Sale::completed()->with('saleDetails')->get() as $sale) {
-            foreach ($sale->saleDetails as $saleDetail) {
-                if (!is_null($saleDetail->product)) {
-                    $product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
-                }
-            }
+        $analytics = app(AnalyticsService::class);
+        $channel = strtolower((string) $request->query('channel', 'all'));
+        if (!in_array($channel, ['all', 'b2c', 'b2b'], true)) {
+            $channel = 'all';
         }
+        $range = $analytics->resolveRange('this_month', null, null, $channel);
+        $summary = $analytics->profitLossSummary($range);
+        $kpis = $summary['kpis'];
 
-        foreach (Sale::completed()->whereMonth('date', date('m', strtotime('-1 months')))
-                     ->whereYear('date', date('Y', strtotime('-1 months')))->with('saleDetails')->get() as $prev_sale) {
-            foreach ($prev_sale->saleDetails as $saleDetail) {
-                if (!is_null($saleDetail->product)) {
-                    $prev_product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
-                }
-            }
-        }
+        $revenue = (float) $kpis['revenue']['value'];
+        $prev_revenue = (float) ($kpis['revenue']['previous_value'] ?? 0);
+        $profit = (float) $kpis['net_profit']['value'];
+        $prev_profit = (float) ($kpis['net_profit']['previous_value'] ?? 0);
+        $sale_returns = (float) $summary['sale_returns_amount'];
+        $purchase_returns = (float) $summary['purchase_returns_amount'];
 
-        $revenue = ($sales - $sale_returns) / 100;
-        $prev_revenue = ($prev_sales - $prev_sale_returns) / 100;
-        $profit = $revenue - $product_costs;
-        $prev_profit = $prev_revenue - $prev_product_costs;
+        $topProductsData = $analytics->topProducts($range, 'profit', 20);
+        $top_products = collect($topProductsData['rows'])->map(fn ($row) => (object) [
+            'id' => $row['product_id'],
+            'product_name' => $row['product_name'],
+            'product_unit' => $row['unit'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+            'profit' => round($row['profit'] * 100, 2),
+            'total_quantity' => $row['quantity'],
+        ]);
 
-        $top_products = DB::table('sale_details')
-            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->whereNull('sales.deleted_at')
-            ->where('sales.status', 'Completed')
-            ->whereMonth('sales.date', date('m'))
-            ->whereYear('sales.date', date('Y'))
-            ->select([
-                'products.id',
-                'products.product_name',
-                'products.product_unit',
-                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
-                DB::raw('SUM((sale_details.price - products.product_cost) * sale_details.quantity) AS profit'),
-                DB::raw('SUM(sale_details.quantity) AS total_quantity'),
-            ])
-            ->groupBy('products.id', 'products.product_name', 'products.product_unit')
-            ->orderByDesc('profit')
-            ->limit(25)
-            ->get();
+        $categoryData = $analytics->categoryUnitBreakdown($range, 'category');
+        $top_categories = collect($categoryData['rows'])->take(5)->map(fn ($row) => (object) [
+            'category_name' => $row['bucket'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+            'profit' => round($row['profit'] * 100, 2),
+        ]);
 
-        $top_categories = DB::table('sale_details')
-            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->join('categories', 'products.category_id', '=', 'categories.id')
-            ->whereNull('sales.deleted_at')
-            ->where('sales.status', 'Completed')
-            ->whereMonth('sales.date', date('m'))
-            ->whereYear('sales.date', date('Y'))
-            ->select([
-                'categories.category_name',
-                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
-                DB::raw('SUM((sale_details.price - products.product_cost) * sale_details.quantity) AS profit'),
-            ])
-            ->groupBy('categories.category_name')
-            ->orderByDesc('profit')
-            ->limit(5)
-            ->get();
-
-        $lowStockProducts = \Modules\Product\Entities\Product::query()
+        $lowStockProducts = Product::query()
             ->whereColumn('product_quantity', '<=', 'product_stock_alert')
             ->orderBy('product_quantity')
             ->limit(5)
             ->get();
 
         $recentSales = Sale::query()
+            ->when($channel !== 'all', fn ($query) => $query->forChannel($channel))
             ->orderByDesc('date')
             ->orderByDesc('id')
             ->limit(5)
@@ -101,10 +64,11 @@ class DashboardController extends Controller
             ->count();
 
         return view('dashboard', [
+            'channel' => $channel,
             'revenue' => $revenue,
             'prev_revenue' => $prev_revenue,
-            'sale_returns' => $sale_returns / 100,
-            'purchase_returns' => $purchase_returns / 100,
+            'sale_returns' => $sale_returns,
+            'purchase_returns' => $purchase_returns,
             'profit' => $profit,
             'prev_profit' => $prev_profit,
             'top_products' => $top_products,
@@ -112,6 +76,11 @@ class DashboardController extends Controller
             'lowStockProducts' => $lowStockProducts,
             'recentSales' => $recentSales,
             'heldSalesCount' => $heldSalesCount,
+            'pinnedCharts' => collect(session('analytics.pinned_charts', []))
+                ->filter(fn ($pin) => is_array($pin) && isset($pin['chart_spec'], $pin['title']))
+                ->take(4)
+                ->values()
+                ->all(),
         ]);
     }
 
@@ -119,20 +88,14 @@ class DashboardController extends Controller
     {
         abort_if(!request()->ajax(), 404);
 
-        $currentMonthSales = Sale::where('status', 'Completed')->whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('total_amount') / 100;
-        $currentMonthPurchases = Purchase::where('status', 'Completed')->whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('total_amount') / 100;
-        $currentMonthExpenses = Expense::whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('amount') / 100;
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('this_month', null, null, $this->channelFromRequest());
+        $summary = $analytics->profitLossSummary($range);
 
         return response()->json([
-            'sales' => $currentMonthSales,
-            'purchases' => $currentMonthPurchases,
-            'expenses' => $currentMonthExpenses,
+            'sales' => (float) $summary['sales_amount'],
+            'purchases' => (float) $summary['gross_purchases_amount'],
+            'expenses' => (float) $summary['expenses_amount'],
         ]);
     }
 
@@ -140,109 +103,101 @@ class DashboardController extends Controller
     {
         abort_if(!request()->ajax(), 404);
 
-        $currentMonthTopProducts = DB::table('sale_details')
-            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->whereNull('sales.deleted_at')
-            ->where('sales.status', 'Completed')
-            ->whereMonth('sales.date', date('m'))
-            ->whereYear('sales.date', date('Y'))
-            ->select([
-                'products.id',
-                'products.product_name',
-                'products.product_unit',
-                DB::raw('SUM(sale_details.quantity) AS total_quantity'),
-                DB::raw('SUM(sale_details.sub_total) AS total_sales'),
-            ])
-            ->groupBy('products.id', 'products.product_name', 'products.product_unit')
-            ->orderByDesc('total_quantity')
-            ->limit(10)
-            ->get();
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('this_month', null, null, $this->channelFromRequest());
+        $data = $analytics->topProducts($range, 'quantity', 10);
 
-        return response()->json(['data' => $currentMonthTopProducts]);
+        $rows = collect($data['rows'])->map(fn ($row) => [
+            'id' => $row['product_id'],
+            'product_name' => $row['product_name'],
+            'product_unit' => $row['unit'],
+            'total_quantity' => $row['quantity'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+        ])->values()->all();
+
+        return response()->json(['data' => $rows]);
     }
 
     public function salesPurchasesChart()
     {
         abort_if(!request()->ajax(), 404);
 
-        $sales = $this->salesChartData();
-        $purchases = $this->purchasesChartData();
-        $expenses = $this->expensesChartData();
+        $trend = $this->sevenDayTrend();
 
         return response()->json([
-            'sales' => $sales->getData(true),
-            'purchases' => $purchases->getData(true),
-            'expenses' => $expenses->getData(true),
+            'sales' => $this->trendPayload($trend, 'revenue'),
+            'purchases' => $this->trendPayload($trend, 'purchases'),
+            'expenses' => $this->trendPayload($trend, 'expenses'),
         ]);
     }
 
     public function salesChartData()
     {
-        $dates = $this->dateBuckets(7, 'd-m-y');
-        $sales = $this->dailyTotals('sales', 'total_amount', 'Completed', 7);
-
-        return response()->json($this->chartPayload($dates, $sales));
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'revenue'));
     }
 
     public function purchasesChartData()
     {
-        $dates = $this->dateBuckets(7, 'd-m-y');
-        $purchases = $this->dailyTotals('purchases', 'total_amount', 'Completed', 7);
-
-        return response()->json($this->chartPayload($dates, $purchases));
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'purchases'));
     }
 
     public function expensesChartData()
     {
-        $dates = $this->dateBuckets(6, 'd-m-y');
-        $expenses = $this->dailyTotals('expenses', 'amount', null, 6);
-
-        return response()->json($this->chartPayload($dates, $expenses));
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'expenses'));
     }
 
     public function paymentChart()
     {
         abort_if(!request()->ajax(), 404);
 
-        $dates = collect();
-        foreach (range(-11, 0) as $i) {
-            $date = Carbon::now()->addMonths($i)->format('m-Y');
-            $dates->put($date, 0);
-        }
-
-        $date_range = Carbon::today()->subYear()->toDateString();
-
-        $sale_payments = $this->monthlyTotals('sale_payments', 'amount', $date_range, true);
-        $sale_return_payments = $this->monthlyTotals('sale_return_payments', 'amount', $date_range);
-        $purchase_payments = $this->monthlyTotals('purchase_payments', 'amount', $date_range);
-        $purchase_return_payments = $this->monthlyTotals('purchase_return_payments', 'amount', $date_range);
-        $expenses = $this->monthlyTotals('expenses', 'amount', $date_range, true);
-
-        $payment_received = array_merge_numeric_values($sale_payments, $purchase_return_payments);
-        $payment_sent = array_merge_numeric_values($purchase_payments, $sale_return_payments, $expenses);
-
-        $dates_received = $dates->merge($payment_received);
-        $dates_sent = $dates->merge($payment_sent);
-
-        $received_payments = [];
-        $sent_payments = [];
+        $analytics = app(AnalyticsService::class);
+        $channel = $this->channelFromRequest();
+        $receivedPayments = [];
+        $sentPayments = [];
         $months = [];
 
-        foreach ($dates_received as $key => $value) {
-            $received_payments[] = $value;
-            $months[] = $key;
-        }
-
-        foreach ($dates_sent as $key => $value) {
-            $sent_payments[] = $value;
+        foreach (range(-11, 0) as $i) {
+            $month = Carbon::now()->addMonths($i);
+            $months[] = $month->format('m-Y');
+            $range = $analytics->resolveRange(
+                'custom',
+                $month->copy()->startOfMonth()->toDateString(),
+                $month->copy()->endOfMonth()->toDateString(),
+                $channel
+            );
+            $cash = $analytics->cashSummary($range);
+            $receivedPayments[] = (float) $cash['cash_in'];
+            $sentPayments[] = (float) $cash['cash_out'];
         }
 
         return response()->json([
-            'payment_sent' => $sent_payments,
-            'payment_received' => $received_payments,
+            'payment_sent' => $sentPayments,
+            'payment_received' => $receivedPayments,
             'months' => $months,
         ]);
+    }
+
+    private function channelFromRequest(): string
+    {
+        return Sale::normalizeChannel(request()->query('channel'));
+    }
+
+    private function sevenDayTrend(): array
+    {
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('7d', null, null, $this->channelFromRequest());
+
+        return $analytics->salesProfitTrend($range, 'daily');
+    }
+
+    private function trendPayload(array $trend, string $key): array
+    {
+        $dataset = collect($trend['datasets'] ?? [])->firstWhere('key', $key);
+
+        return [
+            'data' => $dataset['data'] ?? [],
+            'days' => $trend['labels'] ?? [],
+        ];
     }
 
     private function dateBuckets(int $days, string $format)
@@ -302,6 +257,12 @@ class DashboardController extends Controller
         foreach ($merged as $key => $value) {
             $data[] = $value / 100;
             $days[] = $key;
+        }
+
+        return ['data' => $data, 'days' => $days];
+    }
+}
+= $key;
         }
 
         return ['data' => $data, 'days' => $days];

@@ -5,6 +5,7 @@ namespace Modules\SalesReturn\Entities;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Sale\Entities\Sale;
 
 class SaleReturn extends Model
 {
@@ -35,6 +36,28 @@ class SaleReturn extends Model
 
     public function scopeCompleted($query) {
         return $query->where('status', 'Completed');
+    }
+
+    /**
+     * Sale returns follow the parent sale channel. Legacy unlinked returns
+     * default to B2C so B2C + B2B still equals All.
+     */
+    public function scopeForChannel($query, ?string $channel)
+    {
+        $channel = Sale::normalizeChannel($channel);
+        if ($channel === 'all') {
+            return $query;
+        }
+
+        $saleIds = Sale::query()->forChannel($channel)->select('id');
+
+        if ($channel === 'b2b') {
+            return $query->whereIn('sale_id', $saleIds);
+        }
+
+        return $query->where(function ($inner) use ($saleIds) {
+            $inner->whereNull('sale_id')->orWhereIn('sale_id', $saleIds);
+        });
     }
 
     public function getShippingAmountAttribute($value) {

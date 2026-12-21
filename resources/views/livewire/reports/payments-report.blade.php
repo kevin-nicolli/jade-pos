@@ -1,7 +1,7 @@
 <div class="space-y-5">
 <x-ui.card title="Report Filters" subtitle="Choose a date range and optional filters." class="d-print-none">
         <form wire:submit="generateReport" class="space-y-4">
-<div class="grid gap-4 sm:grid-cols-2">
+<div class="grid gap-4 sm:grid-cols-3">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-stone-700">Start Date <span class="text-red-500">*</span></label>
                     <input wire:model="start_date" type="date" name="start_date" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
@@ -11,6 +11,14 @@
                     <label class="block text-sm font-semibold text-stone-700">End Date <span class="text-red-500">*</span></label>
                     <input wire:model="end_date" type="date" name="end_date" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                     @error('end_date')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-stone-700">Channel</label>
+                    <select wire:model="channel" name="channel" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                        <option value="all">All Channels</option>
+                        <option value="b2c">B2C Retail</option>
+                        <option value="b2b">B2B Wholesale</option>
+                    </select>
                 </div>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
@@ -29,12 +37,16 @@
                     <label class="block text-sm font-semibold text-stone-700">Payment Method</label>
                     <select wire:model="payment_method" name="payment_method" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                         <option value="">All Payment Methods</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Other">Other</option>
-</select>
-                    
+                        @foreach($paymentMethods as $method)
+                            <option value="{{ $method }}">{{ $method }}</option>
+                        @endforeach
+                    </select>
+                    @error('payment_method')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
+            @if(($channel ?? 'all') !== 'all' && in_array($payments, ['purchase', 'purchase_return'], true))
+                <p class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Purchase payments are store-wide. Choose All Channels or a sales payment type.</p>
+            @endif
             <div class="flex flex-wrap items-center gap-2">
                 <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="generateReport">
                     <span wire:target="generateReport" wire:loading class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-hidden="true"></span>

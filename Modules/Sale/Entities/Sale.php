@@ -61,9 +61,28 @@ class Sale extends Model
         return $this->saleChannel() === \App\Enums\SaleChannel::B2B;
     }
 
+    public static function normalizeChannel(?string $channel): string
+    {
+        $channel = strtolower(trim((string) $channel));
+
+        return in_array($channel, ['all', 'b2c', 'b2b'], true) ? $channel : 'all';
+    }
+
+    /**
+     * Canonical sale-level channel rule. A whole sale is B2B when its header
+     * channel is B2B or any line is wholesale. All lines, costs, returns and
+     * sale payments follow the parent sale's channel.
+     */
+    public static function b2bConditionSql(string $saleAlias = 'sales'): string
+    {
+        $saleAlias = preg_replace('/[^a-zA-Z0-9_]/', '', $saleAlias) ?: 'sales';
+
+        return "(COALESCE({$saleAlias}.sale_channel, 'b2c') = 'b2b' OR EXISTS (SELECT 1 FROM sale_details AS channel_sd WHERE channel_sd.sale_id = {$saleAlias}.id AND channel_sd.is_wholesale = 1))";
+    }
+
     public function scopeForChannel($query, ?string $channel)
     {
-        $channel = strtolower((string) $channel);
+        $channel = self::normalizeChannel($channel);
         if (!in_array($channel, ['b2c', 'b2b'], true)) {
             return $query;
         }

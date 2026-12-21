@@ -21,6 +21,7 @@
         }
     @endphp
     <div class="space-y-5" data-dashboard-charts
+         data-channel="{{ $channel ?? 'all' }}"
          data-sales-purchases-url="{{ route('sales-purchases.chart') }}"
          data-current-month-url="{{ route('current-month.chart') }}"
          data-payment-flow-url="{{ route('payment-flow.chart') }}">

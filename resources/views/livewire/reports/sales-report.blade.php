@@ -13,7 +13,15 @@
                     @error('end_date')<p class="text-xs font-medium text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
-            <div class="grid gap-4 sm:grid-cols-3">
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-stone-700">Channel</label>
+                    <select wire:model="channel" name="channel" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                        <option value="all">All Channels</option>
+                        <option value="b2c">B2C Retail</option>
+                        <option value="b2b">B2B Wholesale</option>
+                    </select>
+                </div>
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-stone-700">Customer</label>
                     <select wire:model="customer_id" name="customer_id" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
@@ -64,7 +72,7 @@
         </div>
         <div class="admin-table-wrap hidden md:block print-table">
             <table id="sales-report-table">
-                <thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Status</th><th class="text-right">Total</th><th class="text-right">Paid</th><th class="text-right">Due</th><th>Payment Status</th></tr></thead>
+                <thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Channel</th><th>Status</th><th class="text-right">Total</th><th class="text-right">Paid</th><th class="text-right">Due</th><th>Payment Status</th></tr></thead>
                 <tbody>
                 @forelse($sales as $row)
                     @php $sale = $row; @endphp
@@ -78,6 +86,7 @@
                         <td class="whitespace-nowrap tabular-nums">{{ \Carbon\Carbon::parse($sale->date)->format('d M, Y') }}</td>
                         <td><a href="{{ route('sales.show', $sale->id) }}" class="font-semibold text-emerald-700 hover:underline">{{ $sale->reference }}</a></td>
                         <td>{{ $sale->customer_name }}</td>
+                        <td><x-ui.badge variant="{{ $sale->saleChannel()->tone() }}">{{ $sale->saleChannel()->label() }}</x-ui.badge></td>
                         <td><x-ui.badge variant="{{ $stTone }}">{{ $sale->status }}</x-ui.badge></td>
                         <td class="text-right tabular-nums">{{ format_currency($sale->total_amount) }}</td>
                         <td class="text-right tabular-nums">{{ format_currency($sale->paid_amount) }}</td>
@@ -85,7 +94,7 @@
                         <td><x-ui.badge variant="{{ $payTone }}">{{ $sale->payment_status }}</x-ui.badge></td>
                     </tr>
                 @empty
-                    <tr><td colspan="8">
+                    <tr><td colspan="9">
                         <x-ui.empty-state title="No sales found" description="Try a different date range or clear the filters." icon="chart" />
                     </td></tr>
                 @endforelse
@@ -106,7 +115,7 @@
                             <div><a href="{{ route('sales.show', $sale->id) }}" class="text-sm font-bold text-emerald-700">{{ $sale->reference }}</a><div class="text-[11px] text-stone-500">{{ $sale->customer_name }} · {{ \Carbon\Carbon::parse($sale->date)->format('d M, Y') }}</div></div>
                             <div class="text-sm font-bold tabular-nums">{{ format_currency($sale->total_amount) }}</div>
                         </div>
-                        <div class="mt-2 flex flex-wrap items-center gap-2"><x-ui.badge variant="{{ $stTone }}">{{ $sale->status }}</x-ui.badge><x-ui.badge variant="{{ $payTone }}">{{ $sale->payment_status }}</x-ui.badge></div>
+                        <div class="mt-2 flex flex-wrap items-center gap-2"><x-ui.badge variant="{{ $sale->saleChannel()->tone() }}">{{ $sale->saleChannel()->label() }}</x-ui.badge><x-ui.badge variant="{{ $stTone }}">{{ $sale->status }}</x-ui.badge><x-ui.badge variant="{{ $payTone }}">{{ $sale->payment_status }}</x-ui.badge></div>
                         <dl class="mt-2 grid grid-cols-2 gap-2 text-xs">
                             <div><dt class="text-[10px] uppercase text-stone-400">Paid</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->paid_amount) }}</dd></div>
                             <div><dt class="text-[10px] uppercase text-stone-400">Due</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->due_amount) }}</dd></div>
