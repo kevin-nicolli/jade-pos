@@ -66,6 +66,8 @@ const state = {
     },
     checkoutGuardUntil: 0,
     receipt: null,
+    receiptVoidReason: '',
+    receiptVoidError: null,
     importPreview: null,
     importError: null,
     storage: { usageMb: 0, quotaMb: 0, persisted: false },
@@ -110,6 +112,23 @@ const sync = createSyncEngine({
         if (sheets.getActiveName() === 'queue') refreshQueueSheet();
     },
 });
+
+async function fetchSessionPayload({ consume = false } = {}) {
+    const url = new URL(config.sessionUrl || '/app/pos/session', window.location.origin);
+    if (consume) url.searchParams.set('consume', '1');
+    try {
+        const response = await fetch(url.toString(), {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (!response.ok) return null;
+        return await response.json();
+    } catch {
+        return null;
+    }
+}
 
 function closeScannerForSheet() {
     if (state.scannerOpen) {
@@ -529,7 +548,7 @@ function renderHeader() {
                 ? 'bg-sky-500'
                 : 'bg-emerald-500';
     const heldBadgeHtml = heldCarts.length > 0
-        ? `<button type="button" data-action="resume-held" data-testid="held-badge" class="pos-btn-secondary w-12 h-12 px-0 text-xs shrink-0 relative" aria-label="Resume latest held cart (${heldCarts.length} parked)" title="Tap to resume latest held cart"><span aria-hidden="true">📌</span><span class="tabular-nums">${heldCarts.length}</span></button>`
+        ? `<button type="button" data-action="resume-held" data-testid="held-badge" class="pos-btn-secondary w-12 h-12 px-0 text-xs shrink-0 relative" aria-label="Resume latest held cart (${heldCarts.length} held)" title="Tap to resume latest held cart"><span aria-hidden="true">📌</span><span class="tabular-nums">${heldCarts.length}</span></button>`
         : '';
 
     el.innerHTML = `
@@ -606,7 +625,7 @@ function renderCart() {
             <div class="flex items-center justify-between gap-2 px-1 shrink-0" data-testid="cart-toolbar">
                 <span class="text-xs font-semibold text-stone-500 tabular-nums">${lines.length} item${lines.length === 1 ? '' : 's'}</span>
                 <div class="flex items-center gap-1.5">
-                    <button type="button" data-action="park-cart" data-testid="park-cart" class="pos-btn-secondary h-12 px-3 text-xs" aria-label="Park cart for later">Park</button>
+                    <button type="button" data-action="park-cart" data-testid="park-cart" class="pos-btn-secondary h-12 px-3 text-xs" aria-label="Hold cart for later"><span data-testid="hold-cart" class="contents">Hold</span></button>
                     <button type="button" data-action="clear-cart" data-hold-confirm="800" data-testid="clear-cart" class="pos-btn-secondary pos-hold-btn h-12 px-3 text-xs text-red-600" aria-label="Hold for 0.8 seconds to clear cart">Hold to Clear</button>
                 </div>
             </div>
@@ -860,7 +879,16 @@ async function parkActiveCart() {
         return;
     }
     const now = new Date().toISOString();
-    await db.carts.update(tab.id, { held: true, held_at: now, updated_at: now });
+    const pricingSnapshot = Object.fromEntries(getLines(tab).map((line) => [line.lineId, {
+        price: line.calc.price,
+        sub_total: line.calc.sub_total,
+    }]));
+    await db.carts.update(tab.id, {
+        held: true,
+        held_at: now,
+        pricing_snapshot: pricingSnapshot,
+        updated_at: now,
+    });
     const number = nextTabNumber();
     const newTab = {
         id: `tab-${fmt.uuid()}`,
@@ -885,7 +913,7 @@ async function parkActiveCart() {
     state.activeTabId = newTab.id;
     renderAll();
     const heldCount = state.tabs.filter((t) => t.held && (t.items || []).length > 0).length;
-    showToast(`Cart parked · ${heldCount} held`);
+    showToast(`Cart held · ${heldCount} held`);
 }
 
 async function resumeLatestHeldCart() {
@@ -893,17 +921,23 @@ async function resumeLatestHeldCart() {
         .filter((tab) => tab.held && (tab.items || []).length > 0)
         .sort((a, b) => String(b.held_at || '').localeCompare(String(a.held_at || '')));
     if (!held.length) {
-        showToast('No parked carts.', 'error');
+        showToast('No held carts.', 'error');
         return;
     }
     const target = held[0];
+    const pricingSnapshot = target.pricing_snapshot || null;
     const current = activeTab();
     const now = new Date().toISOString();
     await db.transaction('rw', db.carts, async () => {
         if (current && current.id !== target.id && !current.held && (current.items || []).length) {
             await db.carts.update(current.id, { held: true, held_at: now, updated_at: now });
         }
-        await db.carts.update(target.id, { held: false, held_at: null, updated_at: now });
+        await db.carts.update(target.id, {
+            held: false,
+            held_at: null,
+            pricing_snapshot: null,
+            updated_at: now,
+        });
     });
     state.activeTabId = target.id;
     resetCheckout();
@@ -911,7 +945,64 @@ async function resumeLatestHeldCart() {
     await reloadLocal();
     state.activeTabId = target.id;
     renderAll();
-    showToast(`Resumed ${target.name}.`);
+    const resumedTab = state.tabs.find((tab) => tab.id === target.id);
+    const repriceWarning = Boolean(pricingSnapshot) && getLines(resumedTab).some((line) => {
+        const snapshot = pricingSnapshot[line.lineId];
+        if (!snapshot) return false;
+        return Math.abs(Number(line.calc.price) - Number(snapshot.price)) > 0.009
+            || Math.abs(Number(line.calc.sub_total) - Number(snapshot.sub_total)) > 0.009;
+    });
+    if (repriceWarning) {
+        showToast(`Resumed ${target.name}. Prices changed while held; cart re-priced.`, 'undo', { duration: 4200 });
+    } else {
+        showToast(`Resumed ${target.name}.`);
+    }
+}
+
+async function importResumedSale(payload) {
+    if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) return null;
+    const token = String(payload.resume_token || payload.id || '');
+    if (token) {
+        const previous = await db.meta.get('last_resumed_token');
+        if (previous?.value === token) return null;
+    }
+    const now = new Date().toISOString();
+    const number = nextTabNumber();
+    const mode = String(payload.sale_channel || '').toLowerCase() === 'b2b' || String(payload.mode || '').toUpperCase() === 'B2B' ? 'B2B' : 'B2C';
+    const tab = {
+        id: `tab-${fmt.uuid()}`,
+        name: payload.reference ? `Held ${payload.reference}` : `Tab ${number}`,
+        number,
+        mode,
+        items: payload.items.map((item) => ({
+            lineId: item.lineId || `held-${fmt.uuid()}`,
+            is_misc: Boolean(item.is_misc),
+            product_id: item.is_misc ? null : item.product_id,
+            unit_id: item.unit_id ?? null,
+            unit_short_name: item.unit_short_name ?? null,
+            quantity: Number(item.quantity ?? 1),
+            discount: Number(item.discount ?? 0),
+            discount_type: item.discount_type || 'fixed',
+            note: item.note || '',
+            amount: Number(item.amount ?? 0),
+            expected_subtotal: item.expected_subtotal ?? null,
+        })),
+        held: false,
+        held_at: null,
+        created_at: now,
+        updated_at: now,
+        resumed_from_sale_id: payload.id ?? null,
+    };
+    await db.carts.put(tab);
+    if (token) await db.meta.put({ key: 'last_resumed_token', value: token });
+    let repriceWarning = Boolean(payload.reprice_warning);
+    if (!repriceWarning) {
+        repriceWarning = getLines(tab).some((line) => !line.is_misc
+            && line.expected_subtotal !== null
+            && line.expected_subtotal !== undefined
+            && Math.abs(Number(line.calc.sub_total) - Number(line.expected_subtotal)) > 0.009);
+    }
+    return { tabId: tab.id, name: tab.name, repriceWarning };
 }
 
 function openMiscSheet({ lineId = null } = {}) {
@@ -1062,7 +1153,134 @@ async function clearCart({ message = 'Cart cleared.' } = {}) {
 }
 
 async function voidSale() {
-    await clearCart({ message: 'Sale voided.' });
+    await clearCart({ message: 'Cart cleared. No sale recorded.' });
+}
+
+function saleBaseQuantities(sale) {
+    const quantities = {};
+    for (const item of sale?.items || []) {
+        if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
+        const id = String(item.product_id);
+        quantities[id] = (quantities[id] || 0) + Number(item.base_quantity || 0);
+    }
+    return quantities;
+}
+
+async function restoreLocalStockForSale(sale, timestamp) {
+    const quantities = saleBaseQuantities(sale);
+    for (const [id, qty] of Object.entries(quantities)) {
+        if (!(qty > 0)) continue;
+        const product = await db.products.get(id);
+        if (!product) continue;
+        await db.products.update(id, {
+            quantity: fmt.round3(Number(product.quantity || 0) + qty),
+            updated_at: timestamp,
+        });
+    }
+}
+
+async function voidReceiptSale() {
+    const sale = state.receipt;
+    if (!sale) return;
+    if (sale.voided_at || sale.status === 'Void') {
+        showToast('Sale is already voided.', 'error');
+        return;
+    }
+    const reason = String(state.receiptVoidReason || '').trim();
+    if (!reason) {
+        state.receiptVoidError = 'Enter a reason to void this sale.';
+        if (sheets.getActiveName() === 'receipt') sheets.update(receiptSheetHtml(sale));
+        return;
+    }
+    state.receiptVoidError = null;
+    const nowIso = new Date().toISOString();
+
+    if (sale.server_id && sale.sync_status === 'synced') {
+        if (!navigator.onLine) {
+            throw new Error('Void needs an online connection.');
+        }
+        const sessionPayload = await fetchSessionPayload();
+        if (!sessionPayload?.csrfToken) {
+            throw new Error('Session expired. Sign in again to void this sale.');
+        }
+        const base = String(config.appUrl || '/app/pos').replace(/\/+$/, '');
+        const response = await fetch(`${base}/${encodeURIComponent(sale.server_id)}/void`, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': sessionPayload.csrfToken,
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ reason }),
+        });
+        let json = null;
+        try {
+            json = await response.json();
+        } catch {
+            json = null;
+        }
+        if (!response.ok) {
+            const detail = json?.errors
+                ? Object.values(json.errors).flat().join(' ')
+                : (json?.message || `Void failed (${response.status})`);
+            throw new Error(detail);
+        }
+        await db.transaction('rw', db.sales, db.products, async () => {
+            const fresh = await db.sales.get(sale.client_uuid);
+            if (fresh) await restoreLocalStockForSale(fresh, nowIso);
+            await db.sales.update(sale.client_uuid, {
+                status: 'Void',
+                payment_status: 'Void',
+                paid: 0,
+                due: 0,
+                change: 0,
+                credit_amount: 0,
+                payments: [],
+                voided_at: json?.sale?.voided_at || nowIso,
+                void_reason: reason,
+                error: null,
+            });
+        });
+        await reloadLocal();
+        renderAll();
+        const fresh = await db.sales.get(sale.client_uuid);
+        state.receipt = fresh || sale;
+        state.receiptVoidReason = '';
+        if (sheets.getActiveName() === 'receipt') sheets.update(receiptSheetHtml(state.receipt));
+        showToast('Sale voided. Stock and payments reversed.');
+        sync.runSync().catch(() => {});
+        return;
+    }
+
+    const fresh = await db.sales.get(sale.client_uuid);
+    if (!fresh) throw new Error('Sale not found.');
+    if (fresh.voided_at || fresh.status === 'Void') return;
+    await db.transaction('rw', db.sales, db.sync_queue, db.products, async () => {
+        await db.sync_queue.delete(sale.client_uuid);
+        await restoreLocalStockForSale(fresh, nowIso);
+        await db.sales.update(sale.client_uuid, {
+            status: 'Void',
+            payment_status: 'Void',
+            sync_status: 'voided',
+            paid: 0,
+            due: 0,
+            change: 0,
+            credit_amount: 0,
+            payments: [],
+            voided_at: nowIso,
+            void_reason: reason,
+            error: null,
+        });
+    });
+    await reloadLocal();
+    renderAll();
+    const updated = await db.sales.get(sale.client_uuid);
+    state.receipt = updated || sale;
+    state.receiptVoidReason = '';
+    if (sheets.getActiveName() === 'receipt') sheets.update(receiptSheetHtml(state.receipt));
+    showToast('Sale voided locally. Stock restored.');
+    sync.runSync().catch(() => {});
 }
 
 function startHold(el, event = null) {
@@ -1821,17 +2039,22 @@ async function completeSale() {
 
 function openReceiptSheet(sale) {
     state.receipt = sale;
+    state.receiptVoidReason = '';
+    state.receiptVoidError = null;
     openSheet({ name: 'receipt', html: receiptSheetHtml(sale) });
 }
 
 function receiptSheetHtml(sale) {
+    const voided = Boolean(sale.voided_at || sale.status === 'Void');
     const syncStatus = sale.sync_status || 'queued';
-    const syncLabel = syncStatus === 'synced' ? 'Synced' : syncStatus === 'needs_review' ? 'Needs Review' : 'Queued (offline)';
-    const syncClass = syncStatus === 'synced'
-        ? 'bg-emerald-100 text-emerald-700'
-        : syncStatus === 'needs_review'
-            ? 'bg-red-100 text-red-700'
-            : 'bg-amber-100 text-amber-800';
+    const syncLabel = voided ? 'Voided' : syncStatus === 'synced' ? 'Synced' : syncStatus === 'needs_review' ? 'Needs Review' : 'Queued (offline)';
+    const syncClass = voided
+        ? 'bg-red-100 text-red-700'
+        : syncStatus === 'synced'
+            ? 'bg-emerald-100 text-emerald-700'
+            : syncStatus === 'needs_review'
+                ? 'bg-red-100 text-red-700'
+                : 'bg-amber-100 text-amber-800';
     const company = state.settings?.company_name || config.settings?.company_name || 'Jade POS';
     const address = state.settings?.company_address || config.settings?.company_address || '';
     const phone = state.settings?.company_phone || config.settings?.company_phone || '';
@@ -1898,6 +2121,15 @@ function receiptSheetHtml(sale) {
             </div>
             <div class="border-t border-dashed border-stone-300 pt-2 text-center text-[11px] text-stone-500">${fmt.escapeHtml(footer)}</div>
         </div>
+
+        ${voided
+            ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" data-testid="receipt-voided">Sale voided${sale.void_reason ? ` · ${fmt.escapeHtml(sale.void_reason)}` : ''}</div>`
+            : `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
+                <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments and utang reverse. Requires elevated permission.</div>
+                <input type="text" data-input="receipt-void-reason" data-testid="receipt-void-reason" class="pos-input" maxlength="1000" placeholder="Reason for void" value="${fmt.escapeHtml(state.receiptVoidReason || '')}">
+                ${state.receiptVoidError ? `<div class="text-xs font-semibold text-red-700" data-testid="receipt-void-error">${fmt.escapeHtml(state.receiptVoidError)}</div>` : ''}
+                <button type="button" data-action="receipt-void" data-testid="receipt-void" class="pos-btn-secondary h-12 w-full text-sm text-red-700">Void Sale</button>
+            </div>`}
 
         <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" data-action="receipt-print" data-testid="receipt-print" class="pos-btn-secondary h-14 text-sm">Print / Share</button>
@@ -2543,6 +2775,8 @@ async function handleAction(target) {
             state.itemDraft = null;
             state.miscDraft = null;
             state.receipt = null;
+            state.receiptVoidReason = '';
+            state.receiptVoidError = null;
             state.importPreview = null;
             state.importError = null;
             renderAll();
@@ -2661,7 +2895,21 @@ async function handleAction(target) {
         case 'receipt-new-sale': {
             sheets.close();
             state.receipt = null;
+            state.receiptVoidReason = '';
+            state.receiptVoidError = null;
             renderAll();
+            break;
+        }
+        case 'receipt-void': {
+            try {
+                await voidReceiptSale();
+            } catch (err) {
+                state.receiptVoidError = err?.message || 'Could not void sale.';
+                if (sheets.getActiveName() === 'receipt' && state.receipt) {
+                    sheets.update(receiptSheetHtml(state.receipt));
+                }
+                showToast(state.receiptVoidError, 'error');
+            }
             break;
         }
         case 'receipt-print':
@@ -2925,6 +3173,11 @@ function bindEvents() {
             state.miscDraft.error = null;
             return;
         }
+        if (el.dataset.input === 'receipt-void-reason') {
+            state.receiptVoidReason = el.value;
+            state.receiptVoidError = null;
+            return;
+        }
         if (el.dataset.input === 'item-discount' && state.itemDraft) {
             state.itemDraft.discountStr = el.value;
             updateItemLive();
@@ -3005,10 +3258,21 @@ async function boot() {
         navigator.storage.persist().catch(() => {});
     }
 
+    let resumedImport = null;
     if (navigator.onLine) {
         await sync.runSync();
+        const sessionPayload = await fetchSessionPayload({ consume: true });
+        resumedImport = await importResumedSale(sessionPayload?.resumedSale || config.resumedSale || null);
         await reloadLocal();
+        if (resumedImport?.tabId) state.activeTabId = resumedImport.tabId;
         renderAll();
+        if (resumedImport) {
+            if (resumedImport.repriceWarning) {
+                showToast('Held sale resumed. Prices changed since hold; cart re-priced.', 'undo', { duration: 4200 });
+            } else {
+                showToast('Held sale resumed.');
+            }
+        }
     } else {
         await sync.refreshQueueCount();
         sync.emit();
@@ -3065,7 +3329,10 @@ window.__JADE_POS__ = {
     openQueueSheet,
     openPreferencesSheet,
     parkActiveCart,
+    holdActiveCart: parkActiveCart,
     resumeLatestHeldCart,
+    importResumedSale,
+    voidReceiptSale,
     toggleWakeLock,
     getWakeLock: () => ({ ...state.wakeLock }),
     getCheckoutState: () => ({ ...state.checkout }),

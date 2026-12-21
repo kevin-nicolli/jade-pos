@@ -41,6 +41,7 @@ class SalesReturnController extends Controller
 
             $sale_return = SaleReturn::create([
                 'date' => $request->date,
+                'sale_id' => $request->input('sale_id'),
                 'customer_id' => $request->customer_id,
                 'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
@@ -153,6 +154,7 @@ class SalesReturnController extends Controller
             $sale_return->update([
                 'date' => $request->date,
                 'reference' => $request->reference,
+                'sale_id' => $request->has('sale_id') ? $request->input('sale_id') : $sale_return->sale_id,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,

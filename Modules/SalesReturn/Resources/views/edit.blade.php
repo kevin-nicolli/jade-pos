@@ -18,6 +18,9 @@
             'label' => $customer->customer_name,
             'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
         ])->all();
+        $saleOptions = \Modules\Sale\Entities\Sale::orderByDesc('id')->limit(100)->get()
+            ->mapWithKeys(fn ($sale) => [$sale->id => $sale->reference . ' · ' . $sale->customer_name . ' · ' . format_currency($sale->total_amount)])
+            ->all();
     @endphp
     <form id="sale_return-form" action="{{ route('sale-returns.update', $sale_return) }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
@@ -27,6 +30,9 @@
                 <x-ui.input label="Reference" name="reference" required readonly :value="$sale_return->reference" />
                 <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="$sale_return->customer_id" />
                 <x-ui.input label="Date" name="date" type="date" required :value="$sale_return->getAttributes()['date']" />
+            </div>
+            <div class="admin-form-grid-3">
+                <x-ui.select label="Original Sale (optional)" name="sale_id" placeholder="No linked sale" :options="$saleOptions" :selected="old('sale_id', $sale_return->sale_id)" hint="Linked returns block voiding the sale to prevent double stock restore." />
             </div>
             <div class="admin-form-grid-3">
                 <x-ui.select label="Status" name="status" required hint="Returned stock is restored when status is Completed.">

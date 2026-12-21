@@ -14,25 +14,37 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Category;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SalePayment;
 use Modules\Sale\Http\Requests\StorePosSaleRequest;
+use Modules\SalesReturn\Entities\SaleReturn;
 use Modules\Setting\Entities\Setting;
 
 class PosController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        abort_if(Gate::denies('create_pos_sales'), 403);
+        // Workbox precaches this neutral shell so a logged-out SW update cannot cache the login page.
+        $isPrewarmShell = (string) $request->query('shell') === '1';
+        $resumedSale = null;
 
-        if (!session()->pull('pos_keep_cart', false)) {
-            Cart::instance('sale')->destroy();
+        if (!$isPrewarmShell) {
+            if (!$request->user()) {
+                return redirect()->guest(route('login'));
+            }
+            abort_if(Gate::denies('create_pos_sales'), 403);
+
+            if (!session()->pull('pos_keep_cart', false)) {
+                Cart::instance('sale')->destroy();
+            }
+
+            $resumedSale = session()->get('pos_resume_payload');
+            Customer::all();
+            Category::all();
         }
-
-        $customers = Customer::all();
-        $product_categories = Category::all();
 
         $setting = Setting::with('currency')->first();
         $currency = $setting?->currency;
@@ -67,6 +79,7 @@ class PosController extends Controller
                 'allow_partial' => Config::boolean('pos.payments.allow_partial', false),
                 'scan_cooldown_ms' => Config::integer('pos.scanner.cooldown_ms', 1500),
             ],
+            'resumedSale' => $resumedSale,
             'version' => '1.0.0',
         ];
 
@@ -82,8 +95,14 @@ class PosController extends Controller
             $user->forceFill(['api_token' => Str::random(60)])->save();
         }
 
+        $resumedSale = $request->boolean('consume')
+            ? session()->pull('pos_resume_payload')
+            : session()->get('pos_resume_payload');
+
         return response()->json([
             'syncToken' => $user?->api_token,
+            'csrfToken' => csrf_token(),
+            'resumedSale' => $resumedSale,
             'user' => [
                 'id' => $user?->id,
                 'name' => $user?->name,
@@ -173,6 +192,7 @@ class PosController extends Controller
             'discount_percentage' => 'nullable|numeric|min:0',
             'shipping_amount' => 'nullable|numeric|min:0',
             'payment_method' => 'nullable|string|max:50',
+            'sale_channel' => 'nullable|string|in:b2c,b2b',
             'note' => 'nullable|string|max:1000',
         ]);
 
@@ -190,10 +210,12 @@ class PosController extends Controller
             $customer = !empty($validated['customer_id'])
                 ? Customer::find($validated['customer_id'])
                 : null;
+            $channel = app(SaleChannelService::class)->resolve($validated['sale_channel'] ?? null, $customer);
 
             $sale = Sale::create([
                 'date' => now()->format('Y-m-d'),
                 'reference' => 'PSL',
+                'sale_channel' => $channel->value,
                 'customer_id' => $validated['customer_id'] ?? null,
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $validated['tax_percentage'] ?? 0,
@@ -245,67 +267,110 @@ class PosController extends Controller
     {
         abort_if(Gate::denies('create_pos_sales'), 403);
 
-        $sale = Sale::with('saleDetails')->findOrFail($id);
+        $sale = Sale::with('saleDetails.product')->findOrFail($id);
 
         if ($sale->status !== 'On Hold') {
             toast('Only held sales can be resumed.', 'error');
             return redirect()->route('app.pos.held');
         }
 
-        DB::transaction(function () use ($sale) {
+        $resumePayload = null;
+
+        DB::transaction(function () use ($sale, &$resumePayload) {
             $cart = Cart::instance('sale');
             $cart->destroy();
 
             $units = app(UnitConversionService::class);
             $pricing = app(PosPricingCalculator::class);
+            $channelValue = $sale->saleChannel()->value;
+            $repriceWarning = false;
+            $payloadItems = [];
 
             foreach ($sale->saleDetails as $detail) {
+                if ($detail->is_misc) {
+                    $payloadItems[] = [
+                        'lineId' => 'held-' . $sale->id . '-' . $detail->id,
+                        'is_misc' => true,
+                        'note' => $detail->product_name,
+                        'amount' => (float) $detail->price,
+                        'quantity' => 1,
+                        'product_id' => null,
+                        'unit_id' => null,
+                        'unit_short_name' => '',
+                        'discount' => 0,
+                        'discount_type' => 'fixed',
+                    ];
+                    continue;
+                }
+
                 $product = $detail->product;
                 if (!$product) {
                     continue;
                 }
 
                 $unitInfo = $units->resolveProductUnit($product, $detail->unit_id, $detail->unit_short_name);
-                $qty = $units->normalizeQuantity($detail->quantity, $unitInfo);
+                try {
+                    $qty = $units->normalizeQuantity($detail->quantity, $unitInfo);
+                } catch (\InvalidArgumentException $e) {
+                    $qty = (float) $detail->quantity;
+                }
                 $lineDiscount = (float) $detail->product_discount_amount;
                 $perUnitDiscount = $qty > 0 ? $lineDiscount / $qty : 0;
+                $storedPrice = (float) $detail->price;
+                $storedSubTotal = (float) $detail->sub_total;
 
-                $calc = $pricing->calculate(
+                // Preserve the held quote in the server cart instead of repricing from the current catalog.
+                $cart->add([
+                    'id' => $product->id,
+                    'name' => $detail->product_name,
+                    'qty' => $qty,
+                    'price' => $storedPrice,
+                    'weight' => 1,
+                    'options' => [
+                        'product_discount' => $lineDiscount,
+                        'product_discount_type' => $detail->product_discount_type ?? 'fixed',
+                        'sub_total' => $storedSubTotal,
+                        'code' => $detail->product_code ?? '',
+                        'stock' => $product->product_quantity,
+                        'unit' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
+                        'unit_id' => $unitInfo['unit_id'] ?? $detail->unit_id,
+                        'unit_short_name' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
+                        'conversion_factor' => $unitInfo['conversion_factor'] ?? ((float) $detail->conversion_factor ?: 1),
+                        'base_quantity' => (float) ($detail->base_quantity ?? ($qty * ($unitInfo['conversion_factor'] ?? 1))),
+                        'allow_decimal' => (bool) ($unitInfo['allow_decimal'] ?? false),
+                        'product_tax' => (float) $detail->product_tax_amount,
+                        'unit_price' => (float) $detail->unit_price,
+                        'base_price' => (float) $detail->unit_price,
+                        'wholesale_min_qty' => $unitInfo['b2b_min_qty'] ?? null,
+                        'is_wholesale' => (bool) $detail->is_wholesale,
+                    ],
+                ]);
+
+                $currentCalc = $pricing->calculate(
                     $product,
                     'sale',
                     $qty,
                     $perUnitDiscount,
                     'fixed',
                     null,
-                    $unitInfo
+                    $unitInfo,
+                    $channelValue
                 );
+                if (abs((float) $currentCalc['sub_total'] - $storedSubTotal) > 0.009) {
+                    $repriceWarning = true;
+                }
 
-                $cart->add([
-                    'id' => $product->id,
-                    'name' => $detail->product_name,
-                    'qty' => $qty,
-                    'price' => $calc['price'],
-                    'weight' => 1,
-                    'options' => [
-                        'product_discount' => $calc['product_discount'],
-                        'product_discount_type' => 'fixed',
-                        'sub_total' => $calc['sub_total'],
-                        'code' => $detail->product_code ?? '',
-                        'stock' => $product->product_quantity,
-                        'unit' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
-                        'unit_id' => $unitInfo['unit_id'] ?? $detail->unit_id,
-                        'unit_short_name' => $unitInfo['unit_short_name'] ?? $detail->unit_short_name,
-                        'conversion_factor' => $unitInfo['conversion_factor'] ?? 1,
-                        'base_quantity' => $calc['base_quantity'],
-                        'allow_decimal' => $unitInfo['allow_decimal'] ?? false,
-                        'product_tax' => $calc['product_tax'],
-                        'unit_price' => $calc['unit_price'],
-                        'base_price' => $calc['base_price'],
-                        'wholesale_min_qty' => $calc['wholesale_min_qty'] ?? null,
-                        'wholesale_price' => $calc['wholesale_price'] ?? null,
-                        'is_wholesale' => $calc['is_wholesale'],
-                    ],
-                ]);
+                $payloadItems[] = [
+                    'lineId' => 'held-' . $sale->id . '-' . $detail->id,
+                    'is_misc' => false,
+                    'product_id' => $detail->product_id,
+                    'unit_id' => $detail->unit_id,
+                    'unit_short_name' => $detail->unit_short_name,
+                    'quantity' => $qty,
+                    'discount' => round($perUnitDiscount, 2),
+                    'discount_type' => 'fixed',
+                    'expected_subtotal' => $storedSubTotal,
+                ];
             }
 
             if ((float) $sale->tax_percentage > 0) {
@@ -322,9 +387,22 @@ class PosController extends Controller
             ]);
 
             app(SaleCheckoutService::class)->audit($sale, 'resumed', $previous, 'Resumed');
+
+            $resumePayload = [
+                'resume_token' => (string) Str::uuid(),
+                'id' => $sale->id,
+                'reference' => $sale->reference,
+                'sale_channel' => $channelValue,
+                'mode' => $channelValue === 'b2b' ? 'B2B' : 'B2C',
+                'tax_percentage' => (int) $sale->tax_percentage,
+                'discount_percentage' => (int) $sale->discount_percentage,
+                'reprice_warning' => $repriceWarning,
+                'items' => $payloadItems,
+            ];
         });
 
         session()->put('pos_keep_cart', true);
+        session()->put('pos_resume_payload', $resumePayload);
         toast('Held sale resumed.', 'success');
 
         return redirect()->route('app.pos.index');
@@ -332,15 +410,17 @@ class PosController extends Controller
 
     public function void($id, Request $request)
     {
-        abort_if(Gate::denies('create_pos_sales'), 403);
+        abort_if(Gate::denies('delete_sales'), 403);
 
         $validated = $request->validate([
-            'reason' => 'nullable|string|max:1000',
+            'reason' => 'required|string|max:1000',
         ]);
+        $reason = trim((string) $validated['reason']);
 
         $alreadyVoided = false;
+        $sale = null;
 
-        DB::transaction(function () use ($id, $validated, &$alreadyVoided) {
+        DB::transaction(function () use ($id, $reason, &$alreadyVoided, &$sale) {
             $sale = Sale::whereKey($id)->lockForUpdate()->firstOrFail();
             $checkout = app(SaleCheckoutService::class);
 
@@ -349,20 +429,63 @@ class PosController extends Controller
                 return;
             }
 
+            if ($this->saleHasReturns($sale)) {
+                throw ValidationException::withMessages([
+                    'sale' => 'This sale has sale returns. Reverse or delete the return before voiding the sale.',
+                ]);
+            }
+
             $previous = $sale->status;
+            $raw = DB::table('sales')->where('id', $sale->id)->first(['paid_amount', 'due_amount', 'change_amount']);
+            $reversedPaymentCents = 0;
+            $payments = $sale->salePayments()->get();
+            foreach ($payments as $payment) {
+                $reversedPaymentCents += (int) DB::table('sale_payments')->where('id', $payment->id)->value('amount');
+                $payment->delete();
+            }
+
             if (in_array($previous, ['Shipped', 'Completed'], true)) {
                 $checkout->restoreStockForSale($sale, 'Sale voided');
             }
 
             $sale->update([
                 'status' => 'Void',
+                'payment_status' => 'Void',
+                'paid_amount' => 0,
+                'due_amount' => 0,
+                'change_amount' => 0,
                 'voided_at' => now(),
                 'voided_by' => auth()->id(),
-                'void_reason' => $validated['reason'] ?? null,
+                'void_reason' => $reason,
             ]);
 
-            $checkout->audit($sale, 'voided', $previous, 'Void', $validated['reason'] ?? null);
+            $checkout->audit($sale, 'voided', $previous, 'Void', $reason, [
+                'reversed_payment_count' => $payments->count(),
+                'reversed_payment_cents' => $reversedPaymentCents,
+                'reversed_paid_cents' => (int) ($raw->paid_amount ?? 0),
+                'reversed_due_cents' => (int) ($raw->due_amount ?? 0),
+                'reversed_change_cents' => (int) ($raw->change_amount ?? 0),
+            ]);
         });
+
+        $sale->refresh();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $alreadyVoided ? 'Sale is already voided.' : 'Sale voided.',
+                'already_voided' => $alreadyVoided,
+                'sale' => [
+                    'id' => $sale->id,
+                    'status' => $sale->status,
+                    'payment_status' => $sale->payment_status,
+                    'paid_amount' => $sale->paid_amount,
+                    'due_amount' => $sale->due_amount,
+                    'change_amount' => $sale->change_amount,
+                    'voided_at' => $sale->voided_at,
+                    'void_reason' => $sale->void_reason,
+                ],
+            ]);
+        }
 
         if ($alreadyVoided) {
             toast('Sale is already voided.', 'error');
@@ -371,5 +494,28 @@ class PosController extends Controller
         }
 
         return redirect()->back();
+    }
+
+    private function saleHasReturns(Sale $sale): bool
+    {
+        if (SaleReturn::where('sale_id', $sale->id)->exists()) {
+            return true;
+        }
+
+        // Legacy returns created before sale_id linking still guard the sale they match.
+        $productIds = $sale->saleDetails()->pluck('product_id')->filter()->unique()->values();
+        if ($productIds->isEmpty()) {
+            return false;
+        }
+
+        $query = SaleReturn::whereNull('sale_id')
+            ->where('date', '>=', (string) $sale->date)
+            ->whereHas('saleReturnDetails', fn ($details) => $details->whereIn('product_id', $productIds));
+
+        if ($sale->customer_id !== null) {
+            $query->where('customer_id', $sale->customer_id);
+        }
+
+        return $query->exists();
     }
 }

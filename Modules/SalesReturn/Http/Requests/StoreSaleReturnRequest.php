@@ -2,39 +2,54 @@
 
 namespace Modules\SalesReturn\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesFormInput;
+use App\Support\Validation\ValidationOptions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class StoreSaleReturnRequest extends FormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
-     */
+    use NormalizesFormInput;
+
     public function rules()
     {
         return [
-            'customer_id' => 'required|numeric',
-            'reference' => 'required|string|max:255',
-            'tax_percentage' => 'required|integer|min:0|max:100',
-            'discount_percentage' => 'required|integer|min:0|max:100',
-            'shipping_amount' => 'required|numeric',
-            'total_amount' => 'required|numeric',
-            'paid_amount' => 'required|numeric',
-            'status' => 'required|string|max:255',
-            'payment_method' => 'required|string|max:255',
-            'note' => 'nullable|string|max:1000'
+            'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
+            'sale_id' => ['nullable', 'integer', Rule::exists('sales', 'id')->whereNull('deleted_at')],
+            'date' => ['required', 'date'],
+            'reference' => ['required', 'string', 'max:255'],
+            'tax_percentage' => ['required', 'integer', 'min:0', 'max:100'],
+            'discount_percentage' => ['required', 'integer', 'min:0', 'max:100'],
+            'shipping_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'total_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'paid_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'status' => ['required', 'string', Rule::in(ValidationOptions::RETURN_STATUSES)],
+            'payment_method' => ['required', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
+            'note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
+    protected function prepareForValidation(): void
+    {
+        $this->merge($this->normalizedMoneyFields(['shipping_amount', 'total_amount', 'paid_amount']));
+    }
+
     public function authorize()
     {
         return Gate::allows('create_sale_returns');
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if ($this->toCents($this->input('paid_amount')) > $this->toCents($this->input('total_amount'))) {
+                $validator->errors()->add('paid_amount', 'The paid amount must not be greater than the total amount.');
+            }
+        });
     }
 }

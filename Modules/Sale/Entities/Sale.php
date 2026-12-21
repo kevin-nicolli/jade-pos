@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'date',
     'reference',
+    'sale_channel',
     'client_uuid',
     'customer_id',
     'customer_name',
@@ -40,6 +41,46 @@ class Sale extends Model
 {
     use HasFactory, SoftDeletes;
 
+    protected $casts = [
+        'sale_channel' => \App\Enums\SaleChannel::class,
+    ];
+
+    protected $attributes = [
+        'sale_channel' => 'b2c',
+    ];
+
+    public function saleChannel(): \App\Enums\SaleChannel
+    {
+        return $this->sale_channel instanceof \App\Enums\SaleChannel
+            ? $this->sale_channel
+            : \App\Enums\SaleChannel::normalize($this->sale_channel);
+    }
+
+    public function isB2B(): bool
+    {
+        return $this->saleChannel() === \App\Enums\SaleChannel::B2B;
+    }
+
+    public function scopeForChannel($query, ?string $channel)
+    {
+        $channel = strtolower((string) $channel);
+        if (!in_array($channel, ['b2c', 'b2b'], true)) {
+            return $query;
+        }
+
+        $b2b = function ($inner) {
+            $inner->where('sale_channel', 'b2b')
+                ->orWhereHas('saleDetails', fn ($details) => $details->where('is_wholesale', 1));
+        };
+
+        return $channel === 'b2b'
+            ? $query->where($b2b)
+            : $query->where(function ($inner) use ($b2b) {
+                $inner->where('sale_channel', '!=', 'b2b')
+                    ->whereDoesntHave('saleDetails', fn ($details) => $details->where('is_wholesale', 1));
+            });
+    }
+
     public function saleDetails()
     {
         return $this->hasMany(SaleDetails::class, 'sale_id', 'id');
@@ -48,6 +89,11 @@ class Sale extends Model
     public function salePayments()
     {
         return $this->hasMany(SalePayment::class, 'sale_id', 'id');
+    }
+
+    public function saleReturns()
+    {
+        return $this->hasMany(\Modules\SalesReturn\Entities\SaleReturn::class, 'sale_id', 'id');
     }
 
     public function saleAudits()
@@ -67,6 +113,9 @@ class Sale extends Model
         static::creating(function ($model) {
             $number = Sale::max('id') + 1;
             $model->reference = make_reference_id('SL', $number);
+            if (!$model->sale_channel) {
+                $model->sale_channel = \App\Enums\SaleChannel::B2C->value;
+            }
         });
     }
 

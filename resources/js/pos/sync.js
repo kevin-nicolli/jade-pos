@@ -52,7 +52,7 @@ export function createSyncEngine({ api, onChange }) {
 
     async function pendingBaseByProduct() {
         const map = {};
-        const unsynced = await db.sales.filter((s) => s.sync_status !== 'synced' && s.sync_status !== 'dismissed').toArray();
+        const unsynced = await db.sales.filter((s) => s.sync_status !== 'synced' && s.sync_status !== 'dismissed' && s.sync_status !== 'voided' && !s.voided_at).toArray();
         for (const sale of unsynced) {
             for (const item of sale.items || []) {
                 if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
