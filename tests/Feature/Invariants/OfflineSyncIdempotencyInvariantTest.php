@@ -95,7 +95,8 @@ class OfflineSyncIdempotencyInvariantTest extends TestCase
         $rejected = $this->withHeaders($this->apiHeaders())
             ->postJson(route('api.sync.sales.store'), $this->salePayload(
                 '55555555-5555-4555-8555-555555555555',
-                [['product_id' => $product->id, 'quantity' => 99]]
+                [['product_id' => $product->id, 'quantity' => 9]],
+                ['paid_amount' => 90]
             ));
         $rejected->assertStatus(422);
         $rejected->assertJsonPath('errors.0.title', 'Insufficient stock');

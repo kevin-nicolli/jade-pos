@@ -4,6 +4,8 @@ namespace Modules\Sale\Http\Controllers;
 
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
+use App\Services\Sales\SaleChannelService;
+use App\Services\Pos\UnitConversionService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -35,30 +37,32 @@ class SaleController extends Controller
             $customer = $request->customer_id
                 ? $request->modelOrFail('customer_id', Customer::class)
                 : null;
+            $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
 
             $sale = Sale::create([
+                'sale_channel' => $channel->value,
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => $request->shipping_amount * 100,
-                'paid_amount' => $totals['paid'] * 100,
-                'total_amount' => $totals['total'] * 100,
-                'due_amount' => $totals['due'] * 100,
-                'change_amount' => $totals['change'] * 100,
+                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => (int) round(((float) ($totals['paid'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'total_amount' => (int) round(((float) ($totals['total'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'due_amount' => (int) round(((float) ($totals['due'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'change_amount' => (int) round(((float) ($totals['change'])) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
                 'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
                 'note' => $request->note,
-                'tax_amount' => Cart::instance('sale')->tax() * 100,
-                'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'tax_amount' => (int) round(((float) (Cart::instance('sale')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) (Cart::instance('sale')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'created_by' => auth()->id()
             ]);
 
             $details = $checkout->createDetails($sale, 'sale');
             if (in_array($request->status, ['Shipped', 'Completed'], true)) {
-                $checkout->deductStockForDetails($details);
+                $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'Sale');
             }
 
             Cart::instance('sale')->destroy();
@@ -96,7 +100,7 @@ class SaleController extends Controller
             $checkout = app(SaleCheckoutService::class);
 
             if (in_array($sale->status, ['Shipped', 'Completed'], true)) {
-                $checkout->restoreStockForSale($sale);
+                $checkout->restoreStockForSale($sale, 'Sale deleted');
             }
 
             $sale->updated_by = auth()->id();
@@ -119,9 +123,10 @@ class SaleController extends Controller
             $customer = $request->customer_id
                 ? $request->modelOrFail('customer_id', Customer::class)
                 : null;
+            $channel = app(SaleChannelService::class)->resolveForUpdate($request->input('sale_channel'), $customer, $sale);
 
             if (in_array($sale->status, ['Shipped', 'Completed'], true)) {
-                $checkout->restoreStockForSale($sale);
+                $checkout->restoreStockForSale($sale, 'Sale updated');
             }
 
             foreach ($sale->saleDetails()->get() as $sale_detail) {
@@ -129,29 +134,30 @@ class SaleController extends Controller
             }
 
             $sale->update([
+                'sale_channel' => $channel->value,
                 'date' => $request->date,
                 'reference' => $request->reference,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => $request->shipping_amount * 100,
-                'paid_amount' => $totals['paid'] * 100,
-                'total_amount' => $totals['total'] * 100,
-                'due_amount' => $totals['due'] * 100,
-                'change_amount' => $totals['change'] * 100,
+                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => (int) round(((float) ($totals['paid'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'total_amount' => (int) round(((float) ($totals['total'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'due_amount' => (int) round(((float) ($totals['due'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'change_amount' => (int) round(((float) ($totals['change'])) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
                 'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
                 'note' => $request->note,
-                'tax_amount' => Cart::instance('sale')->tax() * 100,
-                'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'tax_amount' => (int) round(((float) (Cart::instance('sale')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) (Cart::instance('sale')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'updated_by' => auth()->id()
             ]);
 
             $details = $checkout->createDetails($sale, 'sale');
             if (in_array($request->status, ['Shipped', 'Completed'], true)) {
-                $checkout->deductStockForDetails($details);
+                $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'Sale');
             }
 
             Cart::instance('sale')->destroy();
@@ -180,21 +186,24 @@ class SaleController extends Controller
         $cart = Cart::instance('sale');
 
         foreach ($sale_details as $sale_detail) {
+            $unit = app(UnitConversionService::class)->detailUnitFields($sale_detail);
             $cart->add([
                 'id' => $sale_detail->product_id,
                 'name' => $sale_detail->product_name,
-                'qty' => $sale_detail->quantity,
+                'qty' => $unit['quantity'],
                 'price' => $sale_detail->price,
                 'weight' => 1,
-                'options' => [
+                'options' => array_merge([
                     'product_discount' => $sale_detail->product_discount_amount,
                     'product_discount_type' => $sale_detail->product_discount_type,
                     'sub_total' => $sale_detail->sub_total,
                     'code' => $sale_detail->product_code,
                     'stock' => Product::findOrFail($sale_detail->product_id)->product_quantity,
                     'product_tax' => $sale_detail->product_tax_amount,
-                    'unit_price' => $sale_detail->unit_price
-                ]
+                    'unit_price' => $sale_detail->unit_price,
+                    'unit' => $unit['unit_short_name'],
+                    'sale_channel' => $sale->saleChannel()->value,
+                ], $unit)
             ]);
         }
 

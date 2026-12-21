@@ -9,18 +9,22 @@ use App\Http\Resources\SaleResource;
 use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
-use App\Services\Pos\StockLockService;
 use App\Services\Pos\SyncCacheService;
 use App\Services\Pos\UnitConversionService;
+use App\Services\Sales\SaleChannelService;
+use App\Support\Validation\ValidationOptions;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Attributes\Controllers\Middleware;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Product;
+use Modules\Product\Entities\ProductUnit;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SaleDetails;
 use Modules\Sale\Entities\SalePayment;
@@ -51,9 +55,58 @@ class SyncSalesController extends Controller
                 $units = app(UnitConversionService::class);
                 $pricing = app(PosPricingCalculator::class);
                 $defaultDiscountType = Config::string('pos.discounts.default_type', 'fixed');
+                $saleChannel = app(SaleChannelService::class)->resolve(
+                    $request->input('sale_channel') ?? $request->input('pricing_mode'),
+                    $customer
+                );
+                $pricingMode = $saleChannel->value;
                 $prepared = [];
 
                 foreach ($request->input('items', []) as $index => $item) {
+                    $isMisc = filter_var($item['is_misc'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                    if ($isMisc) {
+                        $note = trim((string) ($item['note'] ?? ''));
+                        $amountCents = $this->cents($item['amount'] ?? 0);
+                        if ($amountCents <= 0) {
+                            throw new SyncApiException('Invalid item', "Item {$index} must have an amount greater than zero.");
+                        }
+                        if ($note === '') {
+                            throw new SyncApiException('Invalid item', "Item {$index} must have a note.");
+                        }
+
+                        $amount = $amountCents / 100;
+                        $prepared[] = [
+                            'is_misc' => true,
+                            'misc_note' => $note,
+                            'product' => null,
+                            'product_id' => null,
+                            'quantity' => 1.0,
+                            'unitInfo' => [
+                                'unit_id' => null,
+                                'unit_short_name' => null,
+                                'conversion_factor' => 1,
+                            ],
+                            'calc' => [
+                                'price' => $amount,
+                                'unit_price' => $amount,
+                                'product_tax' => 0.0,
+                                'sub_total' => $amount,
+                                'base_price' => $amount,
+                                'product_discount' => 0.0,
+                                'product_discount_per_unit' => 0.0,
+                                'is_wholesale' => false,
+                                'wholesale_price' => null,
+                                'conversion_factor' => 1,
+                                'base_quantity' => 0.0,
+                                'unit_id' => null,
+                                'unit_short_name' => null,
+                            ],
+                            'discountType' => 'fixed',
+                        ];
+                        continue;
+                    }
+
                     $product = $request->model("items.$index.product_id", Product::class);
                     if (!$product) {
                         throw new SyncApiException('Product not found', "Item {$index} references an unknown or deleted product.");
@@ -62,15 +115,25 @@ class SyncSalesController extends Controller
                     $unitId = $item['unit_id'] ?? null;
                     $unitShortName = $item['unit_short_name'] ?? null;
 
+                    $unitById = null;
+                    $unitByShort = null;
+
                     if ($unitId !== null) {
-                        if (!Unit::whereKey($unitId)->exists()) {
+                        $unitById = Unit::whereKey($unitId)->whereNull('deleted_at')->first();
+                        if (!$unitById) {
                             throw new SyncApiException('Unit not found', "Item {$index} references an unknown unit.");
                         }
+                        $this->assertUnitBelongsToProduct($product, $unitById, $index);
                     }
                     if ($unitShortName !== null) {
-                        if (!Unit::where('short_name', $unitShortName)->exists()) {
+                        $unitByShort = Unit::where('short_name', $unitShortName)->whereNull('deleted_at')->first();
+                        if (!$unitByShort) {
                             throw new SyncApiException('Unit not found', "Item {$index} references an unknown unit.");
                         }
+                        $this->assertUnitBelongsToProduct($product, $unitByShort, $index);
+                    }
+                    if ($unitById && $unitByShort && (int) $unitById->id !== (int) $unitByShort->id) {
+                        throw new SyncApiException('Invalid unit', "Item {$index} has a unit_id and unit_short_name that do not match.");
                     }
 
                     $unitInfo = $units->resolveProductUnit($product, $unitId, $unitShortName);
@@ -93,10 +156,13 @@ class SyncSalesController extends Controller
                         $item['discount'] ?? 0,
                         $discountType,
                         null,
-                        $unitInfo
+                        $unitInfo,
+                        $pricingMode
                     );
 
                     $prepared[] = [
+                        'is_misc' => false,
+                        'misc_note' => null,
                         'product' => $product,
                         'product_id' => $product->id,
                         'quantity' => $quantity,
@@ -110,33 +176,11 @@ class SyncSalesController extends Controller
                     throw new SyncApiException('Invalid items', 'At least one sale item is required.');
                 }
 
-                $lockedProducts = app(StockLockService::class)->lock(array_column($prepared, 'product_id'));
-                $requiredBase = [];
-
+                $subtotalCents = 0;
                 foreach ($prepared as $line) {
-                    $pid = $line['product_id'];
-                    $requiredBase[$pid] = ($requiredBase[$pid] ?? 0.0) + (float) $line['calc']['base_quantity'];
+                    $subtotalCents += $this->cents($line['calc']['sub_total']);
                 }
-
-                foreach ($requiredBase as $productId => $required) {
-                    $product = $lockedProducts->get($productId);
-                    if (!$product) {
-                        throw new SyncApiException('Product not found', "Product {$productId} no longer exists.");
-                    }
-
-                    if ((float) $product->product_quantity + 0.0001 < $required) {
-                        throw new SyncApiException(
-                            'Insufficient stock',
-                            "Product {$product->product_name} only has " . $product->product_quantity . ' base units available.'
-                        );
-                    }
-                }
-
-                $subtotal = 0.0;
-                foreach ($prepared as $line) {
-                    $subtotal += (float) $line['calc']['sub_total'];
-                }
-                $subtotal = round($subtotal, 2);
+                $subtotal = $subtotalCents / 100;
 
                 $taxPercentage = $request->has('tax_percentage') && $request->input('tax_percentage') !== null
                     ? (int) round((float) $request->input('tax_percentage'))
@@ -149,22 +193,12 @@ class SyncSalesController extends Controller
                 $taxAmount = round($taxable * ($taxPercentage / 100), 2);
                 $total = round($taxable + $taxAmount + $shipping, 2);
 
-                $paid = $request->filled('paid_amount') ? (float) $request->input('paid_amount') : $total;
-                $paymentMethod = $request->input('payment_method') ?: 'Cash';
-
-                $payments = app(SalePaymentService::class);
-                $paymentTotals = $payments->totals($total, $paid);
-                if ($paymentTotals['paid'] < $paymentTotals['total']
-                    && !$payments->partialAllowed($paymentMethod, 'Completed')) {
-                    throw new SyncApiException(
-                        'Invalid payment',
-                        'The paid amount must be greater than or equal to the total amount unless partial or credit sale is allowed.'
-                    );
-                }
+                $paymentSummary = $this->resolvePayment($request, $total, app(SalePaymentService::class));
 
                 $sale = Sale::create([
                     'date' => $request->input('date') ?: now()->format('Y-m-d'),
                     'reference' => 'SYNC',
+                    'sale_channel' => $saleChannel->value,
                     'client_uuid' => $request->input('client_uuid'),
                     'customer_id' => $request->input('customer_id'),
                     'customer_name' => $customer?->customer_name ?? 'N/A',
@@ -173,13 +207,13 @@ class SyncSalesController extends Controller
                     'discount_percentage' => $discountPercentage,
                     'discount_amount' => $this->cents($discountAmount),
                     'shipping_amount' => $this->cents($shipping),
-                    'paid_amount' => $this->cents($paymentTotals['paid']),
-                    'total_amount' => $this->cents($paymentTotals['total']),
-                    'due_amount' => $this->cents($paymentTotals['due']),
-                    'change_amount' => $this->cents($paymentTotals['change']),
+                    'paid_amount' => $this->cents($paymentSummary['paid']),
+                    'total_amount' => $this->cents($paymentSummary['total'] ?? $total),
+                    'due_amount' => $this->cents($paymentSummary['due']),
+                    'change_amount' => $this->cents($paymentSummary['change']),
                     'status' => 'Completed',
-                    'payment_status' => $paymentTotals['status'],
-                    'payment_method' => $paymentMethod,
+                    'payment_status' => $paymentSummary['status'],
+                    'payment_method' => $paymentSummary['method'],
                     'note' => $request->input('note'),
                     'created_by' => auth()->id() ?? 1,
                 ]);
@@ -188,9 +222,35 @@ class SyncSalesController extends Controller
                 $checkout = app(SaleCheckoutService::class);
 
                 foreach ($prepared as $line) {
-                    $product = $line['product'];
                     $calc = $line['calc'];
                     $unitInfo = $line['unitInfo'];
+
+                    if ($line['is_misc']) {
+                        $details->push(SaleDetails::create([
+                            'sale_id' => $sale->id,
+                            'product_id' => null,
+                            'product_name' => $line['misc_note'],
+                            'product_code' => 'MISC',
+                            'quantity' => 1,
+                            'unit_id' => null,
+                            'unit_short_name' => null,
+                            'conversion_factor' => 1,
+                            'base_quantity' => 0,
+                            'price' => $this->cents($calc['price']),
+                            'unit_price' => $this->cents($calc['unit_price']),
+                            'wholesale_price' => 0,
+                            'sub_total' => $this->cents($calc['sub_total']),
+                            'product_discount_amount' => 0,
+                            'product_discount_type' => 'fixed',
+                            'product_tax_amount' => 0,
+                            'product_tax_type' => 'inclusive',
+                            'is_wholesale' => false,
+                            'is_misc' => true,
+                        ]));
+                        continue;
+                    }
+
+                    $product = $line['product'];
 
                     $details->push(SaleDetails::create([
                         'sale_id' => $sale->id,
@@ -211,18 +271,19 @@ class SyncSalesController extends Controller
                         'product_tax_amount' => $this->cents($calc['product_tax']),
                         'product_tax_type' => ((int) ($product->product_tax_type ?? 0) === 1 ? 'exclusive' : 'inclusive'),
                         'is_wholesale' => (bool) ($calc['is_wholesale'] ?? false),
+                        'is_misc' => false,
                     ]));
                 }
 
-                $checkout->deductStockForDetails($details);
+                $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'Sale');
 
-                if ($paymentTotals['applied'] > 0) {
+                foreach ($paymentSummary['ledger'] as $ledgerRow) {
                     SalePayment::create([
                         'date' => now()->format('Y-m-d'),
                         'reference' => 'INV/' . $sale->reference,
-                        'amount' => $paymentTotals['applied'],
+                        'amount' => $ledgerRow['cents'] / 100,
                         'sale_id' => $sale->id,
-                        'payment_method' => $paymentMethod,
+                        'payment_method' => $ledgerRow['method'],
                     ]);
                 }
 
@@ -230,12 +291,169 @@ class SyncSalesController extends Controller
             });
         } catch (SyncApiException $e) {
             return $this->jsonApiError($e->title, $e->getMessage(), $e->status);
+        } catch (ValidationException $e) {
+            $message = collect($e->errors())->flatten()->first() ?: 'Insufficient stock.';
+            return $this->jsonApiError('Insufficient stock', $message, 422);
+        } catch (QueryException $e) {
+            $existing = Sale::withTrashed()
+                ->where('client_uuid', $request->input('client_uuid'))
+                ->first();
+
+            if ($existing) {
+                return $this->saleResponse($existing, $request, true, 200);
+            }
+
+            throw $e;
         }
 
         $cache->refreshProducts();
         $cache->touch();
 
         return $this->saleResponse($sale->fresh(), $request, false, 201);
+    }
+
+    /**
+     * @return array{paid: float, total: float, due: float, change: float, applied: float, status: string, method: string, ledger: array<int, array{method: string, cents: int}>}
+     */
+    private function resolvePayment(Request $request, float $total, SalePaymentService $payments): array
+    {
+        $totalCents = $this->cents($total);
+        $paymentInput = $request->input('payments');
+
+        if (is_array($paymentInput) && $paymentInput !== []) {
+            $creditMethods = Config::array('pos.payments.credit_methods', ['Store Credit']);
+            $rows = [];
+            $paidCents = 0;
+            $creditCents = 0;
+            $paidMethods = [];
+
+            foreach ($paymentInput as $index => $payment) {
+                $method = (string) ($payment['method'] ?? '');
+                if (!in_array($method, ValidationOptions::PAYMENT_METHODS, true)) {
+                    throw new SyncApiException('Invalid payment', 'Payment ' . ($index + 1) . ' has an unknown payment method.');
+                }
+
+                $cents = $this->cents($payment['amount'] ?? 0);
+                if ($cents <= 0) {
+                    continue;
+                }
+
+                $isCredit = in_array($method, $creditMethods, true);
+                if ($isCredit) {
+                    $creditCents += $cents;
+                } else {
+                    $paidCents += $cents;
+                    $paidMethods[] = $method;
+                }
+                $rows[] = ['method' => $method, 'cents' => $cents, 'is_credit' => $isCredit];
+            }
+
+            if ($rows === []) {
+                throw new SyncApiException('Invalid payment', 'At least one payment amount must be greater than zero.');
+            }
+
+            $coveredCents = $paidCents + $creditCents;
+            $singleCash = count($rows) === 1 && $rows[0]['method'] === 'Cash' && !$rows[0]['is_credit'];
+
+            if ($coveredCents > $totalCents) {
+                if (!$singleCash) {
+                    throw new SyncApiException('Invalid payment', 'Split payment amounts must add up to the exact total amount.');
+                }
+            } elseif ($coveredCents < $totalCents) {
+                $primaryPartialMethod = $paidMethods[0] ?? $rows[0]['method'];
+                if (!$payments->partialAllowed($primaryPartialMethod, 'Completed')) {
+                    throw new SyncApiException(
+                        'Invalid payment',
+                        'The paid amount must be greater than or equal to the total amount unless partial or credit sale is allowed.'
+                    );
+                }
+            }
+
+            if ($paidCents <= 0) {
+                $status = 'Unpaid';
+            } elseif ($paidCents < $totalCents) {
+                $status = 'Partial';
+            } else {
+                $status = 'Paid';
+            }
+
+            $changeCents = $singleCash ? max(0, $coveredCents - $totalCents) : 0;
+            $dueCents = max(0, $totalCents - $paidCents);
+
+            $remainingToApply = $totalCents;
+            $ledger = [];
+            foreach ($rows as $row) {
+                if ($row['is_credit']) {
+                    continue;
+                }
+                $apply = min($row['cents'], $remainingToApply);
+                if ($apply > 0) {
+                    $ledger[] = ['method' => $row['method'], 'cents' => $apply];
+                    $remainingToApply -= $apply;
+                }
+            }
+
+            if (count($rows) === 1) {
+                $methodForSale = $rows[0]['method'];
+            } else {
+                $methodForSale = in_array('Cash', $paidMethods, true)
+                    ? 'Cash'
+                    : ($paidMethods[0] ?? $rows[0]['method']);
+            }
+
+            return [
+                'paid' => $paidCents / 100,
+                'total' => $total,
+                'due' => $dueCents / 100,
+                'change' => $changeCents / 100,
+                'applied' => min($paidCents, $totalCents) / 100,
+                'status' => $status,
+                'method' => $methodForSale,
+                'ledger' => $ledger,
+            ];
+        }
+
+        $paid = $request->filled('paid_amount') ? round((float) $request->input('paid_amount'), 2) : $total;
+        $paymentMethod = $request->input('payment_method') ?: 'Cash';
+        if (!in_array($paymentMethod, ValidationOptions::PAYMENT_METHODS, true)) {
+            throw new SyncApiException('Invalid payment', 'The selected payment method is not supported.');
+        }
+
+        $paymentTotals = $payments->totals($total, $paid);
+        if ($paymentTotals['paid'] < $paymentTotals['total']
+            && !$payments->partialAllowed($paymentMethod, 'Completed')) {
+            throw new SyncApiException(
+                'Invalid payment',
+                'The paid amount must be greater than or equal to the total amount unless partial or credit sale is allowed.'
+            );
+        }
+
+        $appliedCents = $this->cents($paymentTotals['applied']);
+
+        return [
+            'paid' => $paymentTotals['paid'],
+            'total' => $paymentTotals['total'],
+            'due' => $paymentTotals['due'],
+            'change' => $paymentTotals['change'],
+            'applied' => $paymentTotals['applied'],
+            'status' => $paymentTotals['status'],
+            'method' => $paymentMethod,
+            'ledger' => $appliedCents > 0 ? [['method' => $paymentMethod, 'cents' => $appliedCents]] : [],
+        ];
+    }
+
+    private function assertUnitBelongsToProduct(Product $product, Unit $unit, int $index): void
+    {
+        $isBaseUnit = ($product->base_unit_id !== null && (int) $product->base_unit_id === (int) $unit->id)
+            || ($product->base_unit_id === null && $product->product_unit === $unit->short_name);
+        $isAssigned = ProductUnit::where('product_id', $product->id)->where('unit_id', $unit->id)->exists();
+
+        if (!$isBaseUnit && !$isAssigned) {
+            throw new SyncApiException(
+                'Invalid unit',
+                "Item {$index} uses a unit that is not available for product {$product->product_name}."
+            );
+        }
     }
 
     private function saleResponse(Sale $sale, Request $request, bool $duplicate, int $status): JsonResponse

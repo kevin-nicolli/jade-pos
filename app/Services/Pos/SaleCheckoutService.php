@@ -11,7 +11,7 @@ use Modules\Sale\Entities\SaleDetails;
 class SaleCheckoutService
 {
     public function __construct(
-        private StockLockService $stock
+        private StockService $stock
     ) {
     }
 
@@ -30,15 +30,16 @@ class SaleCheckoutService
     {
         $options = $cartItem->options;
 
-        $isWholesale = $options->is_wholesale ?? false;
-        if (!isset($options->is_wholesale)) {
-            $threshold = $options->wholesale_min_qty ?? null;
-            $wholesalePrice = $options->wholesale_price ?? null;
+        $isWholesale = $options->get('is_wholesale');
+        if ($isWholesale === null) {
+            $threshold = $options->get('wholesale_min_qty');
+            $wholesalePrice = $options->get('wholesale_price');
             $isWholesale = $threshold !== null
                 && (float) $threshold > 0
                 && (float) $cartItem->qty >= (float) $threshold
                 && $wholesalePrice !== null;
         }
+        $isWholesale = (bool) $isWholesale;
 
         $conversionFactor = (float) ($options->conversion_factor ?? 1);
         $baseQuantity = isset($options->base_quantity)
@@ -86,48 +87,28 @@ class SaleCheckoutService
         ]);
     }
 
-    public function deductStockForDetails(Collection $details): void
+    public function deductStockForDetails(Collection $details, string $sourceType = 'sale', ?int $sourceId = null, string $reason = 'Sale'): void
     {
-        $this->adjustStock($details, -1);
+        $sourceId = $sourceId ?? ((int) ($details->first()->sale_id ?? 0) ?: null);
+
+        $this->stock->applyDetailLines($details, -1, $sourceType, $sourceId, ['reason' => $reason]);
     }
 
-    public function restoreStockForDetails(Collection $details): void
+    public function restoreStockForDetails(Collection $details, string $sourceType = 'sale', ?int $sourceId = null, string $reason = 'Sale reversal'): void
     {
-        $this->adjustStock($details, 1);
+        $sourceId = $sourceId ?? ((int) ($details->first()->sale_id ?? 0) ?: null);
+
+        $this->stock->applyDetailLines($details, 1, $sourceType, $sourceId, ['reason' => $reason]);
     }
 
-    public function restoreStockForSale(Sale $sale): void
+    public function restoreStockForSale(Sale $sale, string $reason = 'Sale reversal'): void
     {
-        $this->adjustStock($sale->saleDetails()->get(), 1);
+        $this->stock->applyDetailLines($sale->saleDetails()->get(), 1, 'sale', (int) $sale->id, ['reason' => $reason]);
     }
 
-    public function deductStockForSale(Sale $sale): void
+    public function deductStockForSale(Sale $sale, string $reason = 'Sale'): void
     {
-        $this->adjustStock($sale->saleDetails()->get(), -1);
-    }
-
-    private function adjustStock(Collection $details, int $direction): void
-    {
-        $grouped = $details->groupBy('product_id')->map(
-            fn ($rows) => $rows->sum(fn ($detail) => (float) ($detail->base_quantity ?? $detail->quantity))
-        );
-
-        if ($grouped->isEmpty()) {
-            return;
-        }
-
-        $products = $this->stock->lock($grouped->keys()->all());
-
-        foreach ($grouped as $productId => $quantity) {
-            $product = $products->get($productId);
-            if (!$product) {
-                continue;
-            }
-
-            $product->update([
-                'product_quantity' => (float) $product->product_quantity + ($direction * (float) $quantity),
-            ]);
-        }
+        $this->stock->applyDetailLines($sale->saleDetails()->get(), -1, 'sale', (int) $sale->id, ['reason' => $reason]);
     }
 
     private function cents(float|int|string $value): int

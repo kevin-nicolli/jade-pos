@@ -6,11 +6,14 @@ use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
 use App\Services\Pos\UnitConversionService;
+use App\Services\Sales\SaleChannelService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Category;
 use Modules\Sale\Entities\Sale;
@@ -31,7 +34,61 @@ class PosController extends Controller
         $customers = Customer::all();
         $product_categories = Category::all();
 
-        return view('sale::pos.index', compact('product_categories', 'customers'));
+        $setting = Setting::with('currency')->first();
+        $currency = $setting?->currency;
+
+        $posConfig = [
+            'apiBase' => url('/api/v1/sync'),
+            'appUrl' => route('app.pos.index'),
+            'sessionUrl' => route('app.pos.session'),
+            'currency' => [
+                'symbol' => $currency?->symbol ?? '₱',
+                'code' => $currency?->code ?? 'PHP',
+                'thousand_separator' => $currency?->thousand_separator ?? ',',
+                'decimal_separator' => $currency?->decimal_separator ?? '.',
+            ],
+            'settings' => [
+                'company_name' => $setting?->company_name ?? 'Jade POS',
+                'company_address' => $setting?->company_address,
+                'company_phone' => $setting?->company_phone,
+                'footer_text' => $setting?->footer_text,
+                'enable_order_tax' => (bool) ($setting?->enable_order_tax ?? true),
+                'enable_order_discount' => (bool) ($setting?->enable_order_discount ?? true),
+                'enable_shipping' => (bool) ($setting?->enable_shipping ?? false),
+                'enable_b2b' => (bool) ($setting?->enable_b2b ?? true),
+                'default_sale_channel' => $setting?->default_sale_channel ?: 'b2c',
+            ],
+            'defaults' => [
+                'tax_rate' => Config::float('pos.tax.order_default_rate', 0),
+                'discount_rate' => 0.0,
+                'discount_type' => Config::string('pos.discounts.default_type', 'fixed'),
+                'credit_methods' => Config::array('pos.payments.credit_methods', ['Store Credit']),
+                'payment_methods' => Config::array('pos.payments.methods', ['Cash', 'GCash', 'Maya', 'GrabPay', 'Store Credit']),
+                'allow_partial' => Config::boolean('pos.payments.allow_partial', false),
+                'scan_cooldown_ms' => Config::integer('pos.scanner.cooldown_ms', 1500),
+            ],
+            'version' => '1.0.0',
+        ];
+
+        return view('sale::pos.pwa', compact('posConfig'));
+    }
+
+    public function session(Request $request)
+    {
+        abort_if(Gate::denies('create_pos_sales'), 403);
+
+        $user = $request->user();
+        if ($user && empty($user->api_token)) {
+            $user->forceFill(['api_token' => Str::random(60)])->save();
+        }
+
+        return response()->json([
+            'syncToken' => $user?->api_token,
+            'user' => [
+                'id' => $user?->id,
+                'name' => $user?->name,
+            ],
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(StorePosSaleRequest $request)
@@ -45,30 +102,32 @@ class PosController extends Controller
             $customer = $request->customer_id
                 ? $request->modelOrFail('customer_id', Customer::class)
                 : null;
+            $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
 
             $sale = Sale::create([
                 'date' => now()->format('Y-m-d'),
                 'reference' => 'PSL',
+                'sale_channel' => $channel->value,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => $request->shipping_amount * 100,
-                'paid_amount' => $totals['paid'] * 100,
-                'total_amount' => $totals['total'] * 100,
-                'due_amount' => $totals['due'] * 100,
-                'change_amount' => $totals['change'] * 100,
+                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => (int) round(((float) ($totals['paid'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'total_amount' => (int) round(((float) ($totals['total'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'due_amount' => (int) round(((float) ($totals['due'])) * 100, 0, PHP_ROUND_HALF_UP),
+                'change_amount' => (int) round(((float) ($totals['change'])) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => 'Completed',
                 'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
                 'note' => $request->note,
-                'tax_amount' => Cart::instance('sale')->tax() * 100,
-                'discount_amount' => Cart::instance('sale')->discount() * 100,
+                'tax_amount' => (int) round(((float) (Cart::instance('sale')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) (Cart::instance('sale')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'created_by' => auth()->id()
             ]);
 
             $details = $checkout->createDetails($sale, 'sale');
-            $checkout->deductStockForDetails($details);
+            $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'POS sale');
 
             Cart::instance('sale')->destroy();
 
@@ -139,7 +198,7 @@ class PosController extends Controller
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $validated['tax_percentage'] ?? 0,
                 'discount_percentage' => $validated['discount_percentage'] ?? 0,
-                'shipping_amount' => ((float) ($validated['shipping_amount'] ?? 0)) * 100,
+                'shipping_amount' => (int) round(((float) (((float) ($validated['shipping_amount'] ?? 0)))) * 100, 0, PHP_ROUND_HALF_UP),
                 'paid_amount' => 0,
                 'total_amount' => $totalCents,
                 'due_amount' => $totalCents,
@@ -148,8 +207,8 @@ class PosController extends Controller
                 'payment_status' => 'Pending',
                 'payment_method' => $validated['payment_method'] ?? 'Cash',
                 'note' => $validated['note'] ?? null,
-                'tax_amount' => $cart->tax() * 100,
-                'discount_amount' => $cart->discount() * 100,
+                'tax_amount' => (int) round(((float) ($cart->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) ($cart->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'held_at' => now(),
                 'created_by' => auth()->id(),
             ]);
@@ -292,7 +351,7 @@ class PosController extends Controller
 
             $previous = $sale->status;
             if (in_array($previous, ['Shipped', 'Completed'], true)) {
-                $checkout->restoreStockForSale($sale);
+                $checkout->restoreStockForSale($sale, 'Sale voided');
             }
 
             $sale->update([

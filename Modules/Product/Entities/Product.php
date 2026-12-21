@@ -57,6 +57,8 @@ class Product extends Model implements HasMedia
                 || !$product->base_unit_id) {
                 app(\App\Services\Pos\ProductUnitService::class)->syncDefaultUnit($product);
             }
+
+            app(\App\Services\Pos\StockService::class)->recordProductSave($product);
         });
     }
 
@@ -95,7 +97,7 @@ class Product extends Model implements HasMedia
 
     public function setProductCostAttribute($value)
     {
-        $this->attributes['product_cost'] = ($value * 100);
+        $this->attributes['product_cost'] = (int) round(((float) $value) * 100, 0, PHP_ROUND_HALF_UP);
     }
 
     public function getProductCostAttribute($value)
@@ -105,11 +107,34 @@ class Product extends Model implements HasMedia
 
     public function setProductPriceAttribute($value)
     {
-        $this->attributes['product_price'] = ($value * 100);
+        $this->attributes['product_price'] = (int) round(((float) $value) * 100, 0, PHP_ROUND_HALF_UP);
     }
 
     public function getProductPriceAttribute($value)
     {
         return ($value / 100);
+    }
+
+    /**
+     * Retail price alias.
+     */
+    public function getPriceAttribute(): float
+    {
+        return (float) $this->product_price;
+    }
+
+    /**
+     * Wholesale price with automatic fallback to the retail price.
+     */
+    public function getWholesalePriceAttribute(): float
+    {
+        return $this->product_wholesale_price !== null && $this->product_wholesale_price !== ''
+            ? (float) $this->product_wholesale_price
+            : (float) $this->product_price;
+    }
+
+    public function hasExplicitWholesalePrice(): bool
+    {
+        return $this->product_wholesale_price !== null && $this->product_wholesale_price !== '';
     }
 }
