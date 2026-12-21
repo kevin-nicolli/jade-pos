@@ -94,21 +94,9 @@ class SaleCheckoutService
         $this->stock->applyDetailLines($details, -1, $sourceType, $sourceId, ['reason' => $reason]);
     }
 
-    public function restoreStockForDetails(Collection $details, string $sourceType = 'sale', ?int $sourceId = null, string $reason = 'Sale reversal'): void
-    {
-        $sourceId = $sourceId ?? ((int) ($details->first()->sale_id ?? 0) ?: null);
-
-        $this->stock->applyDetailLines($details, 1, $sourceType, $sourceId, ['reason' => $reason]);
-    }
-
     public function restoreStockForSale(Sale $sale, string $reason = 'Sale reversal'): void
     {
         $this->stock->applyDetailLines($sale->saleDetails()->get(), 1, 'sale', (int) $sale->id, ['reason' => $reason]);
-    }
-
-    public function deductStockForSale(Sale $sale, string $reason = 'Sale'): void
-    {
-        $this->stock->applyDetailLines($sale->saleDetails()->get(), -1, 'sale', (int) $sale->id, ['reason' => $reason]);
     }
 
     private function cents(float|int|string $value): int

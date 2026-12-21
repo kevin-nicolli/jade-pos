@@ -91,11 +91,6 @@ class Sale extends Model
         return $this->hasMany(SalePayment::class, 'sale_id', 'id');
     }
 
-    public function saleReturns()
-    {
-        return $this->hasMany(\Modules\SalesReturn\Entities\SaleReturn::class, 'sale_id', 'id');
-    }
-
     public function saleAudits()
     {
         return $this->hasMany(SaleAudit::class, 'sale_id', 'id');
