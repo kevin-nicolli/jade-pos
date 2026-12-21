@@ -246,6 +246,7 @@ class SyncSalesController extends Controller
                             'product_tax_type' => 'inclusive',
                             'is_wholesale' => false,
                             'is_misc' => true,
+                            'unit_cost' => 0,
                         ]));
                         continue;
                     }
@@ -272,6 +273,7 @@ class SyncSalesController extends Controller
                         'product_tax_type' => ((int) ($product->product_tax_type ?? 0) === 1 ? 'exclusive' : 'inclusive'),
                         'is_wholesale' => (bool) ($calc['is_wholesale'] ?? false),
                         'is_misc' => false,
+                        'unit_cost' => (int) round((float) $product->getRawOriginal('product_cost')),
                     ]));
                 }
 

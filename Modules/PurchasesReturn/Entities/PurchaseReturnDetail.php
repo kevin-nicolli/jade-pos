@@ -41,4 +41,9 @@ class PurchaseReturnDetail extends Model
     public function getProductTaxAmountAttribute($value) {
         return $value / 100;
     }
+
+    public function getUnitCostAttribute($value)
+    {
+        return $value === null ? null : $value / 100;
+    }
 }

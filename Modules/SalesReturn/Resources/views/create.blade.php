@@ -31,10 +31,19 @@
                 <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
             </div>
             <div class="admin-form-grid-3">
-                <x-ui.select label="Original Sale (optional)" name="sale_id" placeholder="No linked sale" :options="$saleOptions" :selected="old('sale_id')" hint="Linked returns block voiding the sale to prevent double stock restore." />
+                <x-ui.select label="Original Sale (optional)" name="sale_id" placeholder="No linked sale" :options="$saleOptions" :selected="old('sale_id')" hint="Linked returns block voiding the sale and match returned lines to the original sale." />
+                <x-ui.select label="Return Condition" name="return_condition" required hint="Only resellable items can return to sellable stock.">
+                    <option value="resellable" @selected(old('return_condition', 'resellable') === 'resellable')>Resellable</option>
+                    <option value="damaged" @selected(old('return_condition') === 'damaged')>Damaged</option>
+                    <option value="spoiled" @selected(old('return_condition') === 'spoiled')>Spoiled</option>
+                </x-ui.select>
+                <x-ui.select label="Restock Stock" name="restock" required hint="Choose No to keep returned items out of sellable stock.">
+                    <option value="1" @selected(old('restock', '1') === '1')>Yes</option>
+                    <option value="0" @selected(old('restock') === '0')>No</option>
+                </x-ui.select>
             </div>
             <div class="admin-form-grid-3">
-                <x-ui.select label="Status" name="status" required hint="Returned stock is restored when status is Completed.">
+                <x-ui.select label="Status" name="status" required hint="Resellable stock is restored when status is Completed and restock is Yes.">
                     <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
                     <option value="Shipped" @selected(old('status', 'Pending') === 'Shipped')>Shipped</option>
                     <option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>

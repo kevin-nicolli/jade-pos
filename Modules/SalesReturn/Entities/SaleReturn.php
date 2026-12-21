@@ -12,6 +12,10 @@ class SaleReturn extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'restock' => 'boolean',
+    ];
+
     public function saleReturnDetails() {
         return $this->hasMany(SaleReturnDetail::class, 'sale_return_id', 'id');
     }

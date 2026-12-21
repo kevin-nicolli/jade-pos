@@ -2,6 +2,7 @@
 
 namespace Modules\PurchasesReturn\Http\Controllers;
 
+use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
 use Modules\PurchasesReturn\DataTables\PurchaseReturnsDataTable;
@@ -39,6 +40,7 @@ class PurchasesReturnController extends Controller
     public function store(StorePurchaseReturnRequest $request) {
         DB::transaction(function () use ($request) {
             $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -82,6 +84,7 @@ class PurchasesReturnController extends Controller
                     'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_cost' => $costs->purchaseUnitCostCents($cart_item, $unit),
                 ], $unit)));
             }
 
@@ -154,6 +157,7 @@ class PurchasesReturnController extends Controller
     public function update(UpdatePurchaseReturnRequest $request, PurchaseReturn $purchase_return) {
         DB::transaction(function () use ($request, $purchase_return) {
             $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -207,6 +211,7 @@ class PurchasesReturnController extends Controller
                     'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_cost' => $costs->purchaseUnitCostCents($cart_item, $unit),
                 ], $unit)));
             }
 

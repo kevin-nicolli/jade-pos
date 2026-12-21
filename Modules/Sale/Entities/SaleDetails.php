@@ -28,6 +28,7 @@ use Modules\Product\Entities\Product;
     'product_tax_amount',
     'product_tax_type',
     'is_wholesale',
+    'unit_cost',
 ])]
 class SaleDetails extends Model
 {
@@ -79,5 +80,15 @@ class SaleDetails extends Model
     public function getProductTaxAmountAttribute($value)
     {
         return $value / 100;
+    }
+
+    public function getUnitCostAttribute($value)
+    {
+        return $value === null ? null : $value / 100;
+    }
+
+    public function saleReturnDetails()
+    {
+        return $this->hasMany(\Modules\SalesReturn\Entities\SaleReturnDetail::class, 'sale_detail_id', 'id');
     }
 }

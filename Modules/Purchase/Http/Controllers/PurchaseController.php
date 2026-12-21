@@ -2,6 +2,7 @@
 
 namespace Modules\Purchase\Http\Controllers;
 
+use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
 use Modules\Purchase\DataTables\PurchaseDataTable;
@@ -42,6 +43,7 @@ class PurchaseController extends Controller
     {
         DB::transaction(function () use ($request) {
             $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -84,6 +86,7 @@ class PurchaseController extends Controller
                     'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_cost' => $costs->purchaseUnitCostCents($cart_item, $unit),
                 ], $unit)));
             }
 
@@ -159,6 +162,7 @@ class PurchaseController extends Controller
     {
         DB::transaction(function () use ($request, $purchase) {
             $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -210,6 +214,7 @@ class PurchaseController extends Controller
                     'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
                     'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_cost' => $costs->purchaseUnitCostCents($cart_item, $unit),
                 ], $unit)));
             }
 

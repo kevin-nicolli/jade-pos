@@ -17,6 +17,8 @@ class UpdateSaleReturnRequest extends FormRequest
         return [
             'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'sale_id' => ['nullable', 'integer', Rule::exists('sales', 'id')->where(fn ($query) => $query->whereNull('deleted_at')->where('status', '!=', 'Void'))],
+            'return_condition' => ['nullable', 'string', Rule::in(['resellable', 'damaged', 'spoiled'])],
+            'restock' => ['nullable', 'boolean'],
             'date' => ['required', 'date'],
             'reference' => ['required', 'string', 'max:255'],
             'tax_percentage' => ['required', 'integer', 'min:0', 'max:100'],

@@ -581,6 +581,8 @@ class ProductCart extends Component
             'wholesale_min_qty' => $calc['wholesale_min_qty'] ?? ($existing->wholesale_min_qty ?? null),
             'wholesale_price' => $calc['wholesale_price'] ?? ($existing->wholesale_price ?? null),
             'is_wholesale' => $calc['is_wholesale'],
+            'unit_cost' => $existing->unit_cost ?? null,
+            'sale_detail_id' => $existing->sale_detail_id ?? null,
         ];
     }
 

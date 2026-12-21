@@ -136,9 +136,10 @@ class StockService
                 'source_type' => $sourceType,
                 'source_id' => $sourceId,
                 'base_quantity_delta' => $row['delta'],
-                'unit_cost' => array_key_exists('unit_cost', $options)
-                    ? $options['unit_cost']
-                    : round((float) $product->product_cost, 2),
+                'unit_cost' => $options['unit_costs'][$product->id]
+                    ?? (array_key_exists('unit_cost', $options)
+                        ? $options['unit_cost']
+                        : round((float) $product->product_cost, 2)),
                 'user_id' => array_key_exists('user_id', $options) ? $options['user_id'] : auth()->id(),
                 'reason' => $options['reason'] ?? null,
                 'occurred_at' => $options['occurred_at'] ?? now(),
@@ -158,6 +159,8 @@ class StockService
     public function applyDetailLines(iterable $details, float $direction, string $sourceType, ?int $sourceId = null, array $options = []): array
     {
         $deltas = [];
+        $costWeighted = [];
+        $costQuantity = [];
 
         foreach ($details as $detail) {
             if (!is_object($detail)) {
@@ -184,6 +187,23 @@ class StockService
             }
 
             $deltas[(int) $productId] = ($deltas[(int) $productId] ?? 0.0) + $delta;
+
+            $detailCost = $detail->unit_cost ?? null;
+            if ($detailCost !== null && is_numeric($detailCost)) {
+                $costWeighted[(int) $productId] = ($costWeighted[(int) $productId] ?? 0.0) + ($baseQuantity * (float) $detailCost);
+                $costQuantity[(int) $productId] = ($costQuantity[(int) $productId] ?? 0.0) + $baseQuantity;
+            }
+        }
+
+        $unitCosts = [];
+        foreach ($costWeighted as $productId => $weightedCost) {
+            if (($costQuantity[$productId] ?? 0.0) > 0) {
+                $unitCosts[(int) $productId] = round($weightedCost / $costQuantity[$productId], 2);
+            }
+        }
+
+        if ($unitCosts !== [] && !array_key_exists('unit_costs', $options)) {
+            $options['unit_costs'] = $unitCosts;
         }
 
         return $this->applyDeltas($deltas, $sourceType, $sourceId, $options);

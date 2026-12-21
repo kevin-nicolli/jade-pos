@@ -2,10 +2,12 @@
 
 namespace Modules\SalesReturn\Http\Controllers;
 
+use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Modules\People\Entities\Customer;
@@ -19,16 +21,17 @@ use Modules\SalesReturn\Http\Requests\UpdateSaleReturnRequest;
 
 class SalesReturnController extends Controller
 {
-
-    public function index(SaleReturnsDataTable $dataTable) {
+    public function index(SaleReturnsDataTable $dataTable)
+    {
         abort_if(Gate::denies('access_sale_returns'), 403);
 
         return $dataTable->render('salesreturn::index');
     }
 
-    public function store(StoreSaleReturnRequest $request) {
+    public function store(StoreSaleReturnRequest $request)
+    {
         DB::transaction(function () use ($request) {
-            $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -39,11 +42,17 @@ class SalesReturnController extends Controller
                 $payment_status = 'Paid';
             }
 
+            $condition = $costs->resolveConditionInput($request, 'resellable');
+            $restock = $costs->resolveRestockInput($request, $condition, true);
+            $saleId = $request->input('sale_id') !== null ? (int) $request->input('sale_id') : null;
+
             $sale_return = SaleReturn::create([
                 'date' => $request->date,
-                'sale_id' => $request->input('sale_id'),
+                'sale_id' => $saleId,
+                'return_condition' => $condition,
+                'restock' => $restock,
                 'customer_id' => $request->customer_id,
-                'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
@@ -56,28 +65,13 @@ class SalesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => (int) round(((float) (Cart::instance('sale_return')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
                 'discount_amount' => (int) round(((float) (Cart::instance('sale_return')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
-                'created_by' => auth()->id()
+                'created_by' => auth()->id(),
             ]);
 
-            $details = collect();
-            foreach (Cart::instance('sale_return')->content() as $cart_item) {
-                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
-                $details->push(SaleReturnDetail::create(array_merge([
-                    'sale_return_id' => $sale_return->id,
-                    'product_id' => $cart_item->id,
-                    'product_name' => $cart_item->name,
-                    'product_code' => $cart_item->options->code,
-                    'price' => (int) round(((float) ($cart_item->price)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'unit_price' => (int) round(((float) ($cart_item->options->unit_price)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'sub_total' => (int) round(((float) ($cart_item->options->sub_total)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
-                ], $unit)));
-            }
+            $details = $this->createDetails($sale_return, $saleId, $condition, $restock);
 
             if ($request->status == 'Completed') {
-                $stock->applyDetailLines($details, 1, 'sale_return', (int) $sale_return->id, ['reason' => 'Sale return']);
+                $this->restockDetails($details, $sale_return, 1, 'Sale return');
             }
 
             Cart::instance('sale_return')->destroy();
@@ -85,10 +79,10 @@ class SalesReturnController extends Controller
             if ($sale_return->paid_amount > 0) {
                 SaleReturnPayment::create([
                     'date' => $request->date,
-                    'reference' => 'INV/'.$sale_return->reference,
+                    'reference' => 'INV/' . $sale_return->reference,
                     'amount' => $sale_return->paid_amount,
                     'sale_return_id' => $sale_return->id,
-                    'payment_method' => $request->payment_method
+                    'payment_method' => $request->payment_method,
                 ]);
             }
         });
@@ -98,7 +92,8 @@ class SalesReturnController extends Controller
         return redirect()->route('sale-returns.index');
     }
 
-    public function create() {
+    public function create()
+    {
         abort_if(Gate::denies('create_sale_returns'), 403);
 
         Cart::instance('sale_return')->destroy();
@@ -106,18 +101,13 @@ class SalesReturnController extends Controller
         return view('salesreturn::create');
     }
 
-    public function destroy(SaleReturn $sale_return) {
+    public function destroy(SaleReturn $sale_return)
+    {
         abort_if(Gate::denies('delete_sale_returns'), 403);
 
         DB::transaction(function () use ($sale_return) {
             if ($sale_return->status == 'Completed') {
-                app(StockService::class)->applyDetailLines(
-                    $sale_return->saleReturnDetails()->get(),
-                    -1,
-                    'sale_return',
-                    (int) $sale_return->id,
-                    ['reason' => 'Sale return deleted']
-                );
+                $this->restockDetails($sale_return->saleReturnDetails()->get(), $sale_return, -1, 'Sale return deleted');
             }
 
             $sale_return->updated_by = auth()->id();
@@ -130,9 +120,10 @@ class SalesReturnController extends Controller
         return redirect()->route('sale-returns.index');
     }
 
-    public function update(UpdateSaleReturnRequest $request, SaleReturn $sale_return) {
+    public function update(UpdateSaleReturnRequest $request, SaleReturn $sale_return)
+    {
         DB::transaction(function () use ($request, $sale_return) {
-            $stock = app(StockService::class);
+            $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
 
             if ($due_amount == $request->total_amount) {
@@ -145,18 +136,26 @@ class SalesReturnController extends Controller
 
             $oldDetails = $sale_return->saleReturnDetails()->get();
             if ($sale_return->status == 'Completed') {
-                $stock->applyDetailLines($oldDetails, -1, 'sale_return', (int) $sale_return->id, ['reason' => 'Sale return updated']);
+                $this->restockDetails($oldDetails, $sale_return, -1, 'Sale return updated');
             }
             foreach ($oldDetails as $sale_return_detail) {
                 $sale_return_detail->delete();
             }
 
+            $condition = $costs->resolveConditionInput($request, $sale_return->return_condition ?? 'resellable');
+            $restock = $costs->resolveRestockInput($request, $condition, (bool) ($sale_return->restock ?? true));
+            $saleId = $request->has('sale_id')
+                ? ($request->input('sale_id') !== null ? (int) $request->input('sale_id') : null)
+                : ($sale_return->sale_id !== null ? (int) $sale_return->sale_id : null);
+
             $sale_return->update([
                 'date' => $request->date,
                 'reference' => $request->reference,
-                'sale_id' => $request->has('sale_id') ? $request->input('sale_id') : $sale_return->sale_id,
+                'sale_id' => $saleId,
+                'return_condition' => $condition,
+                'restock' => $restock,
                 'customer_id' => $request->customer_id,
-                'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
+                'customer_name' => $request->customer_id ? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
@@ -169,28 +168,13 @@ class SalesReturnController extends Controller
                 'note' => $request->note,
                 'tax_amount' => (int) round(((float) (Cart::instance('sale_return')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
                 'discount_amount' => (int) round(((float) (Cart::instance('sale_return')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
-                'updated_by' => auth()->id()
+                'updated_by' => auth()->id(),
             ]);
 
-            $details = collect();
-            foreach (Cart::instance('sale_return')->content() as $cart_item) {
-                $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
-                $details->push(SaleReturnDetail::create(array_merge([
-                    'sale_return_id' => $sale_return->id,
-                    'product_id' => $cart_item->id,
-                    'product_name' => $cart_item->name,
-                    'product_code' => $cart_item->options->code,
-                    'price' => (int) round(((float) ($cart_item->price)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'unit_price' => (int) round(((float) ($cart_item->options->unit_price)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'sub_total' => (int) round(((float) ($cart_item->options->sub_total)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
-                    'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
-                ], $unit)));
-            }
+            $details = $this->createDetails($sale_return, $saleId, $condition, $restock);
 
             if ($request->status == 'Completed') {
-                $stock->applyDetailLines($details, 1, 'sale_return', (int) $sale_return->id, ['reason' => 'Sale return']);
+                $this->restockDetails($details, $sale_return, 1, 'Sale return');
             }
 
             Cart::instance('sale_return')->destroy();
@@ -201,7 +185,8 @@ class SalesReturnController extends Controller
         return redirect()->route('sale-returns.index');
     }
 
-    public function show(SaleReturn $sale_return) {
+    public function show(SaleReturn $sale_return)
+    {
         abort_if(Gate::denies('show_sale_returns'), 403);
 
         $customer = Customer::findOrFail($sale_return->customer_id);
@@ -209,7 +194,8 @@ class SalesReturnController extends Controller
         return view('salesreturn::show', compact('sale_return', 'customer'));
     }
 
-    public function edit(SaleReturn $sale_return) {
+    public function edit(SaleReturn $sale_return)
+    {
         abort_if(Gate::denies('edit_sale_returns'), 403);
 
         $sale_return_details = $sale_return->saleReturnDetails;
@@ -220,25 +206,124 @@ class SalesReturnController extends Controller
 
         foreach ($sale_return_details as $sale_return_detail) {
             $unit = app(UnitConversionService::class)->detailUnitFields($sale_return_detail);
+            $product = Product::find($sale_return_detail->product_id);
             $cart->add([
-                'id'      => $sale_return_detail->product_id,
-                'name'    => $sale_return_detail->product_name,
-                'qty'     => $unit['quantity'],
-                'price'   => $sale_return_detail->price,
-                'weight'  => 1,
+                'id' => $sale_return_detail->product_id,
+                'name' => $sale_return_detail->product_name,
+                'qty' => $unit['quantity'],
+                'price' => $sale_return_detail->price,
+                'weight' => 1,
                 'options' => array_merge([
                     'product_discount' => $sale_return_detail->product_discount_amount,
                     'product_discount_type' => $sale_return_detail->product_discount_type,
-                    'sub_total'   => $sale_return_detail->sub_total,
-                    'code'        => $sale_return_detail->product_code,
-                    'stock'       => Product::findOrFail($sale_return_detail->product_id)->product_quantity,
+                    'sub_total' => $sale_return_detail->sub_total,
+                    'code' => $sale_return_detail->product_code,
+                    'stock' => $product?->product_quantity ?? 0,
                     'product_tax' => $sale_return_detail->product_tax_amount,
-                    'unit_price'  => $sale_return_detail->unit_price,
-                    'unit'        => $unit['unit_short_name'],
-                ], $unit)
+                    'unit_price' => $sale_return_detail->unit_price,
+                    'unit' => $unit['unit_short_name'],
+                    'unit_cost' => $sale_return_detail->unit_cost,
+                    'sale_detail_id' => $sale_return_detail->sale_detail_id,
+                ], $unit),
             ]);
         }
 
         return view('salesreturn::edit', compact('sale_return'));
+    }
+
+    private function createDetails(SaleReturn $saleReturn, ?int $saleId, string $condition, bool $restock): Collection
+    {
+        $details = collect();
+        $costs = app(CostSnapshotService::class);
+        $saleDetails = $saleId !== null
+            ? DB::table('sale_details')->where('sale_id', $saleId)->orderBy('id')->get()
+            : collect();
+
+        foreach (Cart::instance('sale_return')->content() as $cart_item) {
+            $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
+            $linked = $this->linkedSaleDetail($saleDetails, $cart_item, $unit);
+
+            $costCents = $linked && $linked->unit_cost !== null
+                ? (int) $linked->unit_cost
+                : $costs->productRawCostCents((int) $cart_item->id);
+
+            $details->push(SaleReturnDetail::create(array_merge([
+                'sale_return_id' => $saleReturn->id,
+                'sale_detail_id' => $linked?->id,
+                'product_id' => $cart_item->id,
+                'product_name' => $cart_item->name,
+                'product_code' => $cart_item->options->code,
+                'price' => (int) round(((float) ($cart_item->price)) * 100, 0, PHP_ROUND_HALF_UP),
+                'unit_price' => (int) round(((float) ($cart_item->options->unit_price)) * 100, 0, PHP_ROUND_HALF_UP),
+                'sub_total' => (int) round(((float) ($cart_item->options->sub_total)) * 100, 0, PHP_ROUND_HALF_UP),
+                'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'product_discount_type' => $cart_item->options->product_discount_type,
+                'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
+                'unit_cost' => $costCents,
+                'return_condition' => $condition,
+                'restock' => $restock,
+            ], $unit)));
+        }
+
+        return $details;
+    }
+
+    private function linkedSaleDetail(Collection $saleDetails, object $cartItem, array $unit): ?object
+    {
+        $productId = (int) ($cartItem->id ?? 0);
+        $candidates = $saleDetails->filter(fn ($detail) => (int) ($detail->product_id ?? 0) === $productId);
+
+        $explicitId = $cartItem->options->sale_detail_id ?? null;
+        if ($explicitId !== null) {
+            $explicit = $candidates->firstWhere('id', (int) $explicitId);
+            if ($explicit) {
+                return $explicit;
+            }
+        }
+
+        $unitId = $unit['unit_id'] ?? null;
+        $unitShort = $unit['unit_short_name'] ?? null;
+
+        if ($unitId !== null) {
+            $byId = $candidates->first(fn ($detail) => $detail->unit_id !== null && (int) $detail->unit_id === (int) $unitId);
+            if ($byId) {
+                return $byId;
+            }
+        }
+
+        if ($unitShort !== null) {
+            $byShort = $candidates->first(fn ($detail) => ($detail->unit_short_name ?? null) === $unitShort);
+            if ($byShort) {
+                return $byShort;
+            }
+        }
+
+        return $candidates->first();
+    }
+
+    private function restockDetails(Collection $details, SaleReturn $saleReturn, float $direction, string $reason): void
+    {
+        $restockable = $this->restockableDetails($details);
+        if ($restockable->isEmpty()) {
+            return;
+        }
+
+        app(StockService::class)->applyDetailLines(
+            $restockable,
+            $direction,
+            'sale_return',
+            (int) $saleReturn->id,
+            ['reason' => $reason]
+        );
+    }
+
+    private function restockableDetails(Collection $details): Collection
+    {
+        return $details->filter(function ($detail) {
+            $condition = $detail->return_condition ?? 'resellable';
+            $restock = $detail->restock === null ? true : (bool) $detail->restock;
+
+            return $condition === 'resellable' && $restock;
+        })->values();
     }
 }

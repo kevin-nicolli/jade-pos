@@ -11,7 +11,8 @@ use Modules\Sale\Entities\SaleDetails;
 class SaleCheckoutService
 {
     public function __construct(
-        private StockService $stock
+        private StockService $stock,
+        private CostSnapshotService $costs
     ) {
     }
 
@@ -65,6 +66,7 @@ class SaleCheckoutService
             'product_tax_amount' => $this->cents($options->product_tax ?? 0),
             'product_tax_type' => $options->product_tax_type ?? 'inclusive',
             'is_wholesale' => (bool) $isWholesale,
+            'unit_cost' => $this->costs->productRawCostCents((int) ($cartItem->id ?? 0)),
         ];
     }
 

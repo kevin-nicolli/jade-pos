@@ -14,12 +14,25 @@ class SaleReturnDetail extends Model
 
     protected $with = ['product'];
 
+    protected $casts = [
+        'restock' => 'boolean',
+        'quantity' => 'decimal:3',
+        'base_quantity' => 'decimal:3',
+        'conversion_factor' => 'decimal:6',
+    ];
+
     public function product() {
         return $this->belongsTo(Product::class, 'product_id', 'id');
     }
 
-    public function saleReturn() {
-        return $this->belongsTo(SaleReturnPayment::class, 'sale_return_id', 'id');
+    public function saleReturn()
+    {
+        return $this->belongsTo(SaleReturn::class, 'sale_return_id', 'id');
+    }
+
+    public function saleDetail()
+    {
+        return $this->belongsTo(\Modules\Sale\Entities\SaleDetails::class, 'sale_detail_id', 'id');
     }
 
     public function getPriceAttribute($value) {
@@ -40,5 +53,9 @@ class SaleReturnDetail extends Model
 
     public function getProductTaxAmountAttribute($value) {
         return $value / 100;
+    }
+
+    public function getUnitCostAttribute($value) {
+        return $value === null ? null : $value / 100;
     }
 }
