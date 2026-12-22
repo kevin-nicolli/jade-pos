@@ -17,12 +17,10 @@ Route::group(['middleware' => 'auth'], function () {
         $quotation = \Modules\Quotation\Entities\Quotation::findOrFail($id);
         $customer = $quotation->customer_id ? \Modules\People\Entities\Customer::findOrFail($quotation->customer_id) : 0;
 
-        $pdf = \PDF::loadView('quotation::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('quotation::print', [
             'quotation' => $quotation,
             'customer' => $customer,
-        ])->setPaper('a4');
-
-        return $pdf->stream('quotation-' . $quotation->reference . '.pdf');
+        ], 'quotation-' . $quotation->reference . '.pdf', 'a4');
     })->name('quotations.pdf');
 
     //Send Quotation Mail

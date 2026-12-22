@@ -19,24 +19,29 @@ class SalesReport extends Component
     public $customer_id;
     public $sale_status;
     public $payment_status;
+    public $channel = 'all';
 
     protected $rules = [
-        'start_date' => 'required|date|before:end_date',
-        'end_date'   => 'required|date|after:start_date',
+        'start_date' => 'required|date|before_or_equal:end_date',
+        'end_date'   => 'required|date|after_or_equal:start_date',
     ];
 
     public function mount($customers) {
         $this->customers = $customers;
-        $this->start_date = today()->subDays(30)->format('Y-m-d');
+        $this->start_date = today()->subDays(29)->format('Y-m-d');
         $this->end_date = today()->format('Y-m-d');
         $this->customer_id = '';
         $this->sale_status = '';
         $this->payment_status = '';
+        $this->channel = 'all';
     }
 
     public function render() {
-        $sales = Sale::whereDate('date', '>=', $this->start_date)
-            ->whereDate('date', '<=', $this->end_date)
+        $channel = strtolower(trim((string) $this->channel));
+        $sales = Sale::whereBetween('date', [$this->start_date, $this->end_date])
+            ->when(in_array($channel, ['b2c', 'b2b'], true), function ($query) use ($channel) {
+                return $query->forChannel($channel);
+            })
             ->when($this->customer_id, function ($query) {
                 return $query->where('customer_id', $this->customer_id);
             })
@@ -55,6 +60,5 @@ class SalesReport extends Component
 
     public function generateReport() {
         $this->validate();
-        $this->render();
     }
 }

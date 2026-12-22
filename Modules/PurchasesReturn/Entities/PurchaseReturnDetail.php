@@ -2,13 +2,14 @@
 
 namespace Modules\PurchasesReturn\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Product\Entities\Product;
 
 class PurchaseReturnDetail extends Model
 {
-    use HasFactory;
+    use Auditable, HasFactory;
 
     protected $guarded = [];
 
@@ -40,5 +41,10 @@ class PurchaseReturnDetail extends Model
 
     public function getProductTaxAmountAttribute($value) {
         return $value / 100;
+    }
+
+    public function getUnitCostAttribute($value)
+    {
+        return $value === null ? null : $value / 100;
     }
 }

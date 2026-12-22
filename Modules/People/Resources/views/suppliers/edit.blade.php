@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
-@section('title', 'Update Supplier')
+@section('title', 'Edit Supplier')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('suppliers.index') }}">Suppliers</a></li>
         <li class="breadcrumb-item active">Edit</li>
@@ -11,69 +11,24 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form action="{{ route('suppliers.update', $supplier) }}" method="POST">
-            @csrf
-            @method('patch')
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Update Supplier <i class="bi bi-check"></i></button>
-                    </div>
-                </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="supplier_name">Supplier Name <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="supplier_name" required value="{{ $supplier->supplier_name }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="supplier_email">Email <span class="text-danger">*</span></label>
-                                        <input type="email" class="form-control" name="supplier_email" required value="{{ $supplier->supplier_email }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="supplier_phone">Phone <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="supplier_phone" required value="{{ $supplier->supplier_phone }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="city">City <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="city" required value="{{ $supplier->city }}">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="country">Country <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="country" required value="{{ $supplier->country }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-12">
-                                    <div class="form-group">
-                                        <label for="address">Address <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="address" required value="{{ $supplier->address }}">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+    <form id="supplier-form" action="{{ route('suppliers.update', $supplier) }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        @method('patch')
+        <x-ui.card title="Contact Information" subtitle="Required fields are marked with *">
+            <div class="admin-form-grid">
+                <x-ui.input label="Supplier Name" name="supplier_name" required :value="$supplier->supplier_name" placeholder="Full name" autocomplete="name" enterkeyhint="next" />
+                <x-ui.input label="Email" name="supplier_email" type="email" required :value="$supplier->supplier_email" placeholder="name@example.com" autocomplete="email" inputmode="email" enterkeyhint="next" />
             </div>
-        </form>
-    </div>
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Phone" name="supplier_phone" type="tel" required :value="$supplier->supplier_phone" placeholder="e.g. 0917 000 0000" autocomplete="tel" inputmode="tel" enterkeyhint="next" />
+                <x-ui.input label="City" name="city" required :value="$supplier->city" placeholder="City" autocomplete="address-level2" enterkeyhint="next" />
+                <x-ui.input label="Country" name="country" required :value="$supplier->country" placeholder="Country" autocomplete="country-name" enterkeyhint="next" />
+            </div>
+            <x-ui.textarea label="Address" name="address" rows="3" required :value="$supplier->address" placeholder="Street, barangay, province" autocomplete="street-address" />
+        </x-ui.card>
+        <div class="admin-sticky-actions">
+            <a href="{{ route('suppliers.index') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Supplier</button>
+        </div>
+    </form>
 @endsection
-

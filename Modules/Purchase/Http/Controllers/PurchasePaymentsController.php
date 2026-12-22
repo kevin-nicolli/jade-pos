@@ -2,18 +2,23 @@
 
 namespace Modules\Purchase\Http\Controllers;
 
-use Modules\Purchase\DataTables\PurchasePaymentsDataTable;
+use App\Http\Requests\Concerns\NormalizesFormInput;
+use App\Services\Payments\PaymentLedgerService;
+use App\Support\Validation\ValidationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Modules\Purchase\DataTables\PurchasePaymentsDataTable;
 use Modules\Purchase\Entities\Purchase;
 use Modules\Purchase\Entities\PurchasePayment;
 
 class PurchasePaymentsController extends Controller
 {
+    use NormalizesFormInput;
 
-    public function index($purchase_id, PurchasePaymentsDataTable $dataTable) {
+    public function index($purchase_id, PurchasePaymentsDataTable $dataTable)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
         $purchase = Purchase::findOrFail($purchase_id);
@@ -21,8 +26,8 @@ class PurchasePaymentsController extends Controller
         return $dataTable->render('purchase::payments.index', compact('purchase'));
     }
 
-
-    public function create($purchase_id) {
+    public function create($purchase_id)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
         $purchase = Purchase::findOrFail($purchase_id);
@@ -30,55 +35,30 @@ class PurchasePaymentsController extends Controller
         return view('purchase::payments.create', compact('purchase'));
     }
 
-
-    public function store(Request $request) {
+    public function store(Request $request, PaymentLedgerService $ledger)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
-        $request->validate([
+        $request->merge(['amount' => $this->normalizeMoney($request->input('amount'))]);
+
+        $validated = $request->validate([
             'date' => 'required|date',
             'reference' => 'required|string|max:255',
-            'amount' => 'required|numeric',
+            'amount' => 'required|numeric|gt:0',
             'note' => 'nullable|string|max:1000',
-            'purchase_id' => 'required',
-            'payment_method' => 'required|string|max:255'
+            'purchase_id' => ['required', 'integer', Rule::exists('purchases', 'id')->whereNull('deleted_at')],
+            'payment_method' => ['required', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
         ]);
 
-        DB::transaction(function () use ($request) {
-            PurchasePayment::create([
-                'date' => $request->date,
-                'reference' => $request->reference,
-                'amount' => $request->amount,
-                'note' => $request->note,
-                'purchase_id' => $request->purchase_id,
-                'payment_method' => $request->payment_method
-            ]);
-
-            $purchase = Purchase::findOrFail($request->purchase_id);
-
-            $due_amount = $purchase->due_amount - $request->amount;
-
-            if ($due_amount == $purchase->total_amount) {
-                $payment_status = 'Unpaid';
-            } elseif ($due_amount > 0) {
-                $payment_status = 'Partial';
-            } else {
-                $payment_status = 'Paid';
-            }
-
-            $purchase->update([
-                'paid_amount' => ($purchase->paid_amount + $request->amount) * 100,
-                'due_amount' => $due_amount * 100,
-                'payment_status' => $payment_status
-            ]);
-        });
+        $ledger->store(Purchase::class, (int) $validated['purchase_id'], PurchasePayment::class, $validated, 'purchase_id');
 
         toast('Purchase Payment Created!', 'success');
 
         return redirect()->route('purchases.index');
     }
 
-
-    public function edit($purchase_id, PurchasePayment $purchasePayment) {
+    public function edit($purchase_id, PurchasePayment $purchasePayment)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
         $purchase = Purchase::findOrFail($purchase_id);
@@ -86,58 +66,33 @@ class PurchasePaymentsController extends Controller
         return view('purchase::payments.edit', compact('purchasePayment', 'purchase'));
     }
 
-
-    public function update(Request $request, PurchasePayment $purchasePayment) {
+    public function update(Request $request, PurchasePayment $purchasePayment, PaymentLedgerService $ledger)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
-        $request->validate([
+        $request->merge(['amount' => $this->normalizeMoney($request->input('amount'))]);
+
+        $validated = $request->validate([
             'date' => 'required|date',
             'reference' => 'required|string|max:255',
-            'amount' => 'required|numeric',
+            'amount' => 'required|numeric|gt:0',
             'note' => 'nullable|string|max:1000',
-            'purchase_id' => 'required',
-            'payment_method' => 'required|string|max:255'
+            'purchase_id' => ['required', 'integer', Rule::in([(int) $purchasePayment->purchase_id])],
+            'payment_method' => ['required', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
         ]);
 
-        DB::transaction(function () use ($request, $purchasePayment) {
-            $purchase = $purchasePayment->purchase;
-
-            $due_amount = ($purchase->due_amount + $purchasePayment->amount) - $request->amount;
-
-            if ($due_amount == $purchase->total_amount) {
-                $payment_status = 'Unpaid';
-            } elseif ($due_amount > 0) {
-                $payment_status = 'Partial';
-            } else {
-                $payment_status = 'Paid';
-            }
-
-            $purchase->update([
-                'paid_amount' => (($purchase->paid_amount - $purchasePayment->amount) + $request->amount) * 100,
-                'due_amount' => $due_amount * 100,
-                'payment_status' => $payment_status
-            ]);
-
-            $purchasePayment->update([
-                'date' => $request->date,
-                'reference' => $request->reference,
-                'amount' => $request->amount,
-                'note' => $request->note,
-                'purchase_id' => $request->purchase_id,
-                'payment_method' => $request->payment_method
-            ]);
-        });
+        $ledger->update(Purchase::class, $purchasePayment, (int) $purchasePayment->purchase_id, $validated, 'purchase_id');
 
         toast('Purchase Payment Updated!', 'info');
 
         return redirect()->route('purchases.index');
     }
 
-
-    public function destroy(PurchasePayment $purchasePayment) {
+    public function destroy(PurchasePayment $purchasePayment, PaymentLedgerService $ledger)
+    {
         abort_if(Gate::denies('access_purchase_payments'), 403);
 
-        $purchasePayment->delete();
+        $ledger->destroy(Purchase::class, $purchasePayment, 'purchase_id');
 
         toast('Purchase Payment Deleted!', 'warning');
 

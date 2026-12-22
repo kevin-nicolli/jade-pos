@@ -35,7 +35,7 @@ class CurrencyController extends Controller
             'symbol' => 'required|string|max:255',
             'thousand_separator' => 'required|string|max:255',
             'decimal_separator' => 'required|string|max:255',
-            'exchange_rate' => 'nullable|numeric|max:2147483647'
+            'exchange_rate' => 'nullable|integer|min:0|max:2147483647'
         ]);
 
         Currency::create([
@@ -69,7 +69,7 @@ class CurrencyController extends Controller
             'symbol' => 'required|string|max:255',
             'thousand_separator' => 'required|string|max:255',
             'decimal_separator' => 'required|string|max:255',
-            'exchange_rate' => 'nullable|numeric|max:2147483647'
+            'exchange_rate' => 'nullable|integer|min:0|max:2147483647'
         ]);
 
         $currency->update([

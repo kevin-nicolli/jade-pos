@@ -1,29 +1,59 @@
 <!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Barcodes</title>
-    <link rel="stylesheet" href="{{ public_path('b3/bootstrap.min.css') }}">
+    <meta charset="utf-8">
+    <title>Barcode Labels</title>
+    <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; }
+        body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11px; color: #000; background: #fff; }
+        .barcode-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .barcode-table td {
+            width: 25%;
+            padding: 8px 6px;
+            border: 1px dashed #a8a29e;
+            text-align: center;
+            vertical-align: top;
+            page-break-inside: avoid;
+        }
+        .barcode-name { margin: 0 0 5px; font-size: 11px; color: #000; overflow-wrap: break-word; }
+        .barcode-price { margin: 5px 0 0; font-size: 11px; font-weight: bold; color: #000; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+        .barcode-svg img { max-width: 100%; height: auto; }
+        @media print {
+            @page { size: A4 portrait; margin: 12mm; }
+            body { margin: 0 !important; padding: 0 !important; }
+            .no-print { display: none !important; }
+        }
+    </style>
 </head>
 <body>
-<div class="container">
-    <div class="row">
-        @foreach($barcodes as $barcode)
-            <div class="col-xs-3" style="border: 1px solid #dddddd;border-style: dashed;">
-                <p style="font-size: 15px;color: #000;margin-top: 15px;margin-bottom: 5px;">
-                    {{ $name }}
-                </p>
-                <div>
-                    {!! $barcode !!}
-                </div>
-                <p style="font-size: 15px;color: #000;font-weight: bold;">
-                    Price:: {{ format_currency($price) }}</p>
-            </div>
-        @endforeach
-    </div>
-</div>
+@php
+    $rows = array_chunk($barcodes, 4);
+    foreach ($rows as &$row) {
+        while (count($row) < 4) {
+            $row[] = null;
+        }
+    }
+    unset($row);
+@endphp
+<table class="barcode-table">
+    @foreach($rows as $row)
+        <tr>
+            @foreach($row as $barcode)
+                <td>
+                    @if($barcode !== null)
+                        @php
+                            $barcodeSvg = preg_replace('/^\s*<\?xml[^>]*\?>\s*|<!DOCTYPE[^>]*>\s*/i', '', (string) $barcode);
+                        @endphp
+                        <p class="barcode-name">{{ $name }}</p>
+                        <div class="barcode-svg"><img src="data:image/svg+xml;base64,{{ base64_encode($barcodeSvg) }}" alt=""></div>
+                        <p class="barcode-price">Price: {{ format_currency($price) }}</p>
+                    @endif
+                </td>
+            @endforeach
+        </tr>
+    @endforeach
+</table>
 </body>
 </html>

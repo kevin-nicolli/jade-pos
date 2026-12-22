@@ -7,6 +7,7 @@ use Illuminate\Contracts\Support\Renderable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 
 class RolesController extends Controller
@@ -29,8 +30,9 @@ class RolesController extends Controller
         abort_if(Gate::denies('access_user_management'), 403);
 
         $request->validate([
-            'name' => 'required|string|max:255',
-            'permissions' => 'required|array'
+            'name' => ['required', 'string', 'max:255', Rule::unique('roles', 'name')],
+            'permissions' => ['required', 'array', 'min:1'],
+            'permissions.*' => ['required', 'string', Rule::exists('permissions', 'name')],
         ]);
 
         $role = Role::create([
@@ -56,8 +58,9 @@ class RolesController extends Controller
         abort_if(Gate::denies('access_user_management'), 403);
 
         $request->validate([
-            'name' => 'required|string|max:255',
-            'permissions' => 'required|array'
+            'name' => ['required', 'string', 'max:255', Rule::unique('roles', 'name')->ignore($role->id)],
+            'permissions' => ['required', 'array', 'min:1'],
+            'permissions.*' => ['required', 'string', Rule::exists('permissions', 'name')],
         ]);
 
         $role->update([

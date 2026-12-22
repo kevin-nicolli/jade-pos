@@ -17,7 +17,7 @@ class RolesDataTable extends DataTable
                 return view('user::roles.partials.actions', compact('data'));
             })
             ->editColumn('permissions', function ($data) {
-                return view('user::roles.partials.permissions', [
+                return view('user::roles.partials.permission-summary', [
                     'data' => $data
                 ]);
             });
@@ -25,9 +25,7 @@ class RolesDataTable extends DataTable
     }
 
     public function query(Role $model) {
-        return $model->newQuery()->with(['permissions' => function ($query) {
-            $query->select('name')->take(10)->get();
-        }])->where('name', '!=', 'Super Admin');
+        return $model->newQuery()->with('permissions')->where('name', '!=', 'Super Admin');
     }
 
     public function html() {
@@ -62,9 +60,8 @@ class RolesDataTable extends DataTable
                 ->addClass('align-middle'),
 
             Column::computed('permissions')
-                ->addClass('text-center')
                 ->addClass('align-middle')
-                ->width('700px'),
+                ->addClass('whitespace-normal'),
 
             Column::computed('action')
                 ->exportable(false)

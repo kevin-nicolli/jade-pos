@@ -3,14 +3,7 @@
         <div class="card-body">
             <div>
                 @if (session()->has('message'))
-                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                        <div class="alert-body">
-                            <span>{{ session('message') }}</span>
-                            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                <span aria-hidden="true">×</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-ui.alert tone="danger" dismissible class="mb-3">{{ session('message') }}</x-ui.alert>
                 @endif
 
                 <div class="form-group">
@@ -52,7 +45,7 @@
                             @foreach($cart_items as $cart_item)
                                     <?php
                                     $total_item_tax += $cart_item->options->product_tax;
-                                    $total_item_discount += $cart_item->options->product_discount * $cart_item->qty;
+                                    $total_item_discount += $cart_item->options->product_discount;
                                     $gross_sub_total += $cart_item->options->unit_price * $cart_item->qty;
                                     ?>
                                 <tr>
@@ -65,12 +58,12 @@
                                     </td>
 
                                     <td class="align-middle">
-                                        @if($cart_item->qty >= $cart_item->options->wholesale_min_qty || $cart_item->options->product_discount)
+                                        @if(($cart_item->options->wholesale_min_qty && $cart_item->qty >= $cart_item->options->wholesale_min_qty) || $cart_item->options->product_discount)
                                             <span style="text-decoration: line-through;">
                                                 {{ format_currency($cart_item->options->base_price) }}
                                             </span>
                                         @endif
-                                        @if($cart_item->qty >= $cart_item->options->wholesale_min_qty)
+                                        @if($cart_item->options->wholesale_min_qty && $cart_item->qty >= $cart_item->options->wholesale_min_qty)
                                             <span>{{ format_currency($cart_item->price) }}</span>
                                             <span class="badge badge-pill badge-success">Wholesale Price</span>
                                         @else

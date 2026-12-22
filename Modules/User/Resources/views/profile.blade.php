@@ -2,99 +2,46 @@
 
 @section('title', 'User Profile')
 
-@section('third_party_stylesheets')
-    @include('includes.filepond-css')
-@endsection
-
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item active">Profile</li>
     </ol>
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <div class="row">
-            <div class="col-12">
-                @include('utils.alerts')
-                <h3>Hello, <span class="text-primary">{{ auth()->user()->name }}</span></h3>
-                <p class="font-italic">Change your profile information & password from here...</p>
-            </div>
-            <div class="col-lg-6">
-                <div class="card">
-                    <div class="card-body">
-                        <form action="{{ route('profile.update') }}" method="POST">
-                            @csrf
-                            @method('patch')
-
-                            <div class="form-group">
-                                <label for="image">Profile Image <span class="text-danger">*</span></label>
-                                <img style="width: 100px;height: 100px;" class="d-block mx-auto img-thumbnail img-fluid rounded-circle mb-2" src="{{ auth()->user()->getFirstMediaUrl('avatars') }}" alt="Profile Image">
-                                <input id="image" type="file" name="image" data-max-file-size="500KB">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="name">Name <span class="text-danger">*</span></label>
-                                <input class="form-control" type="text" name="name" required value="{{ auth()->user()->name }}">
-                                @error('name')
-                                <p class="text-danger">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="form-group">
-                                <label for="email">Email <span class="text-danger">*</span></label>
-                                <input class="form-control" type="email" name="email" required value="{{ auth()->user()->email }}">
-                                @error('email')
-                                <p class="text-danger">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="form-group">
-                                <button type="submit" class="btn btn-md btn-primary">Update Profile <i class="bi bi-check"></i></button>
-                            </div>
-                        </form>
-                    </div>
+    <div class="grid gap-5 lg:grid-cols-2">
+        <form action="{{ route('profile.update') }}" method="POST" enctype="multipart/form-data" class="space-y-5" data-guard-unsaved>
+            @csrf
+            @method('patch')
+            <x-ui.card title="Profile Information" subtitle="Update your name, email and avatar.">
+                <x-ui.dropzone variant="avatar" name="image" label="Profile Image" hint="PNG or JPG, up to 500KB." accept="image/png,image/jpeg" :max-size="500" :existing-url="auth()->user()->getFirstMediaUrl('avatars') ?: null" :existing-folder="old('image')" />
+                <div class="mt-4 space-y-4">
+                    <x-ui.input label="Name" name="name" required :value="auth()->user()->name" placeholder="Full name" autocomplete="name" enterkeyhint="next" />
+                    <x-ui.input label="Email" name="email" type="email" required :value="auth()->user()->email" placeholder="you@example.com" autocomplete="email" inputmode="email" enterkeyhint="done" data-email-normalize />
                 </div>
+            </x-ui.card>
+            <div class="admin-sticky-actions">
+                <a href="{{ route('home') }}" class="btn btn-secondary">Back to dashboard</a>
+                <button type="submit" class="btn btn-primary"><x-ui.icon name="check" class="h-4 w-4" /> Update Profile</button>
             </div>
-            <div class="col-lg-6">
-                <div class="card">
-                    <div class="card-body">
-                        <form action="{{ route('profile.update.password') }}" method="POST">
-                            @csrf
-                            @method('patch')
-                            <div class="form-group">
-                                <label for="current_password">Current Password <span class="text-danger">*</span></label>
-                                <input type="password" class="form-control" name="current_password" required>
-                                @error('current_password')
-                                <p class="text-danger">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="form-group">
-                                <label for="password">New Password <span class="text-danger">*</span></label>
-                                <input class="form-control" type="password" name="password" required>
-                                @error('password')
-                                <p class="text-danger">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="form-group">
-                                <label for="password_confirmation">Confirm Password <span class="text-danger">*</span></label>
-                                <input class="form-control" type="password" name="password_confirmation" required>
-                                @error('password_confirmation')
-                                <p class="text-danger">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="form-group">
-                                <button type="submit" class="btn btn-md btn-primary">Update Password <i class="bi bi-check"></i></button>
-                            </div>
-                        </form>
-                    </div>
+        </form>
+
+        <form action="{{ route('profile.update.password') }}" method="POST" class="space-y-5" data-guard-unsaved>
+            @csrf
+            @method('patch')
+            <x-ui.card title="Change Password" subtitle="Use a strong password that you do not reuse elsewhere.">
+                <div class="space-y-4">
+                    <x-ui.input id="profile-current-password" label="Current Password" name="current_password" type="password" required placeholder="Current password" autocomplete="current-password" enterkeyhint="next" />
+                    <x-ui.input id="profile-new-password" label="New Password" name="password" type="password" required placeholder="New password" autocomplete="new-password" hint="At least 8 characters." enterkeyhint="next" />
+                    <x-ui.input id="profile-password-confirmation" label="Confirm Password" name="password_confirmation" type="password" required placeholder="Repeat new password" autocomplete="new-password" enterkeyhint="done" />
                 </div>
+                <p class="mt-1 hidden text-xs font-medium" data-password-match="profile-new-password" data-password-confirm="profile-password-confirmation" role="status"></p>
+            </x-ui.card>
+            <div class="admin-sticky-actions">
+                <a href="{{ route('home') }}" class="btn btn-secondary">Back to dashboard</a>
+                <button type="submit" class="btn btn-primary"><x-ui.icon name="shield" class="h-4 w-4" /> Update Password</button>
             </div>
-        </div>
+        </form>
     </div>
 @endsection
-
-@push('page_scripts')
-    @include('includes.filepond-js')
-@endpush
-
-

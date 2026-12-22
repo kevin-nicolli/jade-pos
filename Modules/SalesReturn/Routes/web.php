@@ -17,12 +17,10 @@ Route::group(['middleware' => 'auth'], function () {
         $saleReturn = \Modules\SalesReturn\Entities\SaleReturn::findOrFail($id);
         $customer = $saleReturn->customer_id ? \Modules\People\Entities\Customer::findOrFail($saleReturn->customer_id) : 0;
 
-        $pdf = \PDF::loadView('salesreturn::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('salesreturn::print', [
             'sale_return' => $saleReturn,
             'customer' => $customer,
-        ])->setPaper('a4');
-
-        return $pdf->stream('sale-return-' . $saleReturn->reference . '.pdf');
+        ], 'sale-return-' . $saleReturn->reference . '.pdf', 'a4');
     })->name('sale-returns.pdf');
 
     //Sale Returns

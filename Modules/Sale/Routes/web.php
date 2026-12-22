@@ -11,37 +11,42 @@
 |
 */
 
+// POS shell is user-neutral and can be precached without a session.
+// PosController enforces login/permission for normal requests.
+Route::get('/app/pos', 'PosController@index')->name('app.pos.index');
+
 Route::group(['middleware' => 'auth'], function () {
 
     //POS
-    Route::get('/app/pos', 'PosController@index')->name('app.pos.index');
+    Route::get('/app/pos/session', 'PosController@session')->name('app.pos.session');
     Route::post('/app/pos', 'PosController@store')->name('app.pos.store');
+    Route::post('/app/pos/hold', 'PosController@hold')->name('app.pos.hold');
+    Route::get('/app/pos/held', 'PosController@held')->name('app.pos.held');
+    Route::post('/app/pos/{id}/resume', 'PosController@resume')->name('app.pos.resume');
+    Route::post('/app/pos/{id}/void', 'PosController@void')->name('app.pos.void');
 
     //Generate PDF
     Route::get('/sales/pdf/{id}', function ($id) {
         $sale = \Modules\Sale\Entities\Sale::findOrFail($id);
         $customer = $sale->customer_id ? \Modules\People\Entities\Customer::findOrFail($sale->customer_id) : 0;
 
-        $pdf = \PDF::loadView('sale::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('sale::print', [
             'sale' => $sale,
             'customer' => $customer,
-        ])->setPaper('a4');
-
-        return $pdf->stream('sale-' . $sale->reference . '.pdf');
+        ], 'sale-' . $sale->reference . '.pdf', 'a4');
     })->name('sales.pdf');
 
     Route::get('/sales/pos/pdf/{id}', function ($id) {
         $sale = \Modules\Sale\Entities\Sale::findOrFail($id);
 
-        $pdf = \PDF::loadView('sale::print-pos', [
+        return app(\App\Services\PdfDocumentService::class)->stream('sale::print-pos', [
             'sale' => $sale,
-        ])->setPaper('a7')
-            ->setOption('margin-top', 8)
-            ->setOption('margin-bottom', 8)
-            ->setOption('margin-left', 5)
-            ->setOption('margin-right', 5);
-
-        return $pdf->stream('sale-' . $sale->reference . '.pdf');
+        ], 'sale-' . $sale->reference . '.pdf', 'thermal', [
+            'margin-top' => 8,
+            'margin-bottom' => 8,
+            'margin-left' => 5,
+            'margin-right' => 5,
+        ]);
     })->name('sales.pos.pdf');
 
     //Sales

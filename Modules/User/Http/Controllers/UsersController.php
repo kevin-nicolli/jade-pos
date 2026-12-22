@@ -10,6 +10,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Modules\Upload\Entities\Upload;
 
 class UsersController extends Controller
@@ -31,17 +32,20 @@ class UsersController extends Controller
     public function store(Request $request) {
         abort_if(Gate::denies('access_user_management'), 403);
 
-        $request->validate([
+        $validated = $request->validate([
             'name'     => 'required|string|max:255',
             'email'    => 'required|email|max:255|unique:users,email',
-            'password' => 'required|string|min:8|max:255|confirmed'
+            'password' => 'required|string|min:8|max:255|confirmed',
+            'role'     => ['required', 'string', Rule::exists('roles', 'name')],
+            'is_active' => ['required', Rule::in([0, 1, 2, '0', '1', '2'])],
+            'image'    => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{1,64}$/'],
         ]);
 
         $user = User::create([
-            'name'     => $request->name,
-            'email'    => $request->email,
-            'password' => Hash::make($request->password),
-            'is_active' => $request->is_active
+            'name'     => $validated['name'],
+            'email'    => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'is_active' => (string) $validated['is_active'] === '1' ? 1 : 0
         ]);
 
         $user->assignRole($request->role);
@@ -73,16 +77,24 @@ class UsersController extends Controller
     public function update(Request $request, User $user) {
         abort_if(Gate::denies('access_user_management'), 403);
 
-        $request->validate([
+        $validated = $request->validate([
             'name'     => 'required|string|max:255',
-            'email'    => 'required|email|max:255|unique:users,email,'.$user->id,
+            'email'    => 'required|email|max:255|unique:users,email,' . $user->id,
+            'password' => 'nullable|string|min:8|max:255|confirmed',
+            'role'     => ['required', 'string', Rule::exists('roles', 'name')],
+            'is_active' => ['required', Rule::in([0, 1, 2, '0', '1', '2'])],
+            'image'    => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{1,64}$/'],
         ]);
 
-        $user->update([
-            'name'     => $request->name,
-            'email'    => $request->email,
-            'is_active' => $request->is_active
-        ]);
+        $updateData = [
+            'name'      => $validated['name'],
+            'email'     => $validated['email'],
+            'is_active' => (string) $validated['is_active'] === '1' ? 1 : 0,
+        ];
+        if (!empty($validated['password'])) {
+            $updateData['password'] = Hash::make($validated['password']);
+        }
+        $user->update($updateData);
 
         $user->syncRoles($request->role);
 

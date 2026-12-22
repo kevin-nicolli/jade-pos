@@ -13,6 +13,12 @@ class QuotationsDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
+            ->editColumn('sale_channel', function ($data) {
+                return $data->saleChannel()->value;
+            })
+            ->addColumn('channel_badge', function ($data) {
+                return view('quotation::partials.channel', compact('data'))->render();
+            })
             ->editColumn('total_amount', function ($data) {
                 return format_currency($data->total_amount);
             })
@@ -24,7 +30,8 @@ class QuotationsDataTable extends DataTable
             })
             ->editColumn('action', function ($data) {
                 return view('quotation::partials.actions', compact('data'));
-            });
+            })
+            ->rawColumns(['channel_badge', 'status', 'action']);
     }
 
     public function query(Quotation $model) {
@@ -39,8 +46,10 @@ class QuotationsDataTable extends DataTable
             ->dom("<'row'<'col-md-3'l><'col-md-5 mb-2'B><'col-md-4'f>> .
                                 'tr' .
                                 <'row'<'col-md-5'i><'col-md-7 mt-2'p>>")
-            ->orderBy(6)
+            ->orderBy(7)
             ->buttons(
+                Button::make('csv')
+                    ->text('<i class="bi bi-filetype-csv"></i> CSV'),
                 Button::make('excel')
                     ->text('<i class="bi bi-file-earmark-excel-fill"></i> Excel'),
                 Button::make('print')
@@ -55,24 +64,34 @@ class QuotationsDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('date')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('reference')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('customer_name')
                 ->title('Customer')
+                ->className('text-left align-middle'),
+
+            Column::computed('channel_badge')
+                ->title('Channel')
+                ->exportable(false)
+                ->printable(false)
                 ->className('text-center align-middle'),
+
+            Column::make('sale_channel')
+                ->title('Sale Channel')
+                ->visible(false),
 
             Column::make('status')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('total_amount')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('created_at')
                 ->exportFormat('mm/dd/yyyy')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)

@@ -24,8 +24,8 @@ class CategoriesController extends Controller
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $request->validate([
-            'category_code' => 'required|unique:categories,category_code',
-            'category_name' => 'required'
+            'category_code' => 'required|string|max:255|unique:categories,category_code',
+            'category_name' => 'required|string|max:255'
         ]);
 
         Category::create([
@@ -55,8 +55,8 @@ class CategoriesController extends Controller
         abort_if(Gate::denies('access_product_categories'), 403);
 
         $request->validate([
-            'category_code' => 'required|unique:categories,category_code,' . $id,
-            'category_name' => 'required'
+            'category_code' => 'required|string|max:255|unique:categories,category_code,' . $id,
+            'category_name' => 'required|string|max:255'
         ]);
 
         Category::findOrFail($id)->update([

@@ -1,10 +1,9 @@
-@php use Modules\People\Entities\Supplier; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Purchase')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('purchases.index') }}">Purchases</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -12,136 +11,50 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
+    @php
+        $suppliers = \Modules\People\Entities\Supplier::orderBy('supplier_name')->get();
+        $supplierOptions = $suppliers->map(fn ($supplier) => [
+            'value' => $supplier->id,
+            'label' => $supplier->supplier_name,
+            'subtitle' => trim(($supplier->supplier_email ?? '') . ($supplier->supplier_phone ? ' · ' . $supplier->supplier_phone : '')),
+        ])->all();
+    @endphp
+    <form id="purchase-form" action="{{ route('purchases.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+        @csrf
+        <x-ui.card title="Purchase Details" subtitle="Reference, supplier and payment information.">
+            <div class="admin-form-grid-3">
+                <x-ui.input label="Reference" name="reference" required readonly :value="'PR'" hint="Generated when the purchase is saved." />
+                <x-ui.combobox label="Supplier" name="supplier_id" required placeholder="Select supplier" search-placeholder="Search suppliers…" empty-text="No suppliers found" :options="$supplierOptions" :selected="old('supplier_id')" />
+                <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
             </div>
-        </div>
-
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form id="purchase-form" action="{{ route('purchases.store') }}" method="POST">
-                            @csrf
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly
-                                               value="PR">
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="supplier_id">Supplier <span class="text-danger">*</span></label>
-                                            <select class="form-control" name="supplier_id" id="supplier_id" required>
-                                                @foreach(Supplier::all() as $supplier)
-                                                    <option
-                                                        value="{{ $supplier->id }}">{{ $supplier->supplier_name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required
-                                                   value="{{ now()->format('Y-m-d') }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <livewire:product-cart :cartInstance="'purchase'"/>
-
-                            <div class="form-row">
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="status">Status <span class="text-danger">*</span></label>
-                                        <select class="form-control" name="status" id="status" required>
-                                            <option value="Pending">Pending</option>
-                                            <option value="Ordered">Ordered</option>
-                                            <option value="Completed">Completed</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="payment_method">Payment Method <span
-                                                    class="text-danger">*</span></label>
-                                            <select class="form-control" name="payment_method" id="payment_method"
-                                                    required>
-                                                <option value="Cash">Cash</option>
-                                                <option value="Credit Card">Credit Card</option>
-                                                <option value="Bank Transfer">Bank Transfer</option>
-                                                <option value="Cheque">Cheque</option>
-                                                <option value="Other">Other</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-4">
-                                    <div class="form-group">
-                                        <label for="paid_amount">Amount Paid <span class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <input id="paid_amount" type="text" class="form-control" name="paid_amount"
-                                                   required>
-                                            <div class="input-group-append">
-                                                <button id="getTotalAmount" class="btn btn-md btn-primary"
-                                                        type="button">
-                                                    <i class="bi bi-check-square"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control"></textarea>
-                            </div>
-
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Create Purchase <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+            <div class="admin-form-grid-3">
+                <x-ui.select label="Status" name="status" required hint="Stock increases when status is Completed.">
+                    <option value="Pending" @selected(old('status', 'Pending') === 'Pending')>Pending</option>
+                    <option value="Ordered" @selected(old('status', 'Pending') === 'Ordered')>Ordered</option>
+                    <option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>
+                </x-ui.select>
+                <x-ui.select label="Payment Method" name="payment_method" required>
+                    <option value="Cash" @selected(old('payment_method', 'Cash') === 'Cash')>Cash</option>
+                    <option value="Credit Card" @selected(old('payment_method') === 'Credit Card')>Credit Card</option>
+                    <option value="Bank Transfer" @selected(old('payment_method') === 'Bank Transfer')>Bank Transfer</option>
+                    <option value="Cheque" @selected(old('payment_method') === 'Cheque')>Cheque</option>
+                    <option value="Other" @selected(old('payment_method') === 'Other')>Other</option>
+                </x-ui.select>
+                <x-ui.currency-input label="Amount Paid" name="paid_amount" id="paid_amount" required :value="old('paid_amount')" hint="Use the button to copy the live cart total.">
+                    <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" data-fill-cart-total title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>
+                </x-ui.currency-input>
             </div>
+        </x-ui.card>
+        <x-ui.card title="Products" subtitle="Search products by name or code. Purchase prices use product cost by default.">
+            <div class="mb-4"><livewire:search-product /></div>
+            <livewire:product-cart :cartInstance="'purchase'" />
+        </x-ui.card>
+        <x-ui.card title="Note">
+            <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="old('note')" placeholder="Optional notes for this purchase" />
+        </x-ui.card>
+        <div class="admin-sticky-actions">
+            <a href="{{ route('purchases.index') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Purchase</button>
         </div>
-    </div>
+    </form>
 @endsection
-
-@push('page_scripts')
-    <script src="{{ asset('js/jquery-mask-money.js') }}"></script>
-    <script>
-        $(document).ready(function () {
-            $('#paid_amount').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-                allowZero: true,
-            });
-
-            $('#getTotalAmount').click(function () {
-                $('#paid_amount').maskMoney('mask', {{ Cart::instance('purchase')->total() }});
-            });
-
-            $('#purchase-form').submit(function () {
-                var paid_amount = $('#paid_amount').maskMoney('unmasked')[0];
-                $('#paid_amount').val(paid_amount);
-            });
-        });
-    </script>
-@endpush

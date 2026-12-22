@@ -1,0 +1,786 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * POS theme and density tokens. Themes and density are applied only with
+ * data-pos-theme / data-pos-density attributes on the POS container.
+ */
+[data-pos-theme="daylight"] {
+    --pos-bg: #f8fafc;
+    --pos-surface: #ffffff;
+    --pos-surface-muted: #f1f5f9;
+    --pos-surface-strong: #e2e8f0;
+    --pos-border: #cbd5e1;
+    --pos-border-strong: #94a3b8;
+    --pos-text: #0f172a;
+    --pos-text-muted: #475569;
+    --pos-primary: #047857;
+    --pos-primary-active: #065f46;
+    --pos-primary-text: #ffffff;
+    --pos-accent-soft: #ecfdf5;
+    --pos-accent-border: #a7f3d0;
+    --pos-accent-text: #065f46;
+    --pos-danger: #b91c1c;
+    --pos-danger-active: #991b1b;
+    --pos-danger-on: #ffffff;
+    --pos-danger-soft: #fef2f2;
+    --pos-danger-border: #fecaca;
+    --pos-danger-text: #991b1b;
+    --pos-warning-soft: #fef3c7;
+    --pos-warning-border: #fde68a;
+    --pos-warning-text: #92400e;
+    --pos-info-soft: #e0f2fe;
+    --pos-info-border: #bae6fd;
+    --pos-info-text: #075985;
+    --pos-overlay: rgba(15, 23, 42, 0.45);
+    --pos-input-bg: #ffffff;
+    --pos-shadow: 0 18px 40px rgba(15, 23, 42, 0.2);
+    --pos-focus: #10b981;
+}
+
+[data-pos-theme="midnight"],
+[data-pos-theme="dark"] {
+    --pos-bg: #0b1120;
+    --pos-surface: #111827;
+    --pos-surface-muted: #1f2937;
+    --pos-surface-strong: #334155;
+    --pos-border: #374151;
+    --pos-border-strong: #64748b;
+    --pos-text: #f8fafc;
+    --pos-text-muted: #cbd5e1;
+    --pos-primary: #34d399;
+    --pos-primary-active: #10b981;
+    --pos-primary-text: #052e16;
+    --pos-accent-soft: #064e3b;
+    --pos-accent-border: #047857;
+    --pos-accent-text: #a7f3d0;
+    --pos-danger: #b91c1c;
+    --pos-danger-active: #991b1b;
+    --pos-danger-on: #ffffff;
+    --pos-danger-soft: #3f1111;
+    --pos-danger-border: #7f1d1d;
+    --pos-danger-text: #fecaca;
+    --pos-warning-soft: #3b2606;
+    --pos-warning-border: #92400e;
+    --pos-warning-text: #fde68a;
+    --pos-info-soft: #0c2d48;
+    --pos-info-border: #075985;
+    --pos-info-text: #bae6fd;
+    --pos-overlay: rgba(0, 0, 0, 0.72);
+    --pos-input-bg: #0f172a;
+    --pos-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    --pos-focus: #34d399;
+}
+
+[data-pos-theme="contrast"],
+[data-pos-theme="high-contrast"] {
+    --pos-bg: #000000;
+    --pos-surface: #000000;
+    --pos-surface-muted: #141414;
+    --pos-surface-strong: #262626;
+    --pos-border: #ffffff;
+    --pos-border-strong: #ffffff;
+    --pos-text: #ffffff;
+    --pos-text-muted: #f5f5f5;
+    --pos-primary: #ffe600;
+    --pos-primary-active: #fff176;
+    --pos-primary-text: #000000;
+    --pos-accent-soft: #1a1a00;
+    --pos-accent-border: #ffe600;
+    --pos-accent-text: #ffe600;
+    --pos-danger: #ff5252;
+    --pos-danger-active: #ff8a80;
+    --pos-danger-on: #000000;
+    --pos-danger-soft: #2a0000;
+    --pos-danger-border: #ff8a80;
+    --pos-danger-text: #ffb3b3;
+    --pos-warning-soft: #262600;
+    --pos-warning-border: #ffe600;
+    --pos-warning-text: #ffe600;
+    --pos-info-soft: #001f2e;
+    --pos-info-border: #80d8ff;
+    --pos-info-text: #b3ecff;
+    --pos-overlay: rgba(0, 0, 0, 0.82);
+    --pos-input-bg: #000000;
+    --pos-shadow: 0 18px 40px rgba(255, 255, 255, 0.18);
+    --pos-focus: #00e5ff;
+}
+
+[data-pos-density="compact"] {
+    --pos-control-h: 44px;
+    --pos-row-pad: 5px;
+    --pos-row-gap: 6px;
+    --pos-list-gap: 4px;
+    --pos-font-row: 12px;
+    --pos-font-meta: 11px;
+    --pos-font-total: 13px;
+    --pos-font-sheet: 13px;
+    --pos-font-input: 14px;
+    --pos-key-font: 17px;
+    --pos-thumb: 32px;
+}
+
+[data-pos-density="comfy"] {
+    --pos-control-h: 48px;
+    --pos-row-pad: 8px;
+    --pos-row-gap: 8px;
+    --pos-list-gap: 8px;
+    --pos-font-row: 14px;
+    --pos-font-meta: 12px;
+    --pos-font-total: 14px;
+    --pos-font-sheet: 14px;
+    --pos-font-input: 16px;
+    --pos-key-font: 20px;
+    --pos-thumb: 40px;
+}
+
+[data-pos-density="big"],
+[data-pos-density="bigger"] {
+    --pos-control-h: 58px;
+    --pos-row-pad: 12px;
+    --pos-row-gap: 10px;
+    --pos-list-gap: 12px;
+    --pos-font-row: 17px;
+    --pos-font-meta: 14px;
+    --pos-font-total: 17px;
+    --pos-font-sheet: 17px;
+    --pos-font-input: 19px;
+    --pos-key-font: 24px;
+    --pos-thumb: 48px;
+}
+
+@layer base {
+    html,
+    body {
+        height: 100%;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        touch-action: manipulation;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    button,
+    [role="button"] {
+        touch-action: manipulation;
+    }
+
+    input,
+    textarea {
+        -webkit-user-select: text;
+        user-select: text;
+        touch-action: manipulation;
+    }
+}
+
+@layer components {
+    .pos-card {
+        @apply rounded-xl border;
+        background-color: var(--pos-surface);
+        border-color: var(--pos-border);
+        color: var(--pos-text);
+    }
+
+    .pos-btn {
+        @apply inline-flex items-center justify-center rounded-xl font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none;
+        min-height: var(--pos-control-h, 48px);
+        min-width: 48px;
+    }
+
+    .pos-btn-primary {
+        @apply pos-btn;
+        background-color: var(--pos-primary);
+        color: var(--pos-primary-text);
+    }
+
+    .pos-btn-primary:active {
+        background-color: var(--pos-primary-active);
+    }
+
+    .pos-btn-secondary {
+        @apply pos-btn border;
+        background-color: var(--pos-surface);
+        color: var(--pos-text);
+        border-color: var(--pos-border);
+    }
+
+    .pos-btn-secondary:active {
+        background-color: var(--pos-surface-muted);
+    }
+
+    .pos-btn-ghost {
+        @apply pos-btn;
+        background-color: var(--pos-surface-muted);
+        color: var(--pos-text);
+    }
+
+    .pos-btn-ghost:active {
+        background-color: var(--pos-surface-strong);
+    }
+
+    .pos-pill {
+        @apply inline-flex items-center justify-center rounded-full border font-semibold transition-colors;
+        min-height: var(--pos-control-h, 48px);
+        min-width: 48px;
+    }
+
+    .pos-pill-active {
+        background-color: var(--pos-primary);
+        border-color: var(--pos-primary);
+        color: var(--pos-primary-text);
+    }
+
+    .pos-pill-idle {
+        background-color: var(--pos-surface);
+        border-color: var(--pos-border);
+        color: var(--pos-text);
+    }
+
+    .pos-key {
+        @apply pos-btn border font-bold;
+        background-color: var(--pos-surface);
+        border-color: var(--pos-border);
+        color: var(--pos-text);
+        font-size: var(--pos-key-font, 20px);
+        min-height: var(--pos-control-h, 48px);
+    }
+
+    .pos-key:active {
+        background-color: var(--pos-surface-muted);
+    }
+
+    .pos-input {
+        @apply w-full rounded-xl border px-3 outline-none;
+        background-color: var(--pos-input-bg);
+        border-color: var(--pos-border);
+        color: var(--pos-text);
+        font-size: var(--pos-font-input, 16px);
+        min-height: var(--pos-control-h, 48px);
+    }
+
+    .pos-input:focus {
+        border-color: var(--pos-focus);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--pos-focus) 25%, transparent);
+    }
+
+    .pos-sheet {
+        background-color: var(--pos-surface);
+        color: var(--pos-text);
+        border-top: 1px solid var(--pos-border);
+        font-size: var(--pos-font-sheet, 14px);
+    }
+
+    .pos-sheet-overlay {
+        background-color: var(--pos-overlay);
+    }
+
+    .pos-sheet-handle {
+        background-color: var(--pos-border-strong);
+    }
+
+    .pos-cart-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--pos-list-gap, 8px);
+    }
+
+    .pos-cart-row {
+        padding: var(--pos-row-pad, 8px);
+        gap: var(--pos-row-gap, 8px);
+        flex-shrink: 0;
+        touch-action: pan-y;
+        transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    .pos-cart-row.is-swiping {
+        transition: none;
+        background-color: var(--pos-danger-soft);
+    }
+
+    .pos-split-row {
+        transition: box-shadow 120ms ease;
+    }
+
+    .pos-split-row.is-active {
+        box-shadow: 0 0 0 2px var(--pos-focus);
+    }
+
+    .pos-line-name {
+        font-size: var(--pos-font-row, 14px);
+    }
+
+    .pos-line-meta {
+        font-size: var(--pos-font-meta, 12px);
+    }
+
+    .pos-line-total {
+        font-size: var(--pos-font-total, 14px);
+    }
+
+    .pos-thumb {
+        width: var(--pos-thumb, 40px);
+        height: var(--pos-thumb, 40px);
+    }
+
+    .pos-pref-group {
+        border: 1px solid var(--pos-border);
+        background-color: var(--pos-surface-muted);
+        border-radius: 0.9rem;
+        padding: 0.75rem;
+    }
+
+    .pos-pref-switch {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 72px;
+        min-height: var(--pos-control-h, 48px);
+        border-radius: 9999px;
+        border: 1px solid var(--pos-border);
+        background-color: var(--pos-surface);
+        color: var(--pos-text);
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .pos-pref-switch.is-on {
+        background-color: var(--pos-primary);
+        border-color: var(--pos-primary);
+        color: var(--pos-primary-text);
+    }
+
+    .pos-line-edit {
+        min-height: var(--pos-control-h, 48px);
+    }
+
+    .pos-toast-action {
+        min-height: var(--pos-control-h, 48px);
+        min-width: 64px;
+        border-radius: 0.5rem;
+        border: 1px solid currentColor;
+        padding-inline: 0.75rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .pos-hold-btn {
+        position: relative;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+    }
+
+    .pos-hold-btn::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0 0;
+        height: 0;
+        background-color: color-mix(in srgb, var(--pos-danger) 30%, transparent);
+        pointer-events: none;
+    }
+
+    .pos-hold-btn.is-holding::after {
+        height: 100%;
+        animation: pos-hold-fill 800ms linear forwards;
+    }
+
+    .pos-slider {
+        width: 100%;
+        min-height: var(--pos-control-h, 48px);
+        accent-color: var(--pos-primary);
+        touch-action: pan-y;
+    }
+
+    .pos-spinner {
+        display: inline-block;
+        width: 1rem;
+        height: 1rem;
+        margin-right: 0.5rem;
+        border-radius: 9999px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        animation: pos-spin 0.7s linear infinite;
+        vertical-align: -0.15rem;
+    }
+}
+
+@layer utilities {
+    .pb-safe {
+        padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+    }
+
+    .pt-safe {
+        padding-top: env(safe-area-inset-top);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+/* Theme bridges: keep existing POS markup classes legible in all three themes. */
+#pos-app,
+body .pos-sheet {
+    background-color: var(--pos-bg);
+    color: var(--pos-text);
+}
+
+#pos-app .bg-white,
+body .pos-sheet .bg-white {
+    background-color: var(--pos-surface);
+}
+
+#pos-app .bg-stone-50,
+body .pos-sheet .bg-stone-50 {
+    background-color: var(--pos-surface-muted);
+}
+
+#pos-app .bg-stone-100,
+body .pos-sheet .bg-stone-100 {
+    background-color: var(--pos-surface-muted);
+}
+
+#pos-app .bg-stone-200,
+body .pos-sheet .bg-stone-200,
+#pos-app .bg-slate-200,
+body .pos-sheet .bg-slate-200 {
+    background-color: var(--pos-surface-strong);
+}
+
+#pos-app .border-slate-200,
+body .pos-sheet .border-slate-200,
+#pos-app .border-stone-200,
+body .pos-sheet .border-stone-200,
+#pos-app .border-stone-300,
+body .pos-sheet .border-stone-300,
+#pos-app .border-slate-300,
+body .pos-sheet .border-slate-300 {
+    border-color: var(--pos-border);
+}
+
+#pos-app .text-stone-900,
+body .pos-sheet .text-stone-900,
+#pos-app .text-stone-800,
+body .pos-sheet .text-stone-800,
+#pos-app .text-stone-700,
+body .pos-sheet .text-stone-700 {
+    color: var(--pos-text);
+}
+
+#pos-app .text-stone-600,
+body .pos-sheet .text-stone-600,
+#pos-app .text-stone-500,
+body .pos-sheet .text-stone-500,
+#pos-app .text-stone-400,
+body .pos-sheet .text-stone-400 {
+    color: var(--pos-text-muted);
+}
+
+#pos-app .bg-emerald-600,
+body .pos-sheet .bg-emerald-600 {
+    background-color: var(--pos-primary);
+    color: var(--pos-primary-text);
+}
+
+#pos-app .bg-emerald-600 .text-white,
+body .pos-sheet .bg-emerald-600 .text-white,
+#pos-app .bg-emerald-600 .text-emerald-100,
+body .pos-sheet .bg-emerald-600 .text-emerald-100,
+#pos-app .bg-emerald-600 .text-amber-200,
+body .pos-sheet .bg-emerald-600 .text-amber-200 {
+    color: var(--pos-primary-text);
+}
+
+#pos-app .bg-emerald-50,
+body .pos-sheet .bg-emerald-50 {
+    background-color: var(--pos-accent-soft);
+}
+
+#pos-app .bg-emerald-100,
+body .pos-sheet .bg-emerald-100 {
+    background-color: var(--pos-accent-soft);
+}
+
+#pos-app .border-emerald-100,
+body .pos-sheet .border-emerald-100,
+#pos-app .border-emerald-200,
+body .pos-sheet .border-emerald-200 {
+    border-color: var(--pos-accent-border);
+}
+
+#pos-app .text-emerald-900,
+body .pos-sheet .text-emerald-900,
+#pos-app .text-emerald-800,
+body .pos-sheet .text-emerald-800,
+#pos-app .text-emerald-700,
+body .pos-sheet .text-emerald-700,
+#pos-app .text-emerald-700\/80,
+body .pos-sheet .text-emerald-700\/80 {
+    color: var(--pos-accent-text);
+}
+
+#pos-app .bg-red-50,
+body .pos-sheet .bg-red-50 {
+    background-color: var(--pos-danger-soft);
+}
+
+#pos-app .bg-red-100,
+body .pos-sheet .bg-red-100 {
+    background-color: var(--pos-danger-soft);
+}
+
+#pos-app .bg-red-600,
+body .pos-sheet .bg-red-600 {
+    background-color: var(--pos-danger);
+    color: var(--pos-danger-on);
+}
+
+#pos-app .border-red-200,
+body .pos-sheet .border-red-200 {
+    border-color: var(--pos-danger-border);
+}
+
+#pos-app .text-red-700,
+body .pos-sheet .text-red-700,
+#pos-app .text-red-600,
+body .pos-sheet .text-red-600 {
+    color: var(--pos-danger-text);
+}
+
+#pos-app .bg-red-600 .text-white,
+body .pos-sheet .bg-red-600 .text-white {
+    color: var(--pos-danger-on);
+}
+
+#pos-app .bg-amber-100,
+body .pos-sheet .bg-amber-100 {
+    background-color: var(--pos-warning-soft);
+}
+
+#pos-app .border-amber-200,
+body .pos-sheet .border-amber-200 {
+    border-color: var(--pos-warning-border);
+}
+
+#pos-app .text-amber-800,
+body .pos-sheet .text-amber-800,
+#pos-app .text-amber-200,
+body .pos-sheet .text-amber-200 {
+    color: var(--pos-warning-text);
+}
+
+#pos-app .bg-sky-100,
+body .pos-sheet .bg-sky-100 {
+    background-color: var(--pos-info-soft);
+}
+
+#pos-app .border-sky-200,
+body .pos-sheet .border-sky-200 {
+    border-color: var(--pos-info-border);
+}
+
+#pos-app .text-sky-700,
+body .pos-sheet .text-sky-700 {
+    color: var(--pos-info-text);
+}
+
+#pos-app .active\:bg-stone-100:active {
+    background-color: var(--pos-surface-muted);
+}
+
+#pos-app #pos-header,
+#pos-app #pos-dock {
+    background-color: var(--pos-surface);
+    border-color: var(--pos-border);
+}
+
+#pos-app #update-banner {
+    background-color: var(--pos-warning-soft);
+    color: var(--pos-warning-text);
+}
+
+#pos-app #pos-toast {
+    background-color: var(--pos-primary);
+    color: var(--pos-primary-text);
+}
+
+#pos-app #pos-toast.is-error {
+    background-color: var(--pos-danger);
+    color: var(--pos-danger-on);
+}
+
+#pos-app #pos-toast.is-undo {
+    background-color: var(--pos-text);
+    color: var(--pos-bg);
+}
+
+/* Density: keep every control height and cart row readable on every theme. */
+#pos-app .pos-btn.h-12,
+#pos-app .pos-btn.h-14,
+#pos-app .pos-btn-primary.h-12,
+#pos-app .pos-btn-primary.h-14,
+#pos-app .pos-btn-secondary.h-12,
+#pos-app .pos-btn-secondary.h-14,
+#pos-app .pos-btn-ghost.h-12,
+#pos-app .pos-btn-ghost.h-14,
+body .pos-sheet .pos-btn.h-12,
+body .pos-sheet .pos-btn.h-14,
+body .pos-sheet .pos-btn-primary.h-12,
+body .pos-sheet .pos-btn-primary.h-14,
+body .pos-sheet .pos-btn-secondary.h-12,
+body .pos-sheet .pos-btn-secondary.h-14,
+body .pos-sheet .pos-btn-ghost.h-12,
+body .pos-sheet .pos-btn-ghost.h-14 {
+    height: var(--pos-control-h, 48px);
+    min-height: var(--pos-control-h, 48px);
+}
+
+#pos-app .pos-line-edit {
+    min-height: var(--pos-control-h, 48px);
+}
+
+#pos-app .pos-thumb,
+body .pos-sheet .pos-thumb {
+    width: var(--pos-thumb, 40px);
+    height: var(--pos-thumb, 40px);
+}
+
+#pos-app .pos-line-name,
+body .pos-sheet .pos-line-name {
+    font-size: var(--pos-font-row, 14px);
+}
+
+#pos-app .pos-line-meta,
+body .pos-sheet .pos-line-meta {
+    font-size: var(--pos-font-meta, 12px);
+}
+
+#pos-app .pos-line-total,
+body .pos-sheet .pos-line-total {
+    font-size: var(--pos-font-total, 14px);
+}
+
+#pos-app .pos-key,
+body .pos-sheet .pos-key {
+    font-size: var(--pos-key-font, 20px);
+}
+
+#pos-app .pos-input,
+body .pos-sheet .pos-input {
+    font-size: var(--pos-font-input, 16px);
+}
+
+@keyframes pos-hold-fill {
+    from { height: 0; }
+    to { height: 100%; }
+}
+
+@keyframes pos-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pos-hold-btn.is-holding::after,
+    .pos-spinner {
+        animation: none;
+    }
+}
+
+@media print {
+    @page { size: 80mm 297mm; margin: 4mm; }
+
+    html,
+    body {
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+
+    body > *:not(.pos-sheet):not(#print-receipt) {
+        display: none !important;
+    }
+
+    .pos-sheet {
+        position: static !important;
+        inset: auto !important;
+        display: block !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        transform: none !important;
+    }
+
+    .pos-sheet > [data-sheet-handle] {
+        display: none !important;
+    }
+
+    .pos-sheet > [data-sheet-body] {
+        display: block !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .pos-sheet [data-sheet-body] > :not(#print-receipt) {
+        display: none !important;
+    }
+
+    #print-receipt {
+        position: static !important;
+        display: block !important;
+        width: auto !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        color: #000 !important;
+        box-shadow: none !important;
+        font-family: "DejaVu Sans Mono", ui-monospace, monospace !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+        font-variant-numeric: tabular-nums;
+    }
+
+    #print-receipt * {
+        color: #000 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    #print-receipt .truncate {
+        overflow: visible !important;
+        white-space: normal !important;
+        text-overflow: clip !important;
+    }
+
+    #print-receipt > div {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}

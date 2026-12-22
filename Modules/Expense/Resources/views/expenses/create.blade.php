@@ -1,11 +1,9 @@
-@php use Carbon\Carbon; @endphp
-@php use Modules\Expense\Entities\ExpenseCategory; @endphp
 @extends('layouts.app')
 
 @section('title', 'Create Expense')
 
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
         <li class="breadcrumb-item"><a href="{{ route('expenses.index') }}">Expenses</a></li>
         <li class="breadcrumb-item active">Add</li>
@@ -13,84 +11,33 @@
 @endsection
 
 @section('content')
-    <div class="container-fluid">
-        <form id="expense-form" action="{{ route('expenses.store') }}" method="POST">
+    @php $categories = \Modules\Expense\Entities\ExpenseCategory::orderBy('category_name')->get(); @endphp
+    <x-ui.drawer id="expenseCreateDrawer" title="Create Expense" subtitle="Record a business expense." :open="true" :close-href="route('expenses.index')" max-width="sm:max-w-lg">
+        <form id="expense-form" action="{{ route('expenses.store') }}" method="POST" class="space-y-4" data-guard-unsaved data-expense-form>
             @csrf
-            <div class="row">
-                <div class="col-lg-12">
-                    @include('utils.alerts')
-                    <div class="form-group">
-                        <button class="btn btn-md btn-primary">Create Expense <i class="bi bi-check"></i></button>
-                    </div>
+            <input type="hidden" name="reference" value="{{ old('reference', 'EXP') }}">
+            <div class="admin-form-grid">
+                <div class="space-y-1.5">
+                    <p class="text-sm font-semibold text-stone-700">Reference</p>
+                    <p class="flex min-h-[48px] items-center rounded-xl border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500">Generated automatically on save</p>
                 </div>
-                <div class="col-lg-12">
-                    <div class="card">
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required readonly
-                                               value="EXP">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="date">Date <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="date" required
-                                               value="{{ Carbon::now()->format('Y-m-d') }}">
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="category_id">Category <span class="text-danger">*</span></label>
-                                        <select name="category_id" id="category_id" class="form-control" required>
-                                            <option value="" selected>Select Category</option>
-                                            @foreach(ExpenseCategory::all() as $category)
-                                                <option
-                                                    value="{{ $category->id }}">{{ $category->category_name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="amount">Amount <span class="text-danger">*</span></label>
-                                        <input id="amount" type="text" class="form-control" name="amount" required>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="details">Details</label>
-                                <textarea class="form-control" rows="6" name="details"></textarea>
-                            </div>
-                        </div>
-                    </div>
+                <div class="flex items-end gap-2">
+                    <x-ui.input class="min-w-0 flex-1" label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
+                    <button type="button" class="btn btn-secondary shrink-0" data-set-today="#field-date" title="Use today's date">Today</button>
                 </div>
             </div>
+            <x-ui.combobox label="Category" name="category_id" required placeholder="Select category" search-placeholder="Search categories…" empty-text="No expense categories found"
+                :options="$categories->map(fn ($category) => ['value' => $category->id, 'label' => $category->category_name])->all()" />
+            <div class="space-y-1.5">
+                <x-ui.currency-input label="Amount" name="amount" id="amount" required :value="old('amount')" hint="Enter the receipt total." />
+                <p data-expense-amount-warning class="hidden rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800" role="status">Amount is zero or negative. Check this before saving.</p>
+            </div>
+            <x-ui.textarea label="Details" name="details" rows="3" :value="old('details')" placeholder="What was this expense for?" maxlength="1000" />
+            <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
+                <a href="{{ route('expenses.index') }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" name="save_action" value="add_another" class="btn btn-secondary">Save &amp; Add Another</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Expense</button>
+            </div>
         </form>
-    </div>
+    </x-ui.drawer>
 @endsection
-
-@push('page_scripts')
-    <script src="{{ asset('js/jquery-mask-money.js') }}"></script>
-    <script>
-        $(document).ready(function () {
-            $('#amount').maskMoney({
-                prefix: '{{ settings()->currency->symbol }}',
-                thousands: '{{ settings()->currency->thousand_separator }}',
-                decimal: '{{ settings()->currency->decimal_separator }}',
-            });
-
-            $('#expense-form').submit(function () {
-                var amount = $('#amount').maskMoney('unmasked')[0];
-                $('#amount').val(amount);
-            });
-        });
-    </script>
-@endpush
-

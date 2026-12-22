@@ -2,66 +2,39 @@
 
 @section('title', 'Edit Adjustment')
 
-@push('page_css')
-    @livewireStyles
-@endpush
-
 @section('breadcrumb')
-    <ol class="breadcrumb border-0 m-0">
+    <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
-        <li class="breadcrumb-item"><a href="{{ route('adjustments.index') }}">Adjustments</a></li>
+        <li class="breadcrumb-item"><a href="{{ route('adjustments.index') }}">Stock Adjustments</a></li>
         <li class="breadcrumb-item active">Edit</li>
     </ol>
 @endsection
 
 @section('content')
-    <div class="container-fluid mb-4">
-        <div class="row">
-            <div class="col-12">
-                <livewire:search-product/>
-            </div>
-        </div>
-
-        <div class="row mt-4">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-body">
-                        @include('utils.alerts')
-                        <form action="{{ route('adjustments.update', $adjustment) }}" method="POST">
-                            @csrf
-                            @method('patch')
-                            <div class="form-row">
-                                <div class="col-lg-6">
-                                    <div class="form-group">
-                                        <label for="reference">Reference <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control" name="reference" required value="{{ $adjustment->getAttributes()['reference'] }}" readonly>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="from-group">
-                                        <div class="form-group">
-                                            <label for="date">Date <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="date" required value="{{ $adjustment->getAttributes()['date'] }}">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <livewire:adjustment.product-table :adjustedProducts="$adjustment->adjustedProducts->toArray()"/>
-                            <div class="form-group">
-                                <label for="note">Note (If Needed)</label>
-                                <textarea name="note" id="note" rows="5" class="form-control">
-                                    {{ $adjustment->note }}
-                                </textarea>
-                            </div>
-                            <div class="mt-3">
-                                <button type="submit" class="btn btn-md btn-primary">
-                                    Update Adjustment <i class="bi bi-check"></i>
-                                </button>
-                            </div>
-                        </form>
+    <x-ui.drawer id="adjustmentEditDrawer" title="Edit Stock Adjustment" subtitle="Update details and adjusted products." :open="true" :close-href="route('adjustments.show', $adjustment)" max-width="sm:max-w-2xl">
+        <form id="adjustment-form" action="{{ route('adjustments.update', $adjustment) }}" method="POST" class="space-y-4" data-guard-unsaved>
+            @csrf
+            @method('patch')
+            <x-ui.card title="Adjustment Details" subtitle="Stock adjustments change product quantities immediately when saved.">
+                <div class="admin-form-grid">
+                    <x-ui.input label="Reference" name="reference" required readonly :value="$adjustment->getAttributes()['reference']" />
+                    <x-ui.input label="Date" name="date" type="date" required :value="$adjustment->getAttributes()['date']" />
+                </div>
+                <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$adjustment->note" placeholder="Reason for this stock adjustment" />
+                <x-ui.audit-reason label="Reason for adjustment change" hint="Stored in the audit history." />
+                <div class="mt-4 border-t border-stone-200 pt-4">
+                    <h3 class="text-sm font-bold text-stone-800">Products to Adjust</h3>
+                    <p class="mt-1 text-xs text-stone-500">Search by product name or code. The preview shows stock after saving. If validation fails, the product rows reset.</p>
+                    <div class="mt-3"><livewire:search-product /></div>
+                    <div class="admin-table-wrap adjustment-table-wrap mt-3 p-2">
+                        <livewire:adjustment.product-table :adjustedProducts="$adjustment->adjustedProducts->toArray()" />
                     </div>
                 </div>
+            </x-ui.card>
+            <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
+                <a href="{{ route('adjustments.show', $adjustment) }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Adjustment</button>
             </div>
-        </div>
-    </div>
+        </form>
+    </x-ui.drawer>
 @endsection

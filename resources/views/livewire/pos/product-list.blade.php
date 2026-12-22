@@ -31,9 +31,7 @@
                     </div>
                 @empty
                     <div class="col-12">
-                        <div class="alert alert-warning mb-0">
-                            Products Not Found...
-                        </div>
+                        <x-ui.alert tone="warning" icon="inbox" class="mb-0">Products Not Found...</x-ui.alert>
                     </div>
                 @endforelse
             </div>

@@ -1,66 +1,23 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+@extends('layouts.auth')
 
-    <title>Send Reset Password Link | {{ config('app.name') }}</title>
+@section('title', 'Reset Password')
 
-    <!-- Favicon -->
-    <link rel="icon" href="{{ asset('images/favicon.png') }}">
-    <!-- CoreUI CSS -->
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}" crossorigin="anonymous">
-    <!-- Bootstrap Icons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css">
-</head>
-<body class="c-app flex-row align-items-center">
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card-group">
-                <div class="card p-4">
-                    <div class="card-body">
-                        @if (session('status'))
-                            <div class="alert alert-success">
-                                {{ session('status') }}
-                            </div>
-                        @endif
-                        <form method="post" action="{{ url('/password/email') }}">
-                            @csrf
-                            <h1>Reset Your Password</h1>
-                            <p class="text-muted">Enter Email to reset password</p>
-                            <div class="input-group mb-3">
-                                <div class="input-group-prepend">
-                                    <span class="input-group-text">
-                                        <i class="bi bi-envelope"></i>
-                                    </span>
-                                </div>
-                                <input type="email"
-                                       class="form-control @error('email') is-invalid @enderror" name="email"
-                                       value="{{ old('email') }}" placeholder="Email">
-                                @error('email')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
-                            </div>
-
-                            <div class="row">
-                                <div class="col-12">
-                                    <button class="btn btn-md btn-block btn-primary" type="submit">
-                                        <i class="fa fa-btn fa-envelope"></i> Send Password Reset Link
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
+@section('content')
+    <x-ui.card padding="p-5 sm:p-6">
+        <div class="mb-5">
+            <h1 class="text-xl font-bold tracking-tight text-stone-900">Reset your password</h1>
+            <p class="mt-1 text-sm text-stone-500">Enter your email and we will send a password reset link.</p>
         </div>
-    </div>
-</div>
-
-<!-- CoreUI -->
-<script src="{{ asset('js/app.js') }}" defer></script>
-
-</body>
-</html>
+        @if (session('status'))
+            <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ session('status') }}</div>
+        @endif
+        <form method="post" action="{{ url('/password/email') }}" class="space-y-4">
+            @csrf
+            <x-ui.input id="email" label="Email" name="email" type="email" required :value="old('email')" placeholder="you@example.com" autocomplete="email" inputmode="email" data-email-normalize data-auth-autofocus enterkeyhint="send" hint="Use the email address linked to your account." />
+            <button type="submit" class="btn btn-primary min-h-[48px] w-full"><x-ui.icon name="document" class="h-4 w-4" /> Send Password Reset Link</button>
+        </form>
+        <div class="mt-4 text-center text-xs">
+            <a href="{{ route('login') }}" class="font-semibold text-emerald-700 hover:underline">Back to sign in</a>
+        </div>
+    </x-ui.card>
+@endsection

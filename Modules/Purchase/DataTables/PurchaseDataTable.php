@@ -64,30 +64,30 @@ class PurchaseDataTable extends DataTable
     protected function getColumns() {
         return [
             Column::make('reference')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('supplier_name')
                 ->title('Supplier')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('status')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
 
             Column::make('total_amount')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('paid_amount')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('due_amount')
-                ->className('text-center align-middle'),
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('payment_status')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
             
             Column::make('created_at')
                 ->exportFormat('mm/dd/yyyy')
-                ->className('text-center align-middle'),
+                ->className('text-left align-middle'),
             Column::computed('action')
                 ->exportable(false)
                 ->printable(false)

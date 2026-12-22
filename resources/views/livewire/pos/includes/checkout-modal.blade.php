@@ -14,14 +14,7 @@
                 @csrf
                 <div class="modal-body">
                     @if (session()->has('checkout_message'))
-                        <div class="alert alert-success alert-dismissible fade show" role="alert">
-                            <div class="alert-body">
-                                <span>{{ session('checkout_message') }}</span>
-                                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                    <span aria-hidden="true">×</span>
-                                </button>
-                            </div>
-                        </div>
+                        <x-ui.alert tone="success" dismissible class="mb-3">{{ session('checkout_message') }}</x-ui.alert>
                     @endif
                     <div class="row">
                         <div class="col-lg-6">
@@ -159,6 +152,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-md btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" formaction="{{ route('app.pos.hold') }}" formnovalidate class="btn btn-md btn-warning">Hold Sale</button>
                     <button type="button" id="confirm-sale" class="btn btn-md btn-primary"><i class="bi bi-check"></i>
                         Confirm Sale
                     </button>

@@ -106,6 +106,8 @@ return [
 
     'enable_wildcard_permission' => false,
 
+    'register_permission_check_method' => true,
+
     'cache' => [
 
         /*

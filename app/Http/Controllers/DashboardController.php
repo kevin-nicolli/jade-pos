@@ -2,323 +2,349 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Analytics\AnalyticsService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Modules\Expense\Entities\Expense;
-use Modules\Purchase\Entities\Purchase;
-use Modules\Purchase\Entities\PurchasePayment;
-use Modules\PurchasesReturn\Entities\PurchaseReturn;
-use Modules\PurchasesReturn\Entities\PurchaseReturnPayment;
+use Modules\Product\Entities\Product;
 use Modules\Sale\Entities\Sale;
-use Modules\Sale\Entities\SaleDetails;
-use Modules\Sale\Entities\SalePayment;
-use Modules\SalesReturn\Entities\SaleReturn;
-use Modules\SalesReturn\Entities\SaleReturnPayment;
 
 class DashboardController extends Controller
 {
-
-    public function index()
+    public function index(Request $request)
     {
-        $sales = Sale::completed()->sum('total_amount');
-        $sale_returns = SaleReturn::completed()->sum('total_amount');
-        $prev_sales = Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
-        $prev_sale_returns = SaleReturn::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-            ->whereYear('date', date('Y', strtotime("-1 months")))->sum('total_amount');
-        $purchase_returns = PurchaseReturn::completed()->sum('total_amount');
-        $product_costs = 0;
-        $prev_product_costs = 0;
-
-        foreach (Sale::completed()->with('saleDetails')->get() as $sale) {
-            foreach ($sale->saleDetails as $saleDetail) {
-                if (!is_null($saleDetail->product)) {
-                    $product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
-                }
-            }
+        $analytics = app(AnalyticsService::class);
+        $channel = strtolower((string) $request->query('channel', 'all'));
+        if (!in_array($channel, ['all', 'b2c', 'b2b'], true)) {
+            $channel = 'all';
         }
+        $range = $analytics->resolveRange('this_month', null, null, $channel);
+        $summary = $analytics->profitLossSummary($range);
+        $kpis = $summary['kpis'];
 
-        foreach (Sale::completed()->whereMonth('date', date('m', strtotime("-1 months")))
-                     ->whereYear('date', date('Y', strtotime("-1 months")))->with('saleDetails')->get() as $prev_sale) {
-            foreach ($prev_sale->saleDetails as $saleDetail) {
-                if (!is_null($saleDetail->product)) {
-                    $prev_product_costs += $saleDetail->product->product_cost * $saleDetail->quantity;
-                }
-            }
-        }
+        $revenue = (float) $kpis['revenue']['value'];
+        $prev_revenue = (float) ($kpis['revenue']['previous_value'] ?? 0);
+        $profit = (float) $kpis['net_profit']['value'];
+        $prev_profit = (float) ($kpis['net_profit']['previous_value'] ?? 0);
+        $sale_returns = (float) $summary['sale_returns_amount'];
+        $purchase_returns = (float) $summary['purchase_returns_amount'];
 
-        $revenue = ($sales - $sale_returns) / 100;
-        $prev_revenue = ($prev_sales - $prev_sale_returns) / 100;
-        $profit = $revenue - $product_costs;
-        $prev_profit = $prev_revenue - $prev_product_costs;
+        $topProductsData = $analytics->topProducts($range, 'profit', 20);
+        $top_products = collect($topProductsData['rows'])->map(fn ($row) => (object) [
+            'id' => $row['product_id'],
+            'product_name' => $row['product_name'],
+            'product_unit' => $row['unit'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+            'profit' => round($row['profit'] * 100, 2),
+            'total_quantity' => $row['quantity'],
+        ]);
 
-        $top_products = SaleDetails::select([
-                'products.id',
-                'products.product_name',
-                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
-                DB::raw("SUM(products.product_price - products.product_cost) AS profit"),
-                DB::raw("SUM(sale_details.quantity) AS total_quantity"),
-                'products.product_unit',
-            ])
-            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->where('sales.deleted_at', null)
-            ->where('status', 'Completed')
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->groupBy('product_id', 'product_name', 'product_unit')
-            ->orderByDesc('profit')
-            ->limit(25)
-            ->get();
+        $categoryData = $analytics->categoryUnitBreakdown($range, 'category');
+        $top_categories = collect($categoryData['rows'])->take(5)->map(fn ($row) => (object) [
+            'category_name' => $row['bucket'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+            'profit' => round($row['profit'] * 100, 2),
+        ]);
 
-
-        $top_categories = SaleDetails::select([
-                'categories.category_name',
-                DB::raw("SUM(products.product_price * sale_details.quantity) AS total_sales"),
-                DB::raw("SUM(products.product_price - products.product_cost) AS profit")
-            ])
-            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_details.product_id', '=', 'products.id')
-            ->join('categories', 'products.category_id', '=', 'categories.id')
-            ->where('sales.deleted_at', null)
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->groupBy('category_name')
-            ->orderByDesc('profit')
+        $lowStockProducts = Product::query()
+            ->whereColumn('product_quantity', '<=', 'product_stock_alert')
+            ->orderBy('product_quantity')
             ->limit(5)
             ->get();
 
+        $recentSales = Sale::query()
+            ->when($channel !== 'all', fn ($query) => $query->forChannel($channel))
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $heldSalesCount = Sale::query()
+            ->where('status', 'On Hold')
+            ->count();
+
+        $lowStockCount = Product::query()
+            ->whereColumn('product_quantity', '<=', 'product_stock_alert')
+            ->count();
+        $health = $this->buildStoreHealth(
+            $kpis,
+            (float) ($summary['cash_summary']['net_cash'] ?? 0),
+            $lowStockCount,
+            (string) ($summary['range']['label'] ?? 'This month')
+        );
 
         return view('dashboard', [
+            'health' => $health,
+            'channel' => $channel,
             'revenue' => $revenue,
             'prev_revenue' => $prev_revenue,
-            'sale_returns' => $sale_returns / 100,
-            'purchase_returns' => $purchase_returns / 100,
+            'sale_returns' => $sale_returns,
+            'purchase_returns' => $purchase_returns,
             'profit' => $profit,
             'prev_profit' => $prev_profit,
             'top_products' => $top_products,
-            'top_categories' => $top_categories
+            'top_categories' => $top_categories,
+            'lowStockProducts' => $lowStockProducts,
+            'recentSales' => $recentSales,
+            'heldSalesCount' => $heldSalesCount,
+            'pinnedCharts' => collect(session('analytics.pinned_charts', []))
+                ->filter(fn ($pin) => is_array($pin) && isset($pin['chart_spec'], $pin['title']))
+                ->take(4)
+                ->values()
+                ->all(),
         ]);
     }
-
 
     public function currentMonthChart()
     {
         abort_if(!request()->ajax(), 404);
 
-        $currentMonthSales = Sale::where('status', 'Completed')->whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('total_amount') / 100;
-        $currentMonthPurchases = Purchase::where('status', 'Completed')->whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('total_amount') / 100;
-        $currentMonthExpenses = Expense::whereMonth('date', date('m'))
-                ->whereYear('date', date('Y'))
-                ->sum('amount') / 100;
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('this_month', null, null, $this->channelFromRequest());
+        $summary = $analytics->profitLossSummary($range);
 
         return response()->json([
-            'sales' => $currentMonthSales,
-            'purchases' => $currentMonthPurchases,
-            'expenses' => $currentMonthExpenses
+            'sales' => (float) $summary['sales_amount'],
+            'purchases' => (float) $summary['gross_purchases_amount'],
+            'expenses' => (float) $summary['expenses_amount'],
         ]);
     }
-
 
     public function currentTopProducts()
     {
         abort_if(!request()->ajax(), 404);
 
-        $currentMonthTopProducts = DB::table('sales')
-            ->join('sale_details', 'sales.id', '=', 'sale_details.sales_id')
-            ->where('status', 'Completed')
-            ->whereMonth('date', date('m'))
-            ->whereYear('date', date('Y'))
-            ->sum('quantity');
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('this_month', null, null, $this->channelFromRequest());
+        $data = $analytics->topProducts($range, 'quantity', 10);
 
-        dd($currentMonthTopProducts);
+        $rows = collect($data['rows'])->map(fn ($row) => [
+            'id' => $row['product_id'],
+            'product_name' => $row['product_name'],
+            'product_unit' => $row['unit'],
+            'total_quantity' => $row['quantity'],
+            'total_sales' => round($row['revenue'] * 100, 2),
+        ])->values()->all();
+
+        return response()->json(['data' => $rows]);
     }
 
     public function salesPurchasesChart()
     {
         abort_if(!request()->ajax(), 404);
 
-        $sales = $this->salesChartData();
-        $purchases = $this->purchasesChartData();
-        $expenses = $this->expensesChartData();
-        return response()->json(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]);
+        $trend = $this->sevenDayTrend();
+
+        return response()->json([
+            'sales' => $this->trendPayload($trend, 'revenue'),
+            'purchases' => $this->trendPayload($trend, 'purchases'),
+            'expenses' => $this->trendPayload($trend, 'expenses'),
+        ]);
     }
 
     public function salesChartData()
     {
-        $dates = collect();
-        foreach (range(-6, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
-
-        $date_range = Carbon::today()->subDays(6);
-
-        $sales = Sale::where('status', 'Completed')
-            ->where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(total_amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($sales);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'revenue'));
     }
 
     public function purchasesChartData()
     {
-        $dates = collect();
-        foreach (range(-6, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
-
-        $date_range = Carbon::today()->subDays(6);
-
-        $purchases = Purchase::where('status', 'Completed')
-            ->where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(total_amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($purchases);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'purchases'));
     }
 
     public function expensesChartData()
     {
-        $dates = collect();
-        foreach (range(-5, 0) as $i) {
-            $date = Carbon::now()->addDays($i)->format('d-m-y');
-            $dates->put($date, 0);
-        }
-
-        $date_range = Carbon::today()->subDays(5);
-
-        $expenses = Expense::where('date', '>=', $date_range)
-            ->groupBy(DB::raw("DATE_FORMAT(date,'%d-%m-%y')"))
-            ->orderBy('date')
-            ->get([
-                DB::raw(DB::raw("DATE_FORMAT(date,'%d-%m-%y') as date")),
-                DB::raw('SUM(amount) AS count'),
-            ])
-            ->pluck('count', 'date');
-
-        $dates = $dates->merge($expenses);
-
-        $data = [];
-        $days = [];
-        foreach ($dates as $key => $value) {
-            $data[] = $value / 100;
-            $days[] = $key;
-        }
-
-        return response()->json(['data' => $data, 'days' => $days]);
-
+        return response()->json($this->trendPayload($this->sevenDayTrend(), 'expenses'));
     }
 
     public function paymentChart()
     {
         abort_if(!request()->ajax(), 404);
 
-        $dates = collect();
-        foreach (range(-11, 0) as $i) {
-            $date = Carbon::now()->addMonths($i)->format('m-Y');
-            $dates->put($date, 0);
-        }
-
-        $date_range = Carbon::today()->subYear()->format('Y-m-d');
-
-        $sale_payments = SalePayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $sale_return_payments = SaleReturnPayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $purchase_payments = PurchasePayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $purchase_return_payments = PurchaseReturnPayment::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $expenses = Expense::where('date', '>=', $date_range)
-            ->select([
-                DB::raw("DATE_FORMAT(date, '%m-%Y') as month"),
-                DB::raw("SUM(amount) as amount")
-            ])
-            ->groupBy('month')->orderBy('month')
-            ->get()->pluck('amount', 'month');
-
-        $payment_received = array_merge_numeric_values($sale_payments, $purchase_return_payments);
-        $payment_sent = array_merge_numeric_values($purchase_payments, $sale_return_payments, $expenses);
-
-        $dates_received = $dates->merge($payment_received);
-        $dates_sent = $dates->merge($payment_sent);
-
-        $received_payments = [];
-        $sent_payments = [];
+        $analytics = app(AnalyticsService::class);
+        $channel = $this->channelFromRequest();
+        $receivedPayments = [];
+        $sentPayments = [];
         $months = [];
 
-        foreach ($dates_received as $key => $value) {
-            $received_payments[] = $value;
-            $months[] = $key;
-        }
-
-        foreach ($dates_sent as $key => $value) {
-            $sent_payments[] = $value;
+        foreach (range(-11, 0) as $i) {
+            $month = Carbon::now()->addMonths($i);
+            $months[] = $month->format('m-Y');
+            $range = $analytics->resolveRange(
+                'custom',
+                $month->copy()->startOfMonth()->toDateString(),
+                $month->copy()->endOfMonth()->toDateString(),
+                $channel
+            );
+            $cash = $analytics->cashSummary($range);
+            $receivedPayments[] = (float) $cash['cash_in'];
+            $sentPayments[] = (float) $cash['cash_out'];
         }
 
         return response()->json([
-            'payment_sent' => $sent_payments,
-            'payment_received' => $received_payments,
+            'payment_sent' => $sentPayments,
+            'payment_received' => $receivedPayments,
             'months' => $months,
         ]);
+    }
+
+    /**
+     * Build the store health summary from KPI, cash and stock checks.
+     *
+     * @param  array<string, mixed>  $kpis
+     * @return array<string, mixed>
+     */
+    private function buildStoreHealth(array $kpis, float $netCash, int $lowStockCount, string $rangeLabel): array
+    {
+        $revenue = (float) ($kpis['revenue']['value'] ?? 0);
+        $netProfit = (float) ($kpis['net_profit']['value'] ?? 0);
+        $revenueEntry = $kpis['revenue'] ?? [];
+        $deltaAvailable = (bool) ($revenueEntry['delta_available'] ?? false);
+        $deltaPercent = $revenueEntry['delta_percent'] ?? null;
+        $direction = (string) ($revenueEntry['direction'] ?? 'flat');
+
+        if ($revenue <= 0) {
+            $profit = ['status' => 'ok', 'detail' => 'No completed sales yet'];
+        } elseif ($netProfit < 0) {
+            $profit = ['status' => 'bad', 'detail' => 'Net loss of ' . format_currency(abs($netProfit))];
+        } elseif (abs($netProfit) < 0.005) {
+            $profit = ['status' => 'ok', 'detail' => 'Breaking even'];
+        } else {
+            $profit = ['status' => 'good', 'detail' => 'Net profit ' . format_currency($netProfit)];
+        }
+
+        if (!$deltaAvailable || $deltaPercent === null) {
+            $trend = ['status' => 'ok', 'detail' => 'No prior period to compare'];
+        } elseif ($direction === 'up') {
+            $trend = ['status' => 'good', 'detail' => 'Sales up ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } elseif ($direction === 'down' && abs((float) $deltaPercent) > 10) {
+            $trend = ['status' => 'bad', 'detail' => 'Sales down ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } elseif ($direction === 'down') {
+            $trend = ['status' => 'ok', 'detail' => 'Sales down ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } else {
+            $trend = ['status' => 'ok', 'detail' => 'Sales are flat vs prior'];
+        }
+
+        $unit = $lowStockCount === 1 ? 'item' : 'items';
+        if ($lowStockCount <= 0) {
+            $stock = ['status' => 'good', 'detail' => 'All stock levels are healthy'];
+        } elseif ($lowStockCount <= 2) {
+            $stock = ['status' => 'ok', 'detail' => $lowStockCount . ' low stock ' . $unit];
+        } else {
+            $stock = ['status' => 'bad', 'detail' => $lowStockCount . ' low stock ' . $unit . ' to restock'];
+        }
+
+        $cash = $netCash < 0
+            ? ['status' => 'ok', 'detail' => 'Cash out is higher this period']
+            : ['status' => 'good', 'detail' => 'Net cash is positive'];
+
+        $factors = [
+            ['key' => 'profit', 'label' => 'Profit', ...$profit],
+            ['key' => 'trend', 'label' => 'Sales trend', ...$trend],
+            ['key' => 'stock', 'label' => 'Stock', ...$stock],
+            ['key' => 'cash', 'label' => 'Cash', ...$cash],
+        ];
+
+        $statuses = array_column($factors, 'status');
+        $mood = in_array('bad', $statuses, true) ? 'bad' : (in_array('ok', $statuses, true) ? 'ok' : 'good');
+        $copy = [
+            'good' => ['Healthy', 'Your store is in good shape', 'Profit, sales and stock checks are healthy. Keep doing what works.'],
+            'ok' => ['Watch', 'Store is okay, but watch the details', 'Most checks are fine. Watch the amber items below.'],
+            'bad' => ['Needs attention', 'Your store needs attention now', 'One or more checks are in bad shape. Fix the red items first.'],
+        ];
+
+        return [
+            'mood' => $mood,
+            'label' => $copy[$mood][0],
+            'headline' => $copy[$mood][1],
+            'summary' => $copy[$mood][2],
+            'range_label' => $rangeLabel,
+            'factors' => $factors,
+        ];
+    }
+
+    private function channelFromRequest(): string
+    {
+        return Sale::normalizeChannel(request()->query('channel'));
+    }
+
+    private function sevenDayTrend(): array
+    {
+        $analytics = app(AnalyticsService::class);
+        $range = $analytics->resolveRange('7d', null, null, $this->channelFromRequest());
+
+        return $analytics->salesProfitTrend($range, 'daily');
+    }
+
+    private function trendPayload(array $trend, string $key): array
+    {
+        $dataset = collect($trend['datasets'] ?? [])->firstWhere('key', $key);
+
+        return [
+            'data' => $dataset['data'] ?? [],
+            'days' => $trend['labels'] ?? [],
+        ];
+    }
+
+    private function dateBuckets(int $days, string $format)
+    {
+        $dates = collect();
+        foreach (range(-($days - 1), 0) as $i) {
+            $date = Carbon::today()->addDays($i)->format($format);
+            $dates->put($date, 0);
+        }
+
+        return $dates;
+    }
+
+    private function dailyTotals(string $table, string $amountColumn, ?string $status, int $days): array
+    {
+        $start = Carbon::today()->subDays($days - 1)->toDateString();
+
+        $query = DB::table($table)
+            ->whereNull('deleted_at')
+            ->where('date', '>=', $start);
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        $totals = [];
+        foreach ($query->get(['date', $amountColumn]) as $row) {
+            $key = Carbon::parse($row->date)->format('d-m-y');
+            $totals[$key] = ($totals[$key] ?? 0) + (int) $row->{$amountColumn};
+        }
+
+        return $totals;
+    }
+
+    private function monthlyTotals(string $table, string $amountColumn, string $dateRange, bool $softDeletes = false): array
+    {
+        $query = DB::table($table)->where('date', '>=', $dateRange);
+        if ($softDeletes) {
+            $query->whereNull('deleted_at');
+        }
+
+        $totals = [];
+        foreach ($query->get(['date', $amountColumn]) as $row) {
+            $key = Carbon::parse($row->date)->format('m-Y');
+            $totals[$key] = ($totals[$key] ?? 0) + ((int) $row->{$amountColumn} / 100);
+        }
+
+        return $totals;
+    }
+
+    private function chartPayload($dates, array $totals): array
+    {
+        $merged = $dates->merge($totals);
+        $data = [];
+        $days = [];
+
+        foreach ($merged as $key => $value) {
+            $data[] = $value / 100;
+            $days[] = $key;
+        }
+
+        return ['data' => $data, 'days' => $days];
     }
 }

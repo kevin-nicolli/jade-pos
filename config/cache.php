@@ -15,7 +15,20 @@ return [
     |
     */
 
-    'default' => env('CACHE_DRIVER', 'file'),
+    'default' => env('CACHE_STORE', env('CACHE_DRIVER', 'file')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Serializable Cache Classes
+    |--------------------------------------------------------------------------
+    |
+    | Disable serializing arbitrary PHP classes from cache payloads. The POS
+    | cache stores arrays only, so this avoids object injection on file/database
+    | cache stores while keeping Spatie permission arrays compatible.
+    |
+    */
+
+    'serializable_classes' => false,
 
     /*
     |--------------------------------------------------------------------------

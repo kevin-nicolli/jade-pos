@@ -11,6 +11,8 @@
 
 @section('content')
     <div class="container-fluid">
-        <livewire:reports.sales-return-report :customers="\Modules\People\Entities\Customer::all()"/>
+        <x-analytics.ask-bar report-type="sales_return" class="mb-5" />
+        <x-analytics.insights-card report-type="sales_return" preset="30d" class="mb-5" />
+        <livewire:reports.sales-return-report :customers="\Modules\People\Entities\Customer::query()->select('id', 'customer_name')->orderBy('customer_name')->get()"/>
     </div>
 @endsection

@@ -18,6 +18,9 @@ Route::group(['middleware' => 'auth'], function () {
     //Payments Report
     Route::get('/payments-report', 'ReportsController@paymentsReport')
         ->name('payments-report.index');
+    //Audit History (read-only)
+    Route::get('/audit-history', 'AuditHistoryController@index')
+        ->name('audit-history.index');
     //Sales Report
     Route::get('/sales-report', 'ReportsController@salesReport')
         ->name('sales-report.index');

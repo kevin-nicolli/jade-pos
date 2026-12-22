@@ -2,41 +2,41 @@
 
 namespace App\Livewire\Reports;
 
+use App\Services\Analytics\AnalyticsService;
 use Livewire\Component;
-use Modules\Expense\Entities\Expense;
-use Modules\Purchase\Entities\Purchase;
-use Modules\Purchase\Entities\PurchasePayment;
-use Modules\PurchasesReturn\Entities\PurchaseReturn;
-use Modules\PurchasesReturn\Entities\PurchaseReturnPayment;
-use Modules\Sale\Entities\Sale;
-use Modules\Sale\Entities\SalePayment;
-use Modules\SalesReturn\Entities\SaleReturn;
-use Modules\SalesReturn\Entities\SaleReturnPayment;
+use Throwable;
 
 class ProfitLossReport extends Component
 {
-
     public $start_date;
     public $end_date;
+    public $channel = 'all';
     public $total_sales, $sales_amount;
     public $total_purchases, $purchases_amount;
     public $total_sale_returns, $sale_returns_amount;
     public $total_purchase_returns, $purchase_returns_amount;
     public $expenses_amount;
+    public $revenue_amount;
+    public $cogs_amount;
+    public $gross_profit_amount;
+    public $net_profit_amount;
     public $profit_amount;
+    public $transactions_count;
+    public $average_basket;
     public $payments_received_amount;
     public $payments_sent_amount;
     public $payments_net_amount;
 
     protected $rules = [
-        'start_date' => 'required|date|before:end_date',
-        'end_date' => 'required|date|after:start_date'
+        'start_date' => 'required|date|before_or_equal:end_date',
+        'end_date' => 'required|date|after_or_equal:start_date',
     ];
 
     public function mount()
     {
-        $this->start_date = '';
-        $this->end_date = '';
+        $this->start_date = today()->subDays(29)->format('Y-m-d');
+        $this->end_date = today()->format('Y-m-d');
+        $this->channel = 'all';
         $this->total_sales = 0;
         $this->sales_amount = 0;
         $this->total_sale_returns = 0;
@@ -45,6 +45,14 @@ class ProfitLossReport extends Component
         $this->purchases_amount = 0;
         $this->total_purchase_returns = 0;
         $this->purchase_returns_amount = 0;
+        $this->expenses_amount = 0;
+        $this->revenue_amount = 0;
+        $this->cogs_amount = 0;
+        $this->gross_profit_amount = 0;
+        $this->net_profit_amount = 0;
+        $this->profit_amount = 0;
+        $this->transactions_count = 0;
+        $this->average_basket = 0;
         $this->payments_received_amount = 0;
         $this->payments_sent_amount = 0;
         $this->payments_net_amount = 0;
@@ -60,162 +68,76 @@ class ProfitLossReport extends Component
     public function generateReport()
     {
         $this->validate();
+
+        try {
+            app(AnalyticsService::class)->resolveRange('custom', $this->start_date, $this->end_date, $this->channel ?: 'all');
+        } catch (Throwable $exception) {
+            $this->addError('end_date', $exception->getMessage());
+        }
     }
 
     public function setValues()
     {
-        $this->total_sales = Sale::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->count();
+        $summary = $this->reportSummary();
+        if ($summary === null) {
+            return;
+        }
 
-        $this->sales_amount = Sale::completed()
-                ->when($this->start_date, function ($query) {
-                    return $query->whereDate('date', '>=', $this->start_date);
-                })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('total_amount') / 100;
-
-        $this->total_purchases = Purchase::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->count();
-
-        $this->purchases_amount = Purchase::completed()
-                ->when($this->start_date, function ($query) {
-                    return $query->whereDate('date', '>=', $this->start_date);
-                })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('total_amount') / 100;
-
-        $this->total_sale_returns = SaleReturn::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->count();
-
-        $this->sale_returns_amount = SaleReturn::completed()
-                ->when($this->start_date, function ($query) {
-                    return $query->whereDate('date', '>=', $this->start_date);
-                })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('total_amount') / 100;
-
-        $this->total_purchase_returns = PurchaseReturn::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->count();
-
-        $this->purchase_returns_amount = PurchaseReturn::completed()
-                ->when($this->start_date, function ($query) {
-                    return $query->whereDate('date', '>=', $this->start_date);
-                })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('total_amount') / 100;
-
-        $this->expenses_amount = Expense::when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('amount') / 100;
-
-        $this->profit_amount = $this->calculateProfit();
-
-        $this->payments_received_amount = $this->calculatePaymentsReceived();
-
-        $this->payments_sent_amount = $this->calculatePaymentsSent();
-
-        $this->payments_net_amount = $this->payments_received_amount - $this->payments_sent_amount;
+        $this->total_sales = (int) $summary['total_sales'];
+        $this->sales_amount = (float) $summary['sales_amount'];
+        $this->total_purchases = (int) $summary['total_purchases'];
+        $this->purchases_amount = (float) $summary['purchases_amount'];
+        $this->total_sale_returns = (int) $summary['total_sale_returns'];
+        $this->sale_returns_amount = (float) $summary['sale_returns_amount'];
+        $this->total_purchase_returns = (int) $summary['total_purchase_returns'];
+        $this->purchase_returns_amount = (float) $summary['purchase_returns_amount'];
+        $this->expenses_amount = (float) $summary['expenses_amount'];
+        $this->revenue_amount = (float) $summary['revenue_amount'];
+        $this->cogs_amount = (float) $summary['cogs_amount'];
+        $this->gross_profit_amount = (float) $summary['gross_profit_amount'];
+        $this->net_profit_amount = (float) $summary['net_profit_amount'];
+        $this->profit_amount = (float) $summary['profit_amount'];
+        $this->transactions_count = (int) $summary['transactions_count'];
+        $this->average_basket = (float) $summary['average_basket'];
+        $this->payments_received_amount = (float) $summary['payments_received_amount'];
+        $this->payments_sent_amount = (float) $summary['payments_sent_amount'];
+        $this->payments_net_amount = (float) $summary['payments_net_amount'];
     }
 
     public function calculateProfit()
     {
-        $product_costs = 0;
-        $revenue = $this->sales_amount - $this->sale_returns_amount;
-        $sales = Sale::completed()
-            ->when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-            ->when($this->end_date, function ($query) {
-                return $query->whereDate('date', '<=', $this->end_date);
-            })
-            ->with('saleDetails')->get();
+        $summary = $this->reportSummary();
 
-        foreach ($sales as $sale) {
-            foreach ($sale->saleDetails as $saleDetail) {
-                $product_costs += $saleDetail->product->product_cost;
-            }
-        }
-
-        $profit = $revenue - $product_costs;
-
-        return $profit;
+        return $summary === null ? 0.0 : (float) $summary['net_profit_amount'];
     }
 
     public function calculatePaymentsReceived()
     {
-        $sale_payments = SalePayment::when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('amount') / 100;
+        $summary = $this->reportSummary();
 
-        $purchase_return_payments = PurchaseReturnPayment::when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('amount') / 100;
-
-        return $sale_payments + $purchase_return_payments;
+        return $summary === null ? 0.0 : (float) $summary['payments_received_amount'];
     }
 
     public function calculatePaymentsSent()
     {
-        $purchase_payments = PurchasePayment::when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('amount') / 100;
+        $summary = $this->reportSummary();
 
-        $sale_return_payments = SaleReturnPayment::when($this->start_date, function ($query) {
-                return $query->whereDate('date', '>=', $this->start_date);
-            })
-                ->when($this->end_date, function ($query) {
-                    return $query->whereDate('date', '<=', $this->end_date);
-                })
-                ->sum('amount') / 100;
+        return $summary === null ? 0.0 : (float) $summary['payments_sent_amount'];
+    }
 
-        return $purchase_payments + $sale_return_payments + $this->expenses_amount;
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function reportSummary(): ?array
+    {
+        $analytics = app(AnalyticsService::class);
+
+        try {
+            $range = $analytics->resolveRange('custom', $this->start_date, $this->end_date, $this->channel ?: 'all');
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $analytics->profitLossSummary($range);
     }
 }
