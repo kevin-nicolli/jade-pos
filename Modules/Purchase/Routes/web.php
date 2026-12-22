@@ -18,12 +18,10 @@ Route::group(['middleware' => 'auth'], function () {
         $purchase = \Modules\Purchase\Entities\Purchase::findOrFail($id);
         $supplier = \Modules\People\Entities\Supplier::findOrFail($purchase->supplier_id);
 
-        $pdf = \PDF::loadView('purchase::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('purchase::print', [
             'purchase' => $purchase,
             'supplier' => $supplier,
-        ])->setPaper('a4');
-
-        return $pdf->stream('purchase-'. $purchase->reference .'.pdf');
+        ], 'purchase-'. $purchase->reference .'.pdf', 'a4');
     })->name('purchases.pdf');
 
     //Sales

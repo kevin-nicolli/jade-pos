@@ -20,6 +20,9 @@
         </x-ui.select>
     </div>
     <x-ui.textarea label="Note" name="note" rows="3" :value="$isEdit ? $salePayment->note : null" placeholder="Optional payment reference or notes" maxlength="1000" />
+    @if($isEdit)
+        <x-ui.audit-reason label="Reason for payment change" hint="Stored in the audit history." />
+    @endif
     <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
         <a href="{{ route('sales.show', $sale) }}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> {{ $isEdit ? 'Update Payment' : 'Create Payment' }}</button>

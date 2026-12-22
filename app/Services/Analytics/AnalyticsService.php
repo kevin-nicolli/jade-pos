@@ -2,6 +2,7 @@
 
 namespace App\Services\Analytics;
 
+use App\Services\Cache\CacheInvalidator;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -230,7 +231,7 @@ class AnalyticsService
                     ->pluck('value', 'bucket'),
                 'purchase_returns' => DB::table('purchase_returns')
                     ->whereNull('deleted_at')
-                    ->where('status', 'Completed')
+                    ->whereIn('status', ['Shipped', 'Completed'])
                     ->whereBetween('date', $dateRange)
                     ->selectRaw('date as bucket, SUM(total_amount) as value')
                     ->groupBy('date')
@@ -481,13 +482,33 @@ class AnalyticsService
         return $this->remember('payments', $range, [], function () use ($range) {
             $dateRange = [$range['start_date'], $range['end_date']];
 
-            $raw = $this->applySaleChannel(DB::table('sales')
+            $paymentRows = $this->applySaleChannel(DB::table('sale_payments')
+                ->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
+                ->whereNull('sale_payments.deleted_at')
+                ->whereNull('sales.deleted_at')
+                ->where('sales.status', 'Completed')
+                ->whereBetween('sale_payments.date', $dateRange), $range)
+                ->selectRaw('sale_payments.payment_method as payment_method, SUM(sale_payments.amount) as revenue_cents, COUNT(DISTINCT sale_payments.sale_id) as transactions')
+                ->groupBy('sale_payments.payment_method')
+                ->get();
+
+            // Legacy sales without any payment history keep the parent payment method.
+            // Soft-deleted payment rows still count as history so they are not resurrected.
+            $legacyRows = $this->applySaleChannel(DB::table('sales')
                 ->whereNull('deleted_at')
                 ->where('status', 'Completed')
-                ->whereBetween('date', $dateRange), $range)
-                ->selectRaw("payment_method, SUM(total_amount) as revenue_cents, COUNT(*) as transactions")
+                ->where('paid_amount', '>', 0)
+                ->whereBetween('date', $dateRange)
+                ->whereNotExists(function ($query) {
+                    $query->select(DB::raw(1))
+                        ->from('sale_payments')
+                        ->whereColumn('sale_payments.sale_id', 'sales.id');
+                }), $range)
+                ->selectRaw('payment_method, SUM(paid_amount) as revenue_cents, COUNT(*) as transactions')
                 ->groupBy('payment_method')
                 ->get();
+
+            $raw = $paymentRows->concat($legacyRows);
 
             $buckets = [];
             foreach (self::PAYMENT_BUCKETS as $bucket) {
@@ -863,7 +884,7 @@ class AnalyticsService
 
             $purchaseReturnRow = DB::table('purchase_returns')
                 ->whereNull('deleted_at')
-                ->where('status', 'Completed')
+                ->whereIn('status', ['Shipped', 'Completed'])
                 ->whereBetween('date', $dateRange)
                 ->selectRaw('COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount_cents')
                 ->first();
@@ -960,12 +981,24 @@ class AnalyticsService
             $salePaymentQuery = DB::table('sale_payments')
                 ->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
                 ->whereNull('sale_payments.deleted_at')
+                ->whereNull('sales.deleted_at')
                 ->whereBetween('sale_payments.date', $dateRange);
             $salePayments = (float) $this->applySaleChannel($salePaymentQuery, $range)->sum('sale_payments.amount');
-            $purchaseReturnPayments = $this->allocateSharedCents((float) DB::table('purchase_return_payments')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
-            $purchasePayments = $this->allocateSharedCents((float) DB::table('purchase_payments')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
+            $purchaseReturnPaymentQuery = DB::table('purchase_return_payments')
+                ->join('purchase_returns', 'purchase_returns.id', '=', 'purchase_return_payments.purchase_return_id')
+                ->whereNull('purchase_return_payments.deleted_at')
+                ->whereNull('purchase_returns.deleted_at')
+                ->whereBetween('purchase_return_payments.date', $dateRange);
+            $purchaseReturnPayments = $this->allocateSharedCents((float) $purchaseReturnPaymentQuery->sum('purchase_return_payments.amount'), $shareState);
+            $purchasePaymentQuery = DB::table('purchase_payments')
+                ->join('purchases', 'purchases.id', '=', 'purchase_payments.purchase_id')
+                ->whereNull('purchase_payments.deleted_at')
+                ->whereNull('purchases.deleted_at')
+                ->whereBetween('purchase_payments.date', $dateRange);
+            $purchasePayments = $this->allocateSharedCents((float) $purchasePaymentQuery->sum('purchase_payments.amount'), $shareState);
             $saleReturnPaymentQuery = DB::table('sale_return_payments')
                 ->join('sale_returns', 'sale_returns.id', '=', 'sale_return_payments.sale_return_id')
+                ->whereNull('sale_return_payments.deleted_at')
                 ->whereNull('sale_returns.deleted_at')
                 ->whereBetween('sale_return_payments.date', $dateRange);
             $saleReturnPayments = (float) $this->applySaleReturnChannel($saleReturnPaymentQuery, $range)->sum('sale_return_payments.amount');
@@ -986,7 +1019,7 @@ class AnalyticsService
                 ->sum('total_amount'), $shareState);
             $purchaseReturnTotalCents = $this->allocateSharedCents((float) DB::table('purchase_returns')
                 ->whereNull('deleted_at')
-                ->where('status', 'Completed')
+                ->whereIn('status', ['Shipped', 'Completed'])
                 ->whereBetween('date', $dateRange)
                 ->sum('total_amount'), $shareState);
 
@@ -1026,7 +1059,7 @@ class AnalyticsService
             $salesCount = (int) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
             $purchasesCount = $this->allocateSharedCount((int) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count(), $shareState);
             $saleReturnsCount = (int) $this->applySaleReturnChannel(DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
-            $purchaseReturnsCount = $this->allocateSharedCount((int) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->count(), $shareState);
+            $purchaseReturnsCount = $this->allocateSharedCount((int) DB::table('purchase_returns')->whereNull('deleted_at')->whereIn('status', ['Shipped', 'Completed'])->whereBetween('date', $dateRange)->count(), $shareState);
 
             return [
                 'range' => $this->rangeForResponse($range),
@@ -1117,7 +1150,7 @@ class AnalyticsService
         $salesCents = (float) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->sum('total_amount');
         $saleReturnCents = (float) $this->applySaleReturnChannel(DB::table('sale_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->sum('total_amount');
         $purchasesCents = $this->allocateSharedCents((float) DB::table('purchases')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount'), $shareState);
-        $purchaseReturnCents = $this->allocateSharedCents((float) DB::table('purchase_returns')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange)->sum('total_amount'), $shareState);
+        $purchaseReturnCents = $this->allocateSharedCents((float) DB::table('purchase_returns')->whereNull('deleted_at')->whereIn('status', ['Shipped', 'Completed'])->whereBetween('date', $dateRange)->sum('total_amount'), $shareState);
         $expensesCents = $this->allocateSharedCents((float) DB::table('expenses')->whereNull('deleted_at')->whereBetween('date', $dateRange)->sum('amount'), $shareState);
         $transactions = (int) $this->applySaleChannel(DB::table('sales')->whereNull('deleted_at')->where('status', 'Completed')->whereBetween('date', $dateRange), $range)->count();
 
@@ -1216,8 +1249,11 @@ class AnalyticsService
             ->mapWithKeys(fn ($value, $id) => [(int) $id => (float) $value / 100])
             ->all();
 
+        // Cost basis comes from opening stock and purchase receipts only.
+        // Sale and adjustment outflows change quantity, not the purchase unit cost.
         $ledger = DB::table('stock_movements')
             ->whereIn('product_id', $ids)
+            ->whereIn('source_type', ['opening', 'purchase', 'purchase_return'])
             ->groupBy('product_id')
             ->selectRaw('product_id, SUM(base_quantity_delta) as quantity, SUM(base_quantity_delta * COALESCE(unit_cost, 0)) as value')
             ->get()
@@ -1465,7 +1501,7 @@ class AnalyticsService
 
     private function remember(string $key, array $range, array $extra, Closure $callback): array
     {
-        $cacheKey = 'analytics:' . $key . ':' . sha1((string) json_encode([
+        $baseKey = 'analytics:' . $key . ':' . sha1((string) json_encode([
             'preset' => $range['preset'] ?? null,
             'label' => $range['label'] ?? null,
             'start' => $range['start_date'] ?? null,
@@ -1473,6 +1509,10 @@ class AnalyticsService
             'channel' => $range['channel'] ?? 'all',
             'extra' => $extra,
         ]));
+
+        $invalidator = app(CacheInvalidator::class);
+        $cacheKey = $invalidator->key($baseKey);
+        $invalidator->track($cacheKey);
 
         return Cache::remember($cacheKey, now()->addMinutes(self::CACHE_MINUTES), $callback);
     }

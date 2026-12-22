@@ -18,12 +18,10 @@ Route::group(['middleware' => 'auth'], function() {
         $purchaseReturn = \Modules\PurchasesReturn\Entities\PurchaseReturn::findOrFail($id);
         $supplier = \Modules\People\Entities\Supplier::findOrFail($purchaseReturn->supplier_id);
 
-        $pdf = \PDF::loadView('purchasesreturn::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('purchasesreturn::print', [
             'purchase_return' => $purchaseReturn,
             'supplier' => $supplier,
-        ])->setPaper('a4');
-
-        return $pdf->stream('purchase-return-'. $purchaseReturn->reference .'.pdf');
+        ], 'purchase-return-'. $purchaseReturn->reference .'.pdf', 'a4');
     })->name('purchase-returns.pdf');
 
     //Purchase Returns

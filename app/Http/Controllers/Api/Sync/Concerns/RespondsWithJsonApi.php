@@ -22,7 +22,7 @@ trait RespondsWithJsonApi
         }
 
         return response()
-            ->json($payload, $status)
+            ->json($this->normalizeUtf8Value($payload), $status)
             ->header('Content-Type', 'application/vnd.api+json');
     }
 
@@ -39,6 +39,45 @@ trait RespondsWithJsonApi
                 'meta' => ['server_time' => now()->toIso8601String()],
             ], $status)
             ->header('Content-Type', 'application/vnd.api+json');
+    }
+
+    private function normalizeUtf8Value(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $normalized = [];
+            foreach ($value as $key => $item) {
+                $normalizedKey = is_string($key) ? $this->normalizeUtf8String($key) : $key;
+                $normalized[$normalizedKey] = $this->normalizeUtf8Value($item);
+            }
+
+            return $normalized;
+        }
+
+        if (is_object($value)) {
+            $normalized = new \stdClass();
+            foreach (get_object_vars($value) as $key => $item) {
+                $normalizedKey = is_string($key) ? $this->normalizeUtf8String($key) : $key;
+                $normalized->{$normalizedKey} = $this->normalizeUtf8Value($item);
+            }
+
+            return $normalized;
+        }
+
+        return is_string($value) ? $this->normalizeUtf8String($value) : $value;
+    }
+
+    private function normalizeUtf8String(string $value): string
+    {
+        if (mb_check_encoding($value, 'UTF-8')) {
+            return $value;
+        }
+
+        // Legacy rows may contain Windows-1252 bytes such as 0xA9 for ©.
+        $converted = @mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+
+        return is_string($converted) && mb_check_encoding($converted, 'UTF-8')
+            ? $converted
+            : mb_convert_encoding($value, 'UTF-8', 'UTF-8');
     }
 
     protected function resourceData(JsonApiResource $resource, Request $request): array

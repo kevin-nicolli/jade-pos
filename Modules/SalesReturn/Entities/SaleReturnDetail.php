@@ -2,13 +2,14 @@
 
 namespace Modules\SalesReturn\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Product\Entities\Product;
 
 class SaleReturnDetail extends Model
 {
-    use HasFactory;
+    use Auditable, HasFactory;
 
     protected $guarded = [];
 

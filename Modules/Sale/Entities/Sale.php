@@ -2,11 +2,14 @@
 
 namespace Modules\Sale\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\SalesReturn\Entities\SaleReturn;
+use Modules\Setting\Entities\Setting;
 
 #[Table('sales')]
 #[Fillable([
@@ -14,17 +17,27 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'reference',
     'sale_channel',
     'client_uuid',
+    'invoice_number',
+    'terminal_id',
+    'client_temp_ref',
     'customer_id',
     'customer_name',
     'tax_percentage',
     'tax_amount',
     'discount_percentage',
     'discount_amount',
+    'discount_type',
+    'beneficiary_name',
+    'beneficiary_id_no',
     'shipping_amount',
     'paid_amount',
     'total_amount',
     'due_amount',
     'change_amount',
+    'vatable_sales',
+    'vat_exempt_sales',
+    'zero_rated_sales',
+    'vat_amount',
     'status',
     'payment_status',
     'payment_method',
@@ -34,15 +47,21 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'voided_at',
     'voided_by',
     'void_reason',
+    'reprint_count',
     'created_by',
     'updated_by',
 ])]
 class Sale extends Model
 {
-    use HasFactory, SoftDeletes;
+    use Auditable, HasFactory, SoftDeletes;
 
     protected $casts = [
         'sale_channel' => \App\Enums\SaleChannel::class,
+        'vatable_sales' => 'decimal:2',
+        'vat_exempt_sales' => 'decimal:2',
+        'zero_rated_sales' => 'decimal:2',
+        'vat_amount' => 'decimal:2',
+        'reprint_count' => 'integer',
     ];
 
     protected $attributes = [
@@ -103,6 +122,33 @@ class Sale extends Model
     public function saleDetails()
     {
         return $this->hasMany(SaleDetails::class, 'sale_id', 'id');
+    }
+
+    /**
+     * Guard sale edits, deletes, and voids when linked or legacy returns exist.
+     */
+    public function hasReturns(): bool
+    {
+        if (SaleReturn::where('sale_id', $this->id)->exists()) {
+            return true;
+        }
+
+        // Legacy returns created before sale_id linking still guard the sale they match.
+        $productIds = $this->saleDetails()->pluck('product_id')->filter()->unique()->values();
+        if ($productIds->isEmpty()) {
+            return false;
+        }
+
+        return SaleReturn::whereNull('sale_id')
+            ->where('customer_id', $this->customer_id)
+            ->where('date', '>=', (string) $this->date)
+            ->whereHas('saleReturnDetails', fn ($details) => $details->whereIn('product_id', $productIds))
+            ->exists();
+    }
+
+    public function terminal()
+    {
+        return $this->belongsTo(Setting::class, 'terminal_id', 'id');
     }
 
     public function salePayments()

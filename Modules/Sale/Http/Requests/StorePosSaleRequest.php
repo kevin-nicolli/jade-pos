@@ -2,23 +2,33 @@
 
 namespace Modules\Sale\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesFormInput;
 use App\Services\Pos\SalePaymentService;
+use App\Support\Validation\ValidationOptions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class StorePosSaleRequest extends FormRequest
 {
+    use NormalizesFormInput;
+
     public function rules()
     {
         return [
-            'customer_id' => 'nullable',
-            'tax_percentage' => 'required|integer|min:0|max:100',
-            'discount_percentage' => 'required|integer|min:0|max:100',
-            'shipping_amount' => 'required|numeric',
-            'total_amount' => 'required|numeric',
-            'paid_amount' => ['required', 'numeric'],
-            'payment_method' => 'required|string|max:255',
-            'note' => 'nullable|string|max:1000'
+            'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
+            'tax_percentage' => ['required', 'integer', 'min:0', 'max:100'],
+            'discount_percentage' => ['required', 'integer', 'min:0', 'max:100'],
+            'shipping_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'total_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'paid_amount' => ['required', 'numeric', 'min:0', 'max:2147483647'],
+            'payment_method' => ['required', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
+            'sale_channel' => ['nullable', 'string', 'in:b2c,b2b'],
+            'discount_type' => ['nullable', 'string', 'max:32'],
+            'beneficiary_name' => ['nullable', 'string', 'max:255'],
+            'beneficiary_id_no' => ['nullable', 'string', 'max:64'],
+            'is_20pct_sc_pwd_eligible' => ['nullable', 'boolean'],
+            'note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -29,10 +39,7 @@ class StorePosSaleRequest extends FormRequest
 
     protected function prepareForValidation()
     {
-        $this->merge([
-            'total_amount' => str_replace(',', '', $this->total_amount),
-            'paid_amount' => str_replace(',', '', $this->paid_amount),
-        ]);
+        $this->merge($this->normalizedMoneyFields(['shipping_amount', 'total_amount', 'paid_amount']));
     }
 
     public function withValidator($validator): void
@@ -51,6 +58,10 @@ class StorePosSaleRequest extends FormRequest
                     'paid_amount',
                     'The paid amount must be greater than or equal to the total amount unless partial or credit sale is allowed.'
                 );
+            }
+
+            if ($totals['change'] > 0 && $this->input('payment_method') !== 'Cash') {
+                $validator->errors()->add('paid_amount', 'Overpayment is only allowed for cash payments.');
             }
         });
     }

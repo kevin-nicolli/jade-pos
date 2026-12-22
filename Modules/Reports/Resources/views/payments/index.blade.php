@@ -11,6 +11,8 @@
 
 @section('content')
     <div class="container-fluid">
+        <x-analytics.ask-bar report-type="payments" class="mb-5" />
+        <x-analytics.insights-card report-type="payments" preset="30d" class="mb-5" />
         <livewire:reports.payments-report/>
     </div>
 @endsection

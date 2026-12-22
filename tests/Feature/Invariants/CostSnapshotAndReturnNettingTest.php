@@ -207,14 +207,31 @@ class CostSnapshotAndReturnNettingTest extends TestCase
         $this->assertEquals(5.0, app(AnalyticsService::class)->profitLossSummary($range)['cogs_amount']);
 
         // Resellable return with restock disabled also leaves stock unchanged.
-        $this->addCartItem('sale_return', $product->fresh(), 1, 20.0);
+        // It uses a second sale because the original sale's 4 units are fully returned above.
+        $restockProduct = $this->createProduct([
+            'product_price' => 20,
+            'product_cost' => 5,
+            'product_quantity' => 10,
+            'product_minimum_purchase_as_wholesale' => 99,
+            'product_wholesale_price' => 15,
+        ]);
+        $this->addCartItem('sale', $restockProduct, 1, 20.0);
+        $this->post(route('sales.store'), $this->salePayload([
+            'total_amount' => 20,
+            'paid_amount' => 20,
+        ]))->assertRedirect(route('sales.index'));
+        $restockSale = Sale::orderByDesc('id')->firstOrFail();
+        $this->assertEquals(9.0, (float) $restockProduct->fresh()->product_quantity);
+
+        $this->addCartItem('sale_return', $restockProduct->fresh(), 1, 20.0);
         $this->post(route('sale-returns.store'), $this->saleReturnPayload([
             'customer_id' => $customer->id,
-            'sale_id' => $sale->id,
+            'sale_id' => $restockSale->id,
             'total_amount' => 20,
             'return_condition' => 'resellable',
             'restock' => '0',
         ]))->assertRedirect(route('sale-returns.index'));
+        $this->assertEquals(9.0, (float) $restockProduct->fresh()->product_quantity);
         $this->assertEquals(8.0, (float) $product->fresh()->product_quantity);
 
         // Deleting the resellable return reverses only the stock it restored.

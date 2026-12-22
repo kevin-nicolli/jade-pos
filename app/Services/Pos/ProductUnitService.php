@@ -31,7 +31,13 @@ class ProductUnitService
 
         $attributes = $product->getAttributes();
         $rawWholesale = $attributes['product_wholesale_price'] ?? null;
+        if ($rawWholesale === '') {
+            $rawWholesale = null;
+        }
         $threshold = $attributes['product_minimum_purchase_as_wholesale'] ?? null;
+        if ($threshold === '') {
+            $threshold = null;
+        }
 
         $pivot = ProductUnit::where('product_id', $product->id)
             ->where('unit_id', $unit->id)

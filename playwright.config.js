@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOCK_AI_HOST, MOCK_AI_PORT } from './e2e/mock-ai-server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 8011;
@@ -50,6 +51,12 @@ export default defineConfig({
             DB_DATABASE: DB_PATH,
             APP_URL: `http://127.0.0.1:${PORT}`,
             APP_ENV: 'local',
+            CACHE_STORE: 'array',
+            AI_INSIGHTS_ENABLED: 'true',
+            AI_INSIGHTS_PROVIDER: 'openai',
+            AI_INSIGHTS_MODEL: 'mock-retail-model',
+            OPENAI_API_KEY: 'e2e-mock-key',
+            OPENAI_URL: `http://${MOCK_AI_HOST}:${MOCK_AI_PORT}/v1`,
         },
     },
 });

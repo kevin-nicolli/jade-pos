@@ -6,6 +6,8 @@ use App\Exceptions\SyncApiException;
 use App\Http\Controllers\Api\Sync\Concerns\RespondsWithJsonApi;
 use App\Http\Requests\SyncSaleRequest;
 use App\Http\Resources\SaleResource;
+use App\Services\BirInvoiceNumberService;
+use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
@@ -37,16 +39,20 @@ class SyncSalesController extends Controller
 
     public function store(SyncSaleRequest $request, SyncCacheService $cache): JsonResponse
     {
-        $existing = Sale::withTrashed()
-            ->where('client_uuid', $request->input('client_uuid'))
-            ->first();
+        $clientUuid = (string) $request->input('client_uuid');
+        $clientTempRef = trim((string) $request->input('client_temp_ref', ''));
+        if ($clientTempRef === '') {
+            $clientTempRef = $clientUuid;
+        }
+
+        $existing = $this->findExistingSale($clientUuid, $clientTempRef);
 
         if ($existing) {
             return $this->saleResponse($existing, $request, true, 200);
         }
 
         try {
-            $sale = DB::transaction(function () use ($request) {
+            $sale = DB::transaction(function () use ($request, $clientTempRef) {
                 $customer = $request->model('customer_id', Customer::class);
                 if ($request->filled('customer_id') && !$customer) {
                     throw new SyncApiException('Customer not found', 'The selected customer does not exist.');
@@ -200,6 +206,7 @@ class SyncSalesController extends Controller
                     'reference' => 'SYNC',
                     'sale_channel' => $saleChannel->value,
                     'client_uuid' => $request->input('client_uuid'),
+                    'client_temp_ref' => $clientTempRef,
                     'customer_id' => $request->input('customer_id'),
                     'customer_name' => $customer?->customer_name ?? 'N/A',
                     'tax_percentage' => $taxPercentage,
@@ -217,6 +224,8 @@ class SyncSalesController extends Controller
                     'note' => $request->input('note'),
                     'created_by' => auth()->id() ?? 1,
                 ]);
+
+                app(BirInvoiceNumberService::class)->assignForSale($sale, $clientTempRef);
 
                 $details = collect();
                 $checkout = app(SaleCheckoutService::class);
@@ -279,15 +288,18 @@ class SyncSalesController extends Controller
 
                 $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'Sale');
 
-                foreach ($paymentSummary['ledger'] as $ledgerRow) {
-                    SalePayment::create([
-                        'date' => now()->format('Y-m-d'),
-                        'reference' => 'INV/' . $sale->reference,
-                        'amount' => $ledgerRow['cents'] / 100,
-                        'sale_id' => $sale->id,
-                        'payment_method' => $ledgerRow['method'],
-                    ]);
-                }
+                $ledgerRows = array_map(static fn (array $ledgerRow): array => [
+                    'amount_cents' => (int) $ledgerRow['cents'],
+                    'payment_method' => $ledgerRow['method'],
+                ], $paymentSummary['ledger']);
+
+                app(PaymentLedgerService::class)->reconcile(
+                    $sale,
+                    SalePayment::class,
+                    'sale_id',
+                    $ledgerRows,
+                    now()->format('Y-m-d')
+                );
 
                 return $sale;
             });
@@ -297,9 +309,7 @@ class SyncSalesController extends Controller
             $message = collect($e->errors())->flatten()->first() ?: 'Insufficient stock.';
             return $this->jsonApiError('Insufficient stock', $message, 422);
         } catch (QueryException $e) {
-            $existing = Sale::withTrashed()
-                ->where('client_uuid', $request->input('client_uuid'))
-                ->first();
+            $existing = $this->findExistingSale($clientUuid, $clientTempRef);
 
             if ($existing) {
                 return $this->saleResponse($existing, $request, true, 200);
@@ -456,6 +466,23 @@ class SyncSalesController extends Controller
                 "Item {$index} uses a unit that is not available for product {$product->product_name}."
             );
         }
+    }
+
+    private function findExistingSale(string $clientUuid, string $clientTempRef): ?Sale
+    {
+        $existing = Sale::withTrashed()->where('client_uuid', $clientUuid)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        if ($clientTempRef === '') {
+            return null;
+        }
+
+        return Sale::withTrashed()
+            ->where('client_temp_ref', $clientTempRef)
+            ->whereNotNull('invoice_number')
+            ->first();
     }
 
     private function saleResponse(Sale $sale, Request $request, bool $duplicate, int $status): JsonResponse

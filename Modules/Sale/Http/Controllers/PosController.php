@@ -2,6 +2,8 @@
 
 namespace Modules\Sale\Http\Controllers;
 
+use App\Services\BirInvoiceNumberService;
+use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
@@ -19,8 +21,6 @@ use Modules\People\Entities\Customer;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SalePayment;
 use Modules\Sale\Http\Requests\StorePosSaleRequest;
-use Modules\SalesReturn\Entities\SaleReturn;
-use Modules\Setting\Entities\Setting;
 
 class PosController extends Controller
 {
@@ -42,7 +42,7 @@ class PosController extends Controller
             }
 
             $resumedSale = session()->get('pos_resume_payload');
-            $setting = Setting::with('currency')->first();
+            $setting = settings();
         }
 
         $currency = $setting?->currency;
@@ -61,6 +61,8 @@ class PosController extends Controller
                 'company_name' => $setting?->company_name ?? 'Jade POS',
                 'company_address' => $setting?->company_address,
                 'company_phone' => $setting?->company_phone,
+                'company_logo' => brand_logo_url($setting?->site_logo),
+                'receipt_show_logo' => (bool) ($setting?->receipt_show_logo ?? true),
                 'footer_text' => $setting?->footer_text,
                 'enable_order_tax' => (bool) ($setting?->enable_order_tax ?? true),
                 'enable_order_discount' => (bool) ($setting?->enable_order_discount ?? true),
@@ -122,13 +124,21 @@ class PosController extends Controller
         DB::transaction(function () use ($request, &$sale) {
             $payments = app(SalePaymentService::class);
             $checkout = app(SaleCheckoutService::class);
+            $bir = $checkout->calculateSaleBir('sale', $checkout->birContext($request));
+            $shippingCents = (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP);
             $totals = $payments->totals($request->total_amount, $request->paid_amount);
+            if (($bir['summary']['discount_type'] ?? 'none') !== 'none') {
+                $totals = $payments->totals(
+                    (float) $bir['summary']['net_payable'] + (float) $request->shipping_amount,
+                    $request->paid_amount
+                );
+            }
             $customer = $request->customer_id
                 ? $request->modelOrFail('customer_id', Customer::class)
                 : null;
             $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
 
-            $sale = Sale::create([
+            $sale = Sale::create(array_merge([
                 'date' => now()->format('Y-m-d'),
                 'reference' => 'PSL',
                 'sale_channel' => $channel->value,
@@ -136,7 +146,7 @@ class PosController extends Controller
                 'customer_name' => $customer?->customer_name ?? 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'shipping_amount' => $shippingCents,
                 'paid_amount' => (int) round(((float) ($totals['paid'])) * 100, 0, PHP_ROUND_HALF_UP),
                 'total_amount' => (int) round(((float) ($totals['total'])) * 100, 0, PHP_ROUND_HALF_UP),
                 'due_amount' => (int) round(((float) ($totals['due'])) * 100, 0, PHP_ROUND_HALF_UP),
@@ -148,27 +158,28 @@ class PosController extends Controller
                 'tax_amount' => (int) round(((float) (Cart::instance('sale')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
                 'discount_amount' => (int) round(((float) (Cart::instance('sale')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'created_by' => auth()->id()
-            ]);
+            ], $bir['attributes']));
+
+            app(BirInvoiceNumberService::class)->assignForSale($sale);
 
             $details = $checkout->createDetails($sale, 'sale');
             $checkout->deductStockForDetails($details, 'sale', (int) $sale->id, 'POS sale');
 
             Cart::instance('sale')->destroy();
 
-            if ($totals['applied'] > 0) {
-                SalePayment::create([
-                    'date' => now()->format('Y-m-d'),
-                    'reference' => 'INV/' . $sale->reference,
-                    'amount' => $totals['applied'],
-                    'sale_id' => $sale->id,
-                    'payment_method' => $request->payment_method
-                ]);
-            }
+            $appliedCents = (int) round(((float) ($totals['applied'])) * 100, 0, PHP_ROUND_HALF_UP);
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $sale,
+                SalePayment::class,
+                'sale_id',
+                $appliedCents,
+                now()->format('Y-m-d'),
+                (string) $request->payment_method
+            );
         });
 
         toast('POS Sale Created!', 'success');
-        $setting = Setting::first();
-        $route = $setting?->pos_redirect_route;
+        $route = settings()->pos_redirect_route;
 
         $page = match ($route) {
             'pos_index' => 'app.pos.index',
@@ -198,6 +209,10 @@ class PosController extends Controller
             'shipping_amount' => 'nullable|numeric|min:0',
             'payment_method' => 'nullable|string|max:50',
             'sale_channel' => 'nullable|string|in:b2c,b2b',
+            'discount_type' => 'nullable|string|max:32',
+            'beneficiary_name' => 'nullable|string|max:255',
+            'beneficiary_id_no' => 'nullable|string|max:64',
+            'is_20pct_sc_pwd_eligible' => 'nullable|boolean',
             'note' => 'nullable|string|max:1000',
         ]);
 
@@ -207,17 +222,21 @@ class PosController extends Controller
             return redirect()->route('app.pos.index');
         }
 
-        $total = (float) $cart->total() + (float) ($validated['shipping_amount'] ?? 0);
+        $checkout = app(SaleCheckoutService::class);
+        $bir = $checkout->calculateSaleBir('sale', $checkout->birContext($request));
+        $shipping = (float) ($validated['shipping_amount'] ?? 0);
+        $total = ($bir['summary']['discount_type'] ?? 'none') !== 'none'
+            ? (float) $bir['summary']['net_payable'] + $shipping
+            : (float) $cart->total() + $shipping;
         $totalCents = (int) round($total * 100);
 
-        $sale = DB::transaction(function () use ($request, $validated, $cart, $totalCents) {
-            $checkout = app(SaleCheckoutService::class);
+        $sale = DB::transaction(function () use ($validated, $cart, $totalCents, $checkout, $bir) {
             $customer = !empty($validated['customer_id'])
                 ? Customer::find($validated['customer_id'])
                 : null;
             $channel = app(SaleChannelService::class)->resolve($validated['sale_channel'] ?? null, $customer);
 
-            $sale = Sale::create([
+            $sale = Sale::create(array_merge([
                 'date' => now()->format('Y-m-d'),
                 'reference' => 'PSL',
                 'sale_channel' => $channel->value,
@@ -238,7 +257,7 @@ class PosController extends Controller
                 'discount_amount' => (int) round(((float) ($cart->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'held_at' => now(),
                 'created_by' => auth()->id(),
-            ]);
+            ], $bir['attributes']));
 
             $details = $checkout->createDetails($sale, 'sale');
             $checkout->audit($sale, 'held', null, 'On Hold', null, [
@@ -440,7 +459,7 @@ class PosController extends Controller
                 return;
             }
 
-            if ($this->saleHasReturns($sale)) {
+            if ($sale->hasReturns()) {
                 throw ValidationException::withMessages([
                     'sale' => 'This sale has sale returns. Reverse or delete the return before voiding the sale.',
                 ]);
@@ -454,22 +473,19 @@ class PosController extends Controller
             $payments = $sale->salePayments()->get();
             foreach ($payments as $payment) {
                 $reversedPaymentCents += (int) $payment->getRawOriginal('amount');
-                $payment->delete();
             }
+            app(PaymentLedgerService::class)->reconcile($sale, SalePayment::class, 'sale_id', [], (string) $sale->date);
 
             if (in_array($previous, ['Shipped', 'Completed'], true)) {
                 $checkout->restoreStockForSale($sale, 'Sale voided');
             }
 
+            app(BirInvoiceNumberService::class)->recordVoidAudit($sale, $reason, auth()->id());
+
             $sale->update([
-                'status' => 'Void',
-                'payment_status' => 'Void',
                 'paid_amount' => 0,
                 'due_amount' => 0,
                 'change_amount' => 0,
-                'voided_at' => now(),
-                'voided_by' => auth()->id(),
-                'void_reason' => $reason,
             ]);
 
             $checkout->audit($sale, 'voided', $previous, 'Void', $reason, [
@@ -509,22 +525,4 @@ class PosController extends Controller
         return redirect()->back();
     }
 
-    private function saleHasReturns(Sale $sale): bool
-    {
-        if (SaleReturn::where('sale_id', $sale->id)->exists()) {
-            return true;
-        }
-
-        // Legacy returns created before sale_id linking still guard the sale they match.
-        $productIds = $sale->saleDetails()->pluck('product_id')->filter()->unique()->values();
-        if ($productIds->isEmpty()) {
-            return false;
-        }
-
-        return SaleReturn::whereNull('sale_id')
-            ->where('customer_id', $sale->customer_id)
-            ->where('date', '>=', (string) $sale->date)
-            ->whereHas('saleReturnDetails', fn ($details) => $details->whereIn('product_id', $productIds))
-            ->exists();
-    }
 }

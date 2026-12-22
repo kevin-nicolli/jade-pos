@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Invariants;
 
+use App\Services\Payments\PaymentLedgerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Sale\Entities\Sale;
@@ -87,6 +88,37 @@ class PaymentLedgerInvariantTest extends TestCase
         $this->assertSame($paymentCents, (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount'));
         $this->assertSame(6000, (int) DB::table('sales')->where('id', $sale->id)->value('due_amount'));
         $this->assertSame('Partial', $sale->payment_status);
+    }
+
+    public function test_reconcile_replaces_parent_payment_rows_and_clears_when_zero(): void
+    {
+        $sale = $this->makeSale(10000, 10000);
+        $oldPayment = SalePayment::create([
+            'date' => '2026-12-20',
+            'reference' => 'PAY-OLD',
+            'amount' => 40,
+            'sale_id' => $sale->id,
+            'payment_method' => 'Cash',
+        ]);
+
+        $ledger = app(PaymentLedgerService::class);
+        $ledger->reconcile($sale, SalePayment::class, 'sale_id', [
+            ['amount_cents' => 6000, 'payment_method' => 'Cash'],
+            ['amount_cents' => 4000, 'payment_method' => 'GCash'],
+        ], '2026-12-20');
+
+        $this->assertSoftDeleted('sale_payments', ['id' => $oldPayment->id]);
+        $active = SalePayment::where('sale_id', $sale->id)->orderBy('id')->get();
+        $this->assertCount(2, $active);
+        $this->assertSame(['Cash', 'GCash'], $active->pluck('payment_method')->all());
+        $this->assertSame([6000, 4000], $active->map(fn (SalePayment $payment) => (int) $payment->getRawOriginal('amount'))->all());
+        $expectedReference = 'INV/' . $sale->fresh()->reference;
+        $this->assertSame([$expectedReference, $expectedReference], $active->pluck('reference')->all());
+
+        $ledger->reconcileSingle($sale, SalePayment::class, 'sale_id', 0, '2026-12-20', 'Cash');
+
+        $this->assertSame(0, SalePayment::where('sale_id', $sale->id)->count());
+        $this->assertSame(3, SalePayment::withTrashed()->where('sale_id', $sale->id)->count());
     }
 
     public function test_payment_mix_void_split_and_overpaid_cash_reconcile_to_ledger(): void

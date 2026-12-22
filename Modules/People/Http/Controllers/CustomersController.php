@@ -3,14 +3,16 @@
 namespace Modules\People\Http\Controllers;
 
 use Modules\People\DataTables\CustomersDataTable;
-use Illuminate\Contracts\Support\Renderable;
-use Illuminate\Http\Request;
+use App\Enums\SaleChannel;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Modules\People\Entities\Customer;
+use Modules\People\Http\Requests\StoreCustomerRequest;
+use Modules\People\Http\Requests\UpdateCustomerRequest;
 
 class CustomersController extends Controller
 {
+
 
     public function index(CustomersDataTable $dataTable) {
         abort_if(Gate::denies('access_customers'), 403);
@@ -26,27 +28,15 @@ class CustomersController extends Controller
     }
 
 
-    public function store(Request $request) {
+    public function store(StoreCustomerRequest $request) {
         abort_if(Gate::denies('create_customers'), 403);
 
-        $request->validate([
-            'customer_name'  => 'required|string|max:255',
-            'customer_phone' => 'required|max:255',
-            'customer_email' => 'required|email|max:255',
-            'city'           => 'required|string|max:255',
-            'country'        => 'required|string|max:255',
-            'address'        => 'required|string|max:500',
-        ]);
+        $validated = $request->validated();
+        $validated['customer_type'] = $this->resolveChannel($validated['customer_type'] ?? null)->value;
+        $validated['credit_terms_days'] = $validated['credit_terms_days'] ?? null;
+        $validated['created_by'] = auth()->id();
 
-        Customer::create([
-            'customer_name'  => $request->customer_name,
-            'customer_phone' => $request->customer_phone,
-            'customer_email' => $request->customer_email,
-            'city'           => $request->city,
-            'country'        => $request->country,
-            'address'        => $request->address,
-            'created_by' => auth()->id()
-        ]);
+        Customer::create($validated);
 
         toast('Customer Created!', 'success');
 
@@ -72,27 +62,15 @@ class CustomersController extends Controller
     }
 
 
-    public function update(Request $request, Customer $customer) {
-        abort_if(Gate::denies('update_customers'), 403);
+    public function update(UpdateCustomerRequest $request, Customer $customer) {
+        abort_if(Gate::denies('edit_customers'), 403);
 
-        $request->validate([
-            'customer_name'  => 'required|string|max:255',
-            'customer_phone' => 'required|max:255',
-            'customer_email' => 'required|email|max:255',
-            'city'           => 'required|string|max:255',
-            'country'        => 'required|string|max:255',
-            'address'        => 'required|string|max:500',
-        ]);
+        $validated = $request->validated();
+        $validated['customer_type'] = $this->resolveChannel($validated['customer_type'] ?? null)->value;
+        $validated['credit_terms_days'] = $validated['credit_terms_days'] ?? null;
+        $validated['updated_by'] = auth()->id();
 
-        $customer->update([
-            'customer_name'  => $request->customer_name,
-            'customer_phone' => $request->customer_phone,
-            'customer_email' => $request->customer_email,
-            'city'           => $request->city,
-            'country'        => $request->country,
-            'address'        => $request->address,
-            'updated_by' => auth()->id()
-        ]);
+        $customer->update($validated);
 
         toast('Customer Updated!', 'info');
 
@@ -109,5 +87,10 @@ class CustomersController extends Controller
         toast('Customer Deleted!', 'warning');
 
         return redirect()->route('customers.index');
+    }
+
+    private function resolveChannel(mixed $value): SaleChannel
+    {
+        return SaleChannel::normalize($value);
     }
 }

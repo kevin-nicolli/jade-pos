@@ -11,6 +11,8 @@
 
 @section('content')
     <div class="container-fluid">
-        <livewire:reports.purchases-report :suppliers="\Modules\People\Entities\Supplier::all()"/>
+        <x-analytics.ask-bar report-type="purchases" class="mb-5" />
+        <x-analytics.insights-card report-type="purchases" preset="30d" class="mb-5" />
+        <livewire:reports.purchases-report :suppliers="\Modules\People\Entities\Supplier::query()->select('id', 'supplier_name')->orderBy('supplier_name')->get()"/>
     </div>
 @endsection

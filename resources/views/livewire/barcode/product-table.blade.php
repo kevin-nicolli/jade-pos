@@ -50,17 +50,20 @@
     </div>
 
     @if(!empty($barcodes))
-        <div class="flex justify-end">
+        <div class="no-print flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="window.print()" class="btn btn-secondary">
+                <i class="bi bi-printer"></i> Print Labels
+            </button>
             <button wire:click="getPdf" wire:loading.attr="disabled" type="button" class="btn btn-primary">
                 <span wire:loading wire:target="getPdf" class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-hidden="true"></span>
                 <i wire:loading.remove wire:target="getPdf" class="bi bi-file-earmark-pdf"></i> Download PDF
             </button>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-barcode-print-area>
             @foreach($barcodes as $barcode)
                 <div class="rounded-xl border border-dashed border-stone-300 bg-sky-50 p-3 text-center">
                     <p class="mb-1 text-sm font-semibold text-stone-900">{{ $product->product_name }}</p>
-                    <div>{!! $barcode !!}</div>
+                    <div>{!! preg_replace('/^\s*<\?xml[^>]*\?>\s*|<!DOCTYPE[^>]*>\s*/i', '', (string) $barcode) !!}</div>
                     <p class="mt-1 text-sm font-semibold text-stone-900 tabular-nums">Price: {{ format_currency($product->product_price) }}</p>
                 </div>
             @endforeach

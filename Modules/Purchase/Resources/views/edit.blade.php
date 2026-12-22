@@ -44,6 +44,7 @@
         </x-ui.card>
         <x-ui.card title="Note">
             <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$purchase->note" placeholder="Optional notes for this purchase" />
+            <x-ui.audit-reason label="Reason for purchase change" hint="Stored in the audit history." />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('purchases.index') }}" class="btn btn-secondary">Cancel</a>

@@ -22,11 +22,12 @@ class SyncProductsController extends Controller
         $cache->warm();
         $cache->touch();
 
+        $serverTime = now();
         $limit = $this->syncLimit($request);
         $updatedSince = $request->query('updated_since');
         $cursor = $this->decodeCursor($request->query('cursor'));
 
-        $query = Product::withTrashed();
+        $query = Product::withTrashed()->with('productUnits.unit');
 
         try {
             if (is_string($updatedSince) && $updatedSince !== '') {
@@ -64,7 +65,7 @@ class SyncProductsController extends Controller
         $data = $page->map(fn (Product $product) => $this->resourceData(new ProductResource($product), $request))->all();
 
         return $this->jsonApiResponse($data, [
-            'server_time' => now()->toIso8601String(),
+            'server_time' => $serverTime->toIso8601String(),
             'next_cursor' => $nextCursor,
             'updated_since' => $updatedSince,
             'count' => count($data),

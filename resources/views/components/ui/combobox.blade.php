@@ -58,8 +58,7 @@
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-stone-400">
             <x-ui.icon name="chevron-down" class="h-4 w-4" />
         </span>
-    </div>
-    <div data-combobox-backdrop class="fixed inset-0 z-[94] hidden bg-stone-900/40 sm:hidden"></div>
+        <div data-combobox-backdrop class="fixed inset-0 z-[94] hidden bg-stone-900/40 sm:hidden"></div>
     <div data-combobox-panel class="fixed inset-x-0 bottom-0 z-[95] hidden max-h-[78dvh] flex-col overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:z-50 sm:mt-1.5 sm:max-h-72 sm:w-full sm:rounded-xl">
         <div class="flex items-center justify-between gap-2 border-b border-stone-100 px-3 py-2 sm:hidden">
             <span class="text-sm font-semibold text-stone-700">{{ $label ?: 'Select' }}</span>
@@ -88,6 +87,7 @@
                 </button>
             @endforeach
             <p data-combobox-empty class="{{ count($normalized) ? 'hidden' : '' }} px-3 py-6 text-center text-sm text-stone-500">{{ $emptyText }}</p>
+        </div>
         </div>
     </div>
     @if($hint)

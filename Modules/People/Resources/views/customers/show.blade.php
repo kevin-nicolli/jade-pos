@@ -14,7 +14,10 @@
 <div class="space-y-5">
         <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5 print:hidden">
             <div>
-                <h2 class="text-lg font-bold text-stone-900">{{ $customer->customer_name }}</h2>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-lg font-bold text-stone-900">{{ $customer->customer_name }}</h2>
+                    <x-ui.badge :variant="$customer->saleChannel()->tone()">{{ $customer->saleChannel()->label() }}</x-ui.badge>
+                </div>
                 <p class="mt-0.5 text-xs text-stone-500">Customer record</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -27,6 +30,11 @@
         <x-ui.card title="Contact Information">
             <dl class="grid gap-4 sm:grid-cols-2">
                 <div><dt class="admin-detail-label">Name</dt><dd class="admin-detail-value mt-1">{{ $customer->customer_name }}</dd></div>
+                @if($customer->isB2B())
+                    <div><dt class="admin-detail-label">Business Name</dt><dd class="admin-detail-value mt-1">{{ $customer->business_name ?: '—' }}</dd></div>
+                    <div><dt class="admin-detail-label">TIN</dt><dd class="admin-detail-value mt-1">{{ $customer->tin ?: '—' }}</dd></div>
+                    <div><dt class="admin-detail-label">Credit Terms</dt><dd class="admin-detail-value mt-1">{{ $customer->credit_terms_days !== null ? $customer->credit_terms_days . ' days' : '—' }}</dd></div>
+                @endif
                 <div><dt class="admin-detail-label">Email</dt><dd class="admin-detail-value mt-1 break-all">{{ $customer->customer_email }}</dd></div>
                 <div><dt class="admin-detail-label">Phone</dt><dd class="admin-detail-value mt-1">{{ $customer->customer_phone }}</dd></div>
                 <div><dt class="admin-detail-label">City</dt><dd class="admin-detail-value mt-1">{{ $customer->city }}</dd></div>

@@ -101,7 +101,7 @@ trait InteractsWithPos
         ]);
     }
 
-    protected function addCartItem(string $instance, Product $product, int $qty = 1, ?float $price = null, array $optionOverrides = []): void
+    protected function addCartItem(string $instance, Product $product, float|int $qty = 1, ?float $price = null, array $optionOverrides = []): void
     {
         $price = $price ?? (float) $product->product_price;
 

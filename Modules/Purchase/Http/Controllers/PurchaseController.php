@@ -2,6 +2,7 @@
 
 namespace Modules\Purchase\Http\Controllers;
 
+use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
@@ -96,15 +97,15 @@ class PurchaseController extends Controller
 
             Cart::instance('purchase')->destroy();
 
-            if ($purchase->paid_amount > 0) {
-                PurchasePayment::create([
-                    'date' => $request->date,
-                    'reference' => 'INV/' . $purchase->reference,
-                    'amount' => $purchase->paid_amount,
-                    'purchase_id' => $purchase->id,
-                    'payment_method' => $request->payment_method
-                ]);
-            }
+            $paidCents = (int) $purchase->getRawOriginal('paid_amount');
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $purchase,
+                PurchasePayment::class,
+                'purchase_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
         });
 
         toast('Purchase Created!', 'success');
@@ -164,6 +165,7 @@ class PurchaseController extends Controller
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
+            $paidCents = (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP);
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
             } elseif ($due_amount > 0) {
@@ -188,7 +190,7 @@ class PurchaseController extends Controller
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
-                'paid_amount' => (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => $paidCents,
                 'total_amount' => (int) round(((float) ($request->total_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'due_amount' => (int) round(((float) ($due_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
@@ -222,6 +224,14 @@ class PurchaseController extends Controller
                 $stock->applyDetailLines($details, 1, 'purchase', (int) $purchase->id, ['reason' => 'Purchase']);
             }
 
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $purchase,
+                PurchasePayment::class,
+                'purchase_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
             Cart::instance('purchase')->destroy();
         });
 
@@ -246,6 +256,8 @@ class PurchaseController extends Controller
                 );
             }
 
+            app(PaymentLedgerService::class)->reconcile($purchase, PurchasePayment::class, 'purchase_id', [], (string) $purchase->date);
+
             $purchase->updated_by = auth()->id();
             $purchase->save();
             $purchase->delete();
@@ -255,4 +267,5 @@ class PurchaseController extends Controller
 
         return redirect()->route('purchases.index');
     }
+
 }

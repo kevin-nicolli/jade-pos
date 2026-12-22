@@ -14,14 +14,7 @@
                 @csrf
                 <div class="modal-body">
                     @if (session()->has('checkout_message'))
-                        <div class="alert alert-success alert-dismissible fade show" role="alert">
-                            <div class="alert-body">
-                                <span>{{ session('checkout_message') }}</span>
-                                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                    <span aria-hidden="true">×</span>
-                                </button>
-                            </div>
-                        </div>
+                        <x-ui.alert tone="success" dismissible class="mb-3">{{ session('checkout_message') }}</x-ui.alert>
                     @endif
                     <div class="row">
                         <div class="col-lg-6">

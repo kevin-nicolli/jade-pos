@@ -2,6 +2,8 @@
 
 namespace Modules\SalesReturn\Http\Controllers;
 
+use App\Services\BirInvoiceNumberService;
+use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
@@ -10,6 +12,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Product;
 use Modules\SalesReturn\DataTables\SaleReturnsDataTable;
@@ -76,15 +79,17 @@ class SalesReturnController extends Controller
 
             Cart::instance('sale_return')->destroy();
 
-            if ($sale_return->paid_amount > 0) {
-                SaleReturnPayment::create([
-                    'date' => $request->date,
-                    'reference' => 'INV/' . $sale_return->reference,
-                    'amount' => $sale_return->paid_amount,
-                    'sale_return_id' => $sale_return->id,
-                    'payment_method' => $request->payment_method,
-                ]);
-            }
+            $paidCents = (int) $sale_return->getRawOriginal('paid_amount');
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $sale_return,
+                SaleReturnPayment::class,
+                'sale_return_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
+
+            app(BirInvoiceNumberService::class)->recordReturnAudit($sale_return);
         });
 
         toast('Sale Return Created!', 'success');
@@ -106,9 +111,19 @@ class SalesReturnController extends Controller
         abort_if(Gate::denies('delete_sale_returns'), 403);
 
         DB::transaction(function () use ($sale_return) {
+            $sale_return = SaleReturn::whereKey($sale_return->getKey())->lockForUpdate()->firstOrFail();
+
             if ($sale_return->status == 'Completed') {
                 $this->restockDetails($sale_return->saleReturnDetails()->get(), $sale_return, -1, 'Sale return deleted');
             }
+
+            app(PaymentLedgerService::class)->reconcile(
+                $sale_return,
+                SaleReturnPayment::class,
+                'sale_return_id',
+                [],
+                (string) $sale_return->date
+            );
 
             $sale_return->updated_by = auth()->id();
             $sale_return->save();
@@ -123,8 +138,10 @@ class SalesReturnController extends Controller
     public function update(UpdateSaleReturnRequest $request, SaleReturn $sale_return)
     {
         DB::transaction(function () use ($request, $sale_return) {
+            $sale_return = SaleReturn::whereKey($sale_return->getKey())->lockForUpdate()->firstOrFail();
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
+            $paidCents = (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP);
 
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -134,6 +151,13 @@ class SalesReturnController extends Controller
                 $payment_status = 'Paid';
             }
 
+            $condition = $costs->resolveConditionInput($request, $sale_return->return_condition ?? 'resellable');
+            $restock = $costs->resolveRestockInput($request, $condition, (bool) ($sale_return->restock ?? true));
+            $saleId = $request->has('sale_id')
+                ? ($request->input('sale_id') !== null ? (int) $request->input('sale_id') : null)
+                : ($sale_return->sale_id !== null ? (int) $sale_return->sale_id : null);
+            $this->lockSale($saleId);
+
             $oldDetails = $sale_return->saleReturnDetails()->get();
             if ($sale_return->status == 'Completed') {
                 $this->restockDetails($oldDetails, $sale_return, -1, 'Sale return updated');
@@ -141,12 +165,6 @@ class SalesReturnController extends Controller
             foreach ($oldDetails as $sale_return_detail) {
                 $sale_return_detail->delete();
             }
-
-            $condition = $costs->resolveConditionInput($request, $sale_return->return_condition ?? 'resellable');
-            $restock = $costs->resolveRestockInput($request, $condition, (bool) ($sale_return->restock ?? true));
-            $saleId = $request->has('sale_id')
-                ? ($request->input('sale_id') !== null ? (int) $request->input('sale_id') : null)
-                : ($sale_return->sale_id !== null ? (int) $sale_return->sale_id : null);
 
             $sale_return->update([
                 'date' => $request->date,
@@ -159,7 +177,7 @@ class SalesReturnController extends Controller
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
-                'paid_amount' => (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => $paidCents,
                 'total_amount' => (int) round(((float) ($request->total_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'due_amount' => (int) round(((float) ($due_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
@@ -176,6 +194,15 @@ class SalesReturnController extends Controller
             if ($request->status == 'Completed') {
                 $this->restockDetails($details, $sale_return, 1, 'Sale return');
             }
+
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $sale_return,
+                SaleReturnPayment::class,
+                'sale_return_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
 
             Cart::instance('sale_return')->destroy();
         });
@@ -235,13 +262,69 @@ class SalesReturnController extends Controller
     {
         $details = collect();
         $costs = app(CostSnapshotService::class);
-        $saleDetails = $saleId !== null
-            ? DB::table('sale_details')->where('sale_id', $saleId)->orderBy('id')->get()
-            : collect();
+        $saleDetails = collect();
+        $remainingByDetail = [];
+
+        if ($saleId !== null) {
+            $this->lockSale($saleId);
+            $saleDetails = DB::table('sale_details')->where('sale_id', $saleId)->orderBy('id')->get();
+            $priorReturns = DB::table('sale_return_details as srd')
+                ->join('sale_returns as sr', 'sr.id', '=', 'srd.sale_return_id')
+                ->whereNull('sr.deleted_at')
+                ->where('sr.id', '!=', $saleReturn->id)
+                ->whereIn('srd.sale_detail_id', $saleDetails->pluck('id')->all())
+                ->get(['srd.sale_detail_id', 'srd.base_quantity', 'srd.quantity', 'srd.conversion_factor']);
+
+            $priorByDetail = [];
+            foreach ($priorReturns as $prior) {
+                $factor = (float) ($prior->conversion_factor ?? 1);
+                if ($factor <= 0) {
+                    $factor = 1.0;
+                }
+                $base = $prior->base_quantity !== null && (float) $prior->base_quantity > 0
+                    ? (float) $prior->base_quantity
+                    : (float) $prior->quantity * $factor;
+                $detailId = (int) $prior->sale_detail_id;
+                $priorByDetail[$detailId] = round(($priorByDetail[$detailId] ?? 0.0) + $base, 3);
+            }
+
+            foreach ($saleDetails as $saleDetail) {
+                $soldBase = $this->saleDetailBaseQuantity($saleDetail);
+                $remaining = round($soldBase - ($priorByDetail[(int) $saleDetail->id] ?? 0.0), 3);
+                $remainingByDetail[(int) $saleDetail->id] = max(0.0, $remaining);
+            }
+        }
 
         foreach (Cart::instance('sale_return')->content() as $cart_item) {
+            $explicitDetailId = $cart_item->options->sale_detail_id ?? null;
+            if ($saleId === null && $explicitDetailId !== null) {
+                throw ValidationException::withMessages([
+                    'sale_id' => 'A valid sale is required when linking a sale detail.',
+                ]);
+            }
+
             $unit = app(UnitConversionService::class)->cartUnitFields($cart_item);
-            $linked = $this->linkedSaleDetail($saleDetails, $cart_item, $unit);
+            $lineBase = round((float) ($unit['base_quantity'] ?? 0), 3);
+            $linked = $this->linkedSaleDetail($saleDetails, $cart_item, $unit, $remainingByDetail);
+
+            if ($saleId !== null) {
+                if (!$linked) {
+                    $message = $explicitDetailId !== null
+                        ? 'Selected sale detail does not belong to the selected sale.'
+                        : 'Product ' . $cart_item->name . ' is not part of the selected sale.';
+                    throw ValidationException::withMessages(['quantities' => $message]);
+                }
+
+                $detailId = (int) $linked->id;
+                $available = (float) ($remainingByDetail[$detailId] ?? 0.0);
+                if ($lineBase <= 0 || $lineBase > $available + 0.0001) {
+                    throw ValidationException::withMessages([
+                        'quantities' => 'Return quantity for ' . $cart_item->name . ' exceeds the remaining sold quantity of ' . $this->formatQuantity($available) . ' base units.',
+                    ]);
+                }
+
+                $remainingByDetail[$detailId] = round($available - $lineBase, 3);
+            }
 
             $costCents = $linked && $linked->unit_cost !== null
                 ? (int) $linked->unit_cost
@@ -268,37 +351,91 @@ class SalesReturnController extends Controller
         return $details;
     }
 
-    private function linkedSaleDetail(Collection $saleDetails, object $cartItem, array $unit): ?object
+    private function linkedSaleDetail(Collection $saleDetails, object $cartItem, array $unit, array $remainingByDetail = []): ?object
     {
         $productId = (int) ($cartItem->id ?? 0);
-        $candidates = $saleDetails->filter(fn ($detail) => (int) ($detail->product_id ?? 0) === $productId);
+        $candidates = $saleDetails->filter(fn ($detail) => (int) ($detail->product_id ?? 0) === $productId)->values();
 
         $explicitId = $cartItem->options->sale_detail_id ?? null;
         if ($explicitId !== null) {
-            $explicit = $candidates->firstWhere('id', (int) $explicitId);
-            if ($explicit) {
-                return $explicit;
-            }
+            return $candidates->firstWhere('id', (int) $explicitId);
+        }
+
+        if ($candidates->isEmpty()) {
+            return null;
         }
 
         $unitId = $unit['unit_id'] ?? null;
         $unitShort = $unit['unit_short_name'] ?? null;
+        $matching = $candidates;
 
         if ($unitId !== null) {
-            $byId = $candidates->first(fn ($detail) => $detail->unit_id !== null && (int) $detail->unit_id === (int) $unitId);
-            if ($byId) {
-                return $byId;
+            $byId = $candidates->filter(fn ($detail) => $detail->unit_id !== null && (int) $detail->unit_id === (int) $unitId)->values();
+            if ($byId->isNotEmpty()) {
+                $matching = $byId;
+            } elseif ($unitShort !== null) {
+                $byShort = $candidates->filter(fn ($detail) => ($detail->unit_short_name ?? null) === $unitShort)->values();
+                if ($byShort->isNotEmpty()) {
+                    $matching = $byShort;
+                }
+            }
+        } elseif ($unitShort !== null) {
+            $byShort = $candidates->filter(fn ($detail) => ($detail->unit_short_name ?? null) === $unitShort)->values();
+            if ($byShort->isNotEmpty()) {
+                $matching = $byShort;
             }
         }
 
-        if ($unitShort !== null) {
-            $byShort = $candidates->first(fn ($detail) => ($detail->unit_short_name ?? null) === $unitShort);
-            if ($byShort) {
-                return $byShort;
+        $lineBase = round((float) ($unit['base_quantity'] ?? 0), 3);
+        foreach ($matching as $candidate) {
+            if (($remainingByDetail[(int) $candidate->id] ?? 0.0) + 0.0001 >= $lineBase) {
+                return $candidate;
             }
         }
 
-        return $candidates->first();
+        return $matching->first();
+    }
+
+    private function saleDetailBaseQuantity(object $detail): float
+    {
+        $factor = (float) ($detail->conversion_factor ?? 1);
+        if ($factor <= 0) {
+            $factor = 1.0;
+        }
+
+        $base = $detail->base_quantity !== null && (float) $detail->base_quantity > 0
+            ? (float) $detail->base_quantity
+            : (float) ($detail->quantity ?? 0) * $factor;
+
+        return round(max(0.0, $base), 3);
+    }
+
+    private function lockSale(?int $saleId): ?object
+    {
+        if ($saleId === null) {
+            return null;
+        }
+
+        $sale = DB::table('sales')
+            ->where('id', $saleId)
+            ->whereNull('deleted_at')
+            ->lockForUpdate()
+            ->first();
+
+        if (!$sale) {
+            throw ValidationException::withMessages([
+                'sale_id' => 'Selected sale is invalid or has been deleted.',
+            ]);
+        }
+
+        return $sale;
+    }
+
+    private function formatQuantity(float $quantity): string
+    {
+        $formatted = number_format($quantity, 3, '.', '');
+
+        return rtrim(rtrim($formatted, '0'), '.') ?: '0';
     }
 
     private function restockDetails(Collection $details, SaleReturn $saleReturn, float $direction, string $reason): void

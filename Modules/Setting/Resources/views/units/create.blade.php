@@ -43,7 +43,7 @@
                     <option value="+" @selected(old('operator') === '+')>Add (+)</option>
                     <option value="-" @selected(old('operator') === '-')>Subtract (-)</option>
                 </x-ui.select>
-                <x-ui.input label="Operation Value" name="operation_value" type="number" step="any" min="0" inputmode="decimal" :value="null" placeholder="Enter a number" enterkeyhint="next" hint="Optional number used with the operator." />
+                <x-ui.input label="Operation Value" name="operation_value" type="number" step="1" min="1" inputmode="numeric" :value="null" placeholder="Enter a number" enterkeyhint="next" hint="Optional number used with the operator." />
             </div>
             <div class="admin-form-grid">
                 <x-ui.combobox label="Base Unit" name="base_unit_id" placeholder="Select base unit" search-placeholder="Search units…" empty-text="No units found" :options="$baseUnitOptions" :selected="old('base_unit_id')" hint="Optional. The unit this unit converts to." />

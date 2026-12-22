@@ -1,4 +1,4 @@
-@props(['padding' => 'p-4 sm:p-5', 'header' => null, 'footer' => null])
+@props(['padding' => 'p-4 sm:p-5', 'title' => null, 'subtitle' => null, 'header' => null, 'footer' => null])
 <div {{ $attributes->merge(['class' => 'bg-white border border-stone-200 rounded-2xl shadow-sm']) }}>
     @if($header || isset($title))
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-3.5 sm:px-5">

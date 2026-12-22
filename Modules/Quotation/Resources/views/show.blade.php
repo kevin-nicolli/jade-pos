@@ -23,6 +23,7 @@
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold text-stone-900">Reference: {{ $quotation->reference }}</h2>
+                <x-ui.badge variant="{{ $quotation->saleChannel()->tone() }}">{{ $quotation->saleChannel()->label() }}</x-ui.badge>
                 <x-ui.badge variant="{{ $statusTone }}" dot>{{ $quotation->status }}</x-ui.badge>
                 
             </div>
@@ -49,6 +50,10 @@
             <x-ui.card title="Customer Info">
                 <div class="space-y-1 text-sm text-stone-700">
                     <div class="font-semibold text-stone-900">{{ $customer->customer_name }}</div>
+                    @if($quotation->isB2B())
+                        <div>Business Name: <strong>{{ $customer->business_name ?? '-' }}</strong></div>
+                        <div>TIN: <strong>{{ $customer->tin ?? '-' }}</strong></div>
+                    @endif
                     <div>{{ $customer->address }}</div>
                     <div class="break-all">Email: {{ $customer->customer_email }}</div>
                     <div>Phone: {{ $customer->customer_phone }}</div>

@@ -36,4 +36,19 @@ class ProductUnit extends Model
     {
         return $this->belongsTo(Unit::class, 'unit_id', 'id');
     }
+
+    public function getRetailPriceAttribute(): ?float
+    {
+        return $this->b2c_price !== null ? ((float) $this->b2c_price / 100) : null;
+    }
+
+    /**
+     * Wholesale unit price with automatic fallback to the retail unit price.
+     */
+    public function getWholesalePriceAttribute(): ?float
+    {
+        $cents = $this->b2b_price ?? $this->b2c_price;
+
+        return $cents !== null ? ((float) $cents / 100) : null;
+    }
 }

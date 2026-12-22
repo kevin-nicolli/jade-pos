@@ -21,7 +21,8 @@ class ProfileController extends Controller
     public function update(Request $request) {
         $request->validate([
             'name'  => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . auth()->id()
+            'email' => 'required|email|max:255|unique:users,email,' . auth()->id(),
+            'image' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{1,64}$/'],
         ]);
 
         auth()->user()->update([
@@ -53,8 +54,8 @@ class ProfileController extends Controller
 
     public function updatePassword(Request $request) {
         $request->validate([
-            'current_password'  => ['required', 'max:255', new MatchCurrentPassword()],
-            'password' => 'required|min:8|max:255|confirmed'
+            'current_password'  => ['required', 'string', 'max:255', new MatchCurrentPassword()],
+            'password' => 'required|string|min:8|max:255|confirmed'
         ]);
 
         auth()->user()->update([

@@ -19,6 +19,9 @@
         <a href="{{ route('products.index') }}" class="{{ $navClass(request()->routeIs('products.*')) }}" @if(request()->routeIs('products.*')) aria-current="page" @endif>
             <x-ui.icon name="package" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Products</span>
         </a>
+        <a href="{{ route('admin.products.import-review.index') }}" class="{{ $navClass(request()->routeIs('admin.products.import-review.*')) }}" @if(request()->routeIs('admin.products.import-review.*')) aria-current="page" @endif>
+            <x-ui.icon name="download" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Catalog Import</span>
+        </a>
         @can('access_product_categories')
             <a href="{{ route('product-categories.index') }}" class="{{ $navClass(request()->routeIs('product-categories.*')) }}" @if(request()->routeIs('product-categories.*')) aria-current="page" @endif>
                 <x-ui.icon name="tags" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Categories</span>
@@ -122,6 +125,9 @@
         </a>
         <a href="{{ route('payments-report.index') }}" class="{{ $navClass(request()->routeIs('payments-report.*')) }}" @if(request()->routeIs('payments-report.*')) aria-current="page" @endif>
             <x-ui.icon name="coins" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Payments Report</span>
+        </a>
+        <a href="{{ route('audit-history.index') }}" class="{{ $navClass(request()->routeIs('audit-history.*')) }}" @if(request()->routeIs('audit-history.*')) aria-current="page" @endif>
+            <x-ui.icon name="clipboard" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Audit History</span>
         </a>
     @endcan
 

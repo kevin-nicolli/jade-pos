@@ -20,6 +20,8 @@
             'label' => $customer->customer_name,
             'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
         ])->all();
+        $customerChannels = $customers->mapWithKeys(fn ($customer) => [(string) $customer->id => $customer->saleChannel()->value])->all();
+        $saleChannel = old('sale_channel', $quotationSource->saleChannel()->value);
     @endphp
     <div class="space-y-5">
         <x-ui.card title="Quotation {{ $quotationSource->reference }}" subtitle="Converting this quotation into a sale.">
@@ -32,6 +34,9 @@
         <form id="sale-form" action="{{ route('sales.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
             @csrf
             <input type="hidden" name="quotation_id" value="{{ $quotation_id }}">
+            <div class="mb-4">
+                <x-sale-channel-switch :value="$saleChannel" :customer-channels="$customerChannels" />
+            </div>
             <x-ui.card title="Sale Details" subtitle="Confirm customer, status and payment before creating the sale.">
                 <div class="admin-form-grid-3">
                     <x-ui.input label="Reference" name="reference" required readonly :value="old('reference', 'SL')" hint="Generated when the sale is saved." />
@@ -58,7 +63,7 @@
             </x-ui.card>
             <x-ui.card title="Products" subtitle="Search products to add or adjust before creating the sale.">
                 <div class="mb-4"><livewire:search-product /></div>
-                <livewire:product-cart :cartInstance="'sale'" />
+                <livewire:product-cart :cartInstance="'sale'" :data="$quotationSource" :saleChannel="$saleChannel" />
             </x-ui.card>
             <x-ui.card title="Note">
                 <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="old('note')" placeholder="Optional notes for this sale" />

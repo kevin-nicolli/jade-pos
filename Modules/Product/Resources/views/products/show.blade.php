@@ -25,6 +25,9 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('products.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
+                @can('access_reports')
+                <a href="{{ route('audit-history.index', ['record_type' => $product::class, 'record_id' => $product->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
+                @endcan
                 @can('edit_products')
                 <button type="button" class="btn btn-secondary" data-inline-edit="#quickProductDrawer"
                         data-action="{{ route('products.quick-update', $product->id) }}"
@@ -46,8 +49,8 @@
                     <div><dt class="admin-detail-label">Product Code</dt><dd class="admin-detail-value mt-1">{{ $product->product_code }}</dd></div>
                     <div><dt class="admin-detail-label">Category</dt><dd class="admin-detail-value mt-1">{{ $product->category->category_name }}</dd></div>
                     <div><dt class="admin-detail-label">Cost</dt><dd class="admin-detail-value mt-1">{{ format_currency($product->product_cost) }}</dd></div>
-                    <div><dt class="admin-detail-label">Price</dt><dd class="admin-detail-value mt-1">{{ format_currency($product->product_price) }}</dd></div>
-                    <div><dt class="admin-detail-label">Wholesale Price</dt><dd class="admin-detail-value mt-1">{{ format_currency($product->product_wholesale_price) }}</dd></div>
+                    <div><dt class="admin-detail-label">B2C Retail Price</dt><dd class="admin-detail-value mt-1">{{ format_currency($product->product_price) }}</dd></div>
+                    <div><dt class="admin-detail-label">B2B Wholesale Price</dt><dd class="admin-detail-value mt-1">{{ format_currency($product->wholesale_price) }}@unless($product->hasExplicitWholesalePrice()) <span class="text-xs text-stone-500">(retail fallback)</span>@endunless</dd></div>
                     <div><dt class="admin-detail-label">Minimum Purchase As Wholesale</dt><dd class="admin-detail-value mt-1">{{ $product->product_minimum_purchase_as_wholesale }}</dd></div>
                     <div><dt class="admin-detail-label">Quantity</dt><dd class="admin-detail-value mt-1">{{ $product->product_quantity . ' ' . $product->product_unit }}</dd></div>
                     <div><dt class="admin-detail-label">Alert Quantity</dt><dd class="admin-detail-value mt-1">{{ $product->product_stock_alert }}</dd></div>

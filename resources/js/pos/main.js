@@ -552,7 +552,19 @@ function renderHeader() {
         ? `<button type="button" data-action="resume-held" data-testid="held-badge" class="pos-btn-secondary w-12 h-12 px-0 text-xs shrink-0 relative" aria-label="Resume latest held cart (${heldCarts.length} held)" title="Tap to resume latest held cart"><span aria-hidden="true">📌</span><span class="tabular-nums">${heldCarts.length}</span></button>`
         : '';
 
+    const companyLogo = state.settings?.company_logo || config.settings?.company_logo || '';
+    const companyName = state.settings?.company_name || config.settings?.company_name || 'Jade POS';
+    const brandHtml = `
+        <div class="shrink-0 flex items-center gap-2 sm:gap-2.5" data-testid="pos-brand">
+            <span class="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-testid="pos-brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 text-emerald-700" aria-hidden="true"><path d="M3.75 9 5.25 4.5h13.5L20.25 9M3.75 9h16.5M3.75 9a2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0M5.25 11.25V20.25h13.5v-9M9.75 20.25v-5.25h4.5v5.25" /></svg>
+                ${companyLogo ? `<img src="${fmt.escapeHtml(companyLogo)}" alt="${fmt.escapeHtml(companyName)} logo" data-testid="pos-brand-logo" class="relative h-full w-full bg-white object-contain p-0.5" onerror="this.style.display='none'" />` : ''}
+            </span>
+            <span class="hidden md:block max-w-[150px] truncate text-xs font-bold text-stone-900" data-testid="pos-brand-name">${fmt.escapeHtml(companyName)}</span>
+        </div>`;
+
     el.innerHTML = `
+        ${brandHtml}
         <div class="w-full sm:flex-1 sm:min-w-0 overflow-x-auto no-scrollbar flex items-center gap-2" data-testid="tab-strip">
             ${tabsHtml}
             <button type="button" data-action="tab-add" data-testid="tab-add" class="pos-pill shrink-0 w-12 px-0 text-lg pos-pill-idle" aria-label="New tab">+</button>
@@ -872,6 +884,57 @@ function nextTabNumber() {
     return state.tabs.reduce((max, tab) => Math.max(max, Number(tab.number || 0)), 0) + 1;
 }
 
+function makeEmptyTab(number, mode = 'B2C') {
+    const now = new Date().toISOString();
+    return {
+        id: `tab-${fmt.uuid()}`,
+        name: `Tab ${number}`,
+        number,
+        mode,
+        items: [],
+        held: false,
+        held_at: null,
+        created_at: now,
+        updated_at: now,
+    };
+}
+
+async function pruneExtraEmptyTabs(keepActiveId = null) {
+    const tabs = await db.carts.orderBy('created_at').toArray();
+    const visible = tabs.filter((tab) => !tab.held);
+    let excess = visible.length - 2;
+    if (excess <= 0) return;
+
+    const removeIds = [];
+    for (let i = visible.length - 1; i >= 0 && excess > 0; i -= 1) {
+        const tab = visible[i];
+        if ((tab.items || []).length > 0) continue;
+        if (keepActiveId && tab.id === keepActiveId) continue;
+        removeIds.push(tab.id);
+        excess -= 1;
+    }
+    if (removeIds.length > 0) {
+        await db.carts.bulkDelete(removeIds);
+    }
+}
+
+async function ensureTabBuffer({ min = 2, mode = null } = {}) {
+    const tabs = await db.carts.orderBy('created_at').toArray();
+    let maxNumber = tabs.reduce((max, tab) => Math.max(max, Number(tab.number || 0)), 0);
+    let visible = tabs.filter((tab) => !tab.held);
+
+    while (visible.length < min) {
+        maxNumber += 1;
+        const newTab = makeEmptyTab(maxNumber, mode || activeTab()?.mode || 'B2C');
+        await db.carts.put(newTab);
+        visible.push(newTab);
+    }
+
+    await pruneExtraEmptyTabs(state.activeTabId);
+
+    return visible.find((tab) => !(tab.items || []).length) || null;
+}
+
 function pricingSnapshotFor(tab) {
     return Object.fromEntries(getLines(tab).map((line) => [line.lineId, {
         price: line.calc.price,
@@ -894,20 +957,8 @@ async function parkActiveCart() {
         pricing_snapshot: pricingSnapshot,
         updated_at: now,
     });
-    const number = nextTabNumber();
-    const newTab = {
-        id: `tab-${fmt.uuid()}`,
-        name: `Tab ${number}`,
-        number,
-        mode: tab.mode || 'B2C',
-        items: [],
-        held: false,
-        held_at: null,
-        created_at: now,
-        updated_at: now,
-    };
-    await db.carts.put(newTab);
-    state.activeTabId = newTab.id;
+    const nextTab = await ensureTabBuffer({ min: 2, mode: tab.mode || 'B2C' });
+    state.activeTabId = nextTab?.id || null;
     resetCheckout();
     if (sheets.getActiveName() === 'checkout') sheets.close();
     if (sheets.getActiveName() === 'misc') {
@@ -915,7 +966,7 @@ async function parkActiveCart() {
         state.miscDraft = null;
     }
     await reloadLocal();
-    state.activeTabId = newTab.id;
+    if (nextTab?.id) state.activeTabId = nextTab.id;
     renderAll();
     const heldCount = state.tabs.filter((t) => t.held && (t.items || []).length > 0).length;
     showToast(`Cart held · ${heldCount} held`);
@@ -953,6 +1004,7 @@ async function resumeLatestHeldCart() {
         });
     });
     state.activeTabId = target.id;
+    await pruneExtraEmptyTabs(target.id);
     resetCheckout();
     if (sheets.getActiveName() === 'checkout') sheets.close();
     await reloadLocal();
@@ -980,13 +1032,16 @@ async function importResumedSale(payload) {
         if (previous?.value === token) return null;
     }
     const now = new Date().toISOString();
-    const number = nextTabNumber();
+    const existingTabs = await db.carts.orderBy('created_at').toArray();
+    const emptyTab = existingTabs.find((t) => !t.held && !(t.items || []).length);
+    const number = emptyTab ? Number(emptyTab.number || nextTabNumber()) : nextTabNumber();
     const mode = String(payload.sale_channel || '').toLowerCase() === 'b2b' || String(payload.mode || '').toUpperCase() === 'B2B' ? 'B2B' : 'B2C';
     const tab = {
-        id: `tab-${fmt.uuid()}`,
-        name: payload.reference ? `Held ${payload.reference}` : `Tab ${number}`,
+        id: emptyTab?.id || `tab-${fmt.uuid()}`,
+        name: payload.reference ? `Held ${payload.reference}` : (emptyTab?.name || `Tab ${number}`),
         number,
         mode,
+        created_at: emptyTab?.created_at || now,
         items: payload.items.map((item) => ({
             lineId: item.lineId || `held-${fmt.uuid()}`,
             is_misc: Boolean(item.is_misc),
@@ -1002,11 +1057,11 @@ async function importResumedSale(payload) {
         })),
         held: false,
         held_at: null,
-        created_at: now,
         updated_at: now,
         resumed_from_sale_id: payload.id ?? null,
     };
     await db.carts.put(tab);
+    await ensureTabBuffer({ min: 2, mode });
     if (token) await db.meta.put({ key: 'last_resumed_token', value: token });
     let repriceWarning = Boolean(payload.reprice_warning);
     if (!repriceWarning) {
@@ -2090,6 +2145,7 @@ function receiptSheetHtml(sale) {
     const address = state.settings?.company_address || config.settings?.company_address || '';
     const phone = state.settings?.company_phone || config.settings?.company_phone || '';
     const footer = state.settings?.footer_text || config.settings?.footer_text || 'Thank you!';
+    const showReceiptLogo = state.settings?.receipt_show_logo ?? config.settings?.receipt_show_logo ?? true;
 
     const itemsHtml = (sale.items || []).map((item) => {
         if (item.is_misc) {
@@ -2122,6 +2178,7 @@ function receiptSheetHtml(sale) {
 
         <div id="print-receipt" class="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3 font-mono text-xs text-stone-800 space-y-2" data-testid="receipt-card">
             <div class="text-center">
+                ${showReceiptLogo && (state.settings?.company_logo || config.settings?.company_logo) ? `<img src="${fmt.escapeHtml(state.settings?.company_logo || config.settings?.company_logo)}" alt="" class="mx-auto mb-1 h-12 max-w-[140px] object-contain" onerror="this.style.display='none'" />` : ''}
                 <div class="text-sm font-bold">${fmt.escapeHtml(company)}</div>
                 ${address ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(address)}</div>` : ''}
                 ${phone ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(phone)}</div>` : ''}
@@ -2157,7 +2214,7 @@ function receiptSheetHtml(sale) {
             ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" data-testid="receipt-voided">Sale voided${sale.void_reason ? ` · ${fmt.escapeHtml(sale.void_reason)}` : ''}</div>`
             : state.canVoidSales
                 ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
-                    <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments and utang reverse. Requires elevated permission.</div>
+                    <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments, and utang reverse.</div>
                     <input type="text" data-input="receipt-void-reason" data-testid="receipt-void-reason" class="pos-input" maxlength="1000" placeholder="Reason for void" value="${fmt.escapeHtml(state.receiptVoidReason || '')}">
                     ${state.receiptVoidError ? `<div class="text-xs font-semibold text-red-700" data-testid="receipt-void-error">${fmt.escapeHtml(state.receiptVoidError)}</div>` : ''}
                     <button type="button" data-action="receipt-void" data-testid="receipt-void" class="pos-btn-secondary h-12 w-full text-sm text-red-700">Void Sale</button>
@@ -2165,8 +2222,9 @@ function receiptSheetHtml(sale) {
                 : `<div class="mt-3 text-[11px] text-stone-500" data-testid="receipt-void-restricted">Void requires delete sales permission.</div>`}
 
         <div class="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" data-action="receipt-print" data-testid="receipt-print" class="pos-btn-secondary h-14 text-sm">Print / Share</button>
-            <button type="button" data-action="receipt-new-sale" data-testid="receipt-new-sale" class="pos-btn-primary h-14 text-sm">New Sale</button>
+            <button type="button" data-action="receipt-print-browser" data-testid="receipt-print-browser" class="pos-btn-primary h-14 text-sm">Print</button>
+            <button type="button" data-action="receipt-print" data-testid="receipt-print" class="pos-btn-secondary h-14 text-sm">Share / Copy</button>
+            <button type="button" data-action="receipt-new-sale" data-testid="receipt-new-sale" class="pos-btn-primary col-span-2 h-14 text-sm">New Sale</button>
         </div>
     `;
 }
@@ -2179,6 +2237,36 @@ async function refreshReceipt() {
     if (sheets.getActiveName() === 'receipt') {
         sheets.update(receiptSheetHtml(fresh));
     }
+}
+
+function fitReceiptPrintPage() {
+    const receipt = document.getElementById('print-receipt');
+    const style = document.getElementById('receipt-print-page-size');
+
+    if (!receipt) {
+        if (style) style.textContent = '';
+        return;
+    }
+
+    const clone = receipt.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.style.cssText = 'position:fixed;left:-10000px;top:0;width:72mm;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:#fff;color:#000;box-shadow:none;font-family:"DejaVu Sans Mono",ui-monospace,monospace;font-size:11px;line-height:1.35;visibility:hidden;';
+    clone.querySelectorAll('.truncate').forEach((el) => {
+        el.style.overflow = 'visible';
+        el.style.whiteSpace = 'normal';
+        el.style.textOverflow = 'clip';
+    });
+    document.body.appendChild(clone);
+    const heightPx = clone.getBoundingClientRect().height;
+    clone.remove();
+
+    const pageHeightMm = Math.max(50, Math.ceil((heightPx * 25.4 / 96) + 10));
+    const pageStyle = style || document.createElement('style');
+    if (!style) {
+        pageStyle.id = 'receipt-print-page-size';
+        document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = `@media print { @page { size: 80mm ${pageHeightMm}mm; margin: 4mm; } }`;
 }
 
 function receiptText(sale) {
@@ -2223,6 +2311,7 @@ async function printReceipt() {
     } catch {
         // Clipboard unavailable.
     }
+    fitReceiptPrintPage();
     window.print();
 }
 
@@ -2664,20 +2753,16 @@ async function handleAction(target) {
             break;
         }
         case 'tab-add': {
-            const maxNumber = state.tabs.reduce((max, t) => Math.max(max, Number(t.number || 0)), 0);
-            const number = maxNumber + 1;
-            const now = new Date().toISOString();
-            const newTab = {
-                id: `tab-${fmt.uuid()}`,
-                name: `Tab ${number}`,
-                number,
-                mode: 'B2C',
-                items: [],
-                held: false,
-                held_at: null,
-                created_at: now,
-                updated_at: now,
-            };
+            const existingEmpty = state.tabs
+                .filter((t) => !t.held && !(t.items || []).length)
+                .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+            if (existingEmpty) {
+                state.activeTabId = existingEmpty.id;
+                resetCheckout();
+                renderAll();
+                break;
+            }
+            const newTab = makeEmptyTab(nextTabNumber(), tab?.mode || 'B2C');
             await db.carts.put(newTab);
             await reloadLocal();
             state.activeTabId = newTab.id;
@@ -2946,6 +3031,10 @@ async function handleAction(target) {
             }
             break;
         }
+        case 'receipt-print-browser':
+            fitReceiptPrintPage();
+            window.print();
+            break;
         case 'receipt-print':
             await printReceipt();
             break;
@@ -3248,6 +3337,8 @@ function bindEvents() {
         }
     });
 
+    window.addEventListener('beforeprint', fitReceiptPrintPage);
+
     document.addEventListener('submit', (event) => {
         const form = event.target.closest('[data-action="scanner-manual-form"]');
         if (!form) return;
@@ -3278,6 +3369,7 @@ async function boot() {
         await setCanVoidSales(config.canVoidSales);
     }
     await ensureTabs();
+    await ensureTabBuffer({ min: 2 });
     await reloadLocal();
     state.checkout.taxPercentage = defaultTaxRate();
     renderAll();

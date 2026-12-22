@@ -2,32 +2,36 @@
 
 namespace Modules\Upload\Http\Controllers;
 
-use Illuminate\Contracts\Support\Renderable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Intervention\Image\Facades\Image;
 use Modules\Upload\Entities\Upload;
 
 class UploadController extends Controller
 {
-
-    public function filepondUpload(Request $request) {
+    public function filepondUpload(Request $request)
+    {
         $request->validate([
-            'image' => 'required|image|mimes:png,jpeg,jpg'
+            'image' => ['required', 'image', 'mimes:png,jpeg,jpg', 'max:1024'],
         ]);
 
         if ($request->hasFile('image')) {
             $uploaded_file = $request->file('image');
-            $filename = now()->timestamp . '.' . $uploaded_file->getClientOriginalExtension();
-            $folder = uniqid() . '-' . now()->timestamp;
+            $extension = strtolower((string) $uploaded_file->getClientOriginalExtension());
+            if (!in_array($extension, ['png', 'jpeg', 'jpg'], true)) {
+                $extension = 'jpg';
+            }
+            $filename = now()->timestamp . '-' . Str::random(12) . '.' . $extension;
+            $folder = (string) Str::uuid();
 
-            $file = Image::make($uploaded_file)->encode($uploaded_file->getClientOriginalExtension());
+            $file = Image::make($uploaded_file)->encode($extension);
 
             Storage::put('temp/' . $folder . '/' . $filename, $file);
 
             Upload::create([
-                'folder'   => $folder,
+                'folder' => $folder,
                 'filename' => $filename
             ]);
 
@@ -37,9 +41,18 @@ class UploadController extends Controller
         return false;
     }
 
+    public function filepondDelete(Request $request)
+    {
+        $folder = trim((string) $request->getContent());
 
-    public function filepondDelete(Request $request) {
-        $upload = Upload::where('folder', $request->getContent())->first();
+        if (!preg_match('/^[A-Za-z0-9-]{1,64}$/', $folder)) {
+            abort(404);
+        }
+
+        $upload = Upload::where('folder', $folder)->first();
+        if (!$upload) {
+            abort(404);
+        }
 
         Storage::deleteDirectory('temp/' . $upload->folder);
         $upload->delete();
@@ -47,23 +60,40 @@ class UploadController extends Controller
         return response(null);
     }
 
+    public function dropzoneUpload(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'image', 'mimes:png,jpeg,jpg', 'max:1024'],
+        ]);
 
-    public function dropzoneUpload(Request $request) {
         $file = $request->file('file');
-
-        $filename = now()->timestamp . '.' . trim($file->getClientOriginalExtension());
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+        if (!in_array($extension, ['png', 'jpeg', 'jpg'], true)) {
+            $extension = 'jpg';
+        }
+        $filename = now()->timestamp . '-' . Str::random(12) . '.' . $extension;
 
         Storage::putFileAs('temp/dropzone/', $file, $filename);
 
         return response()->json([
-            'name'          => $filename,
+            'name' => $filename,
             'original_name' => $file->getClientOriginalName(),
         ]);
     }
 
-    public function dropzoneDelete(Request $request) {
-        Storage::delete('temp/dropzone/' . $request->file_name);
+    public function dropzoneDelete(Request $request)
+    {
+        $validated = $request->validate([
+            'file_name' => ['required', 'string', 'max:255', 'regex:/^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+        ]);
 
-        return response()->json($request->file_name, 200);
+        $path = 'temp/dropzone/' . $validated['file_name'];
+        if (!Storage::exists($path)) {
+            abort(404);
+        }
+
+        Storage::delete($path);
+
+        return response()->json($validated['file_name'], 200);
     }
 }

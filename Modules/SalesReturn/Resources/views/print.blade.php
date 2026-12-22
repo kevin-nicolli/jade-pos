@@ -4,30 +4,39 @@
     <meta charset="UTF-8">
     <title>Sale Return Details</title>
     <style>
-@page { margin: 24px; }
+@page { size: A4 portrait; margin: 24px; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 20px; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11px; line-height: 1.45; color: #1c1917; }
 table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
 .doc-header { text-align: center; margin-bottom: 18px; }
 .doc-header img { max-height: 70px; max-width: 180px; margin-bottom: 8px; }
+.doc-brand { margin-bottom: 6px; font-size: 16px; font-weight: bold; }
 .doc-reference { margin: 8px 0 0; font-size: 16px; font-weight: bold; }
 .info-table { margin-bottom: 18px; }
 .info-table td { width: 33.33%; vertical-align: top; padding: 0 10px 0 0; }
 .info-title { margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid #d6d3d1; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em; color: #57534e; }
 .items-table th { padding: 7px 6px; border: 1px solid #d6d3d1; background: #f5f5f4; text-align: left; font-size: 9px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.03em; color: #44403c; }
 .items-table td { padding: 7px 6px; border: 1px solid #e7e5e4; vertical-align: top; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
+.num { text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; white-space: nowrap; }
 .badge { display: inline-block; padding: 1px 5px; border-radius: 3px; background: #ecfdf5; color: #047857; font-size: 8px; font-weight: bold; }
 .totals { width: 46%; margin: 12px 0 0 54%; }
 .totals td { padding: 5px 6px; border-bottom: 1px solid #e7e5e4; }
 .totals .grand td { border-top: 2px solid #1c1917; border-bottom: 0; font-size: 13px; font-weight: bold; }
 .totals .muted td { background: #f5f5f4; }
 .doc-footer { margin-top: 22px; text-align: center; font-size: 10px; font-style: italic; color: #78716c; }
+@media print { body { padding: 0; } .no-print { display: none !important; } }
 </style>
 </head>
 <body>
     <div class="doc-header">
-        <img src="{{ public_path('images/logo.png') }}" alt="Logo">
+        @php $printLogo = brand_logo_file(); @endphp
+        @if($printLogo)
+            <img src="{{ $printLogo }}" alt="{{ settings()->company_name }} logo">
+        @else
+            <div class="doc-brand">{{ settings()->company_name }}</div>
+        @endif
         <p class="doc-reference"><span>Reference:</span> <strong>{{ $sale_return->reference }}</strong></p>
     </div>
     <table class="info-table">
@@ -85,5 +94,5 @@ table { width: 100%; border-collapse: collapse; }
         <tr><td><strong>Shipping</strong></td><td class="num">{{ format_currency($sale_return->shipping_amount) }}</td></tr>
         <tr class="grand"><td>Grand Total</td><td class="num">{{ format_currency($sale_return->total_amount) }}</td></tr>
     </table>
-    <p class="doc-footer">{{ settings()->company_name }} &copy; {{ date('Y') }}.</p></body>
+    <p class="doc-footer">{{ settings()->company_name }} &copy; {{ date('Y') }}.@if(settings()->footer_text) {{ settings()->footer_text }}@endif</p></body>
 </html>

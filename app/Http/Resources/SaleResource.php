@@ -22,7 +22,11 @@ class SaleResource extends JsonApiResource
         return [
             'date' => $this->date,
             'reference' => $this->reference,
+            'sale_channel' => $this->saleChannel()->value,
             'client_uuid' => $this->client_uuid,
+            'client_temp_ref' => $this->client_temp_ref,
+            'invoice_number' => $this->invoice_number,
+            'terminal_id' => $this->terminal_id,
             'customer_id' => $this->customer_id,
             'customer_name' => $this->customer_name,
             'tax_percentage' => (float) $this->tax_percentage,

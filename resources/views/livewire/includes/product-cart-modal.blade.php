@@ -47,10 +47,10 @@
                     <div class="space-y-1.5">
                         @if(($discount_type[$lineKey] ?? 'fixed') == 'percentage')
                             <label class="block text-sm font-semibold text-stone-700">Discount(%) <span class="text-red-500">*</span></label>
-                            <input wire:model="item_discount.{{ $lineKey }}" type="number" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0" max="100">
+                            <input wire:model="item_discount.{{ $lineKey }}" type="number" inputmode="decimal" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0" max="100">
                         @elseif(($discount_type[$lineKey] ?? 'fixed') == 'fixed')
                             <label class="block text-sm font-semibold text-stone-700">Discount <span class="text-red-500">*</span></label>
-                            <input wire:model="item_discount.{{ $lineKey }}" type="number" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0">
+                            <input wire:model="item_discount.{{ $lineKey }}" type="number" inputmode="decimal" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $item_discount[$lineKey] ?? 0 }}" min="0">
                         @endif
                     </div>
                 </div>

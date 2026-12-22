@@ -92,12 +92,18 @@ function initToasts() {
 }
 
 let pendingConfirmForm = null;
+let pendingConfirmNeedsReason = false;
 function closeConfirmModal() {
     const modal = document.querySelector('[data-confirm-modal]');
     if (!modal || modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     pendingConfirmForm = null;
+    pendingConfirmNeedsReason = false;
+    const reasonWrap = modal.querySelector('[data-confirm-reason-wrap]');
+    const reasonError = modal.querySelector('[data-confirm-reason-error]');
+    reasonWrap?.classList.add('hidden');
+    reasonError?.classList.add('hidden');
 }
 function initConfirmModal() {
     const modal = document.querySelector('[data-confirm-modal]');
@@ -106,15 +112,32 @@ function initConfirmModal() {
     const titleEl = modal.querySelector('[data-confirm-title]');
     const acceptEl = modal.querySelector('[data-confirm-accept]');
     const cancelEl = modal.querySelector('[data-confirm-cancel]');
+    const reasonWrap = modal.querySelector('[data-confirm-reason-wrap]');
+    const reasonInput = modal.querySelector('[data-confirm-reason-input]');
+    const reasonError = modal.querySelector('[data-confirm-reason-error]');
 
     const open = (form, trigger) => {
         pendingConfirmForm = form;
         titleEl.textContent = trigger?.dataset.confirmTitle || form.dataset.confirmTitle || 'Are you sure?';
         messageEl.textContent = trigger?.dataset.confirm || form.dataset.confirm || 'This action cannot be undone.';
         acceptEl.textContent = trigger?.dataset.confirmLabel || form.dataset.confirmLabel || 'Confirm';
+        const hasTriggerReason = trigger?.hasAttribute('data-confirm-reason');
+        const hasFormReason = form.hasAttribute('data-confirm-reason');
+        const reasonConfig = hasTriggerReason ? trigger.getAttribute('data-confirm-reason') : (hasFormReason ? form.getAttribute('data-confirm-reason') : '');
+        pendingConfirmNeedsReason = hasTriggerReason || hasFormReason;
+        if (reasonWrap && reasonInput) {
+            reasonWrap.classList.toggle('hidden', !pendingConfirmNeedsReason);
+            reasonInput.value = '';
+            reasonInput.setAttribute('aria-required', pendingConfirmNeedsReason ? 'true' : 'false');
+            const placeholder = reasonConfig && !['1', 'true'].includes(reasonConfig.trim().toLowerCase())
+                ? reasonConfig
+                : 'Explain why this record is changing';
+            reasonInput.placeholder = placeholder;
+        }
+        reasonError?.classList.add('hidden');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
-        cancelEl.focus();
+        (pendingConfirmNeedsReason && reasonInput ? reasonInput : cancelEl).focus();
     };
 
     document.addEventListener('submit', (e) => {
@@ -126,9 +149,27 @@ function initConfirmModal() {
         open(form, e.submitter);
     }, true);
 
+    reasonInput?.addEventListener('input', () => reasonError?.classList.add('hidden'));
+
     acceptEl?.addEventListener('click', () => {
         const form = pendingConfirmForm;
         if (!form) return closeConfirmModal();
+        if (pendingConfirmNeedsReason && reasonInput) {
+            const reason = reasonInput.value.trim();
+            if (!reason) {
+                reasonError?.classList.remove('hidden');
+                reasonInput.focus();
+                return;
+            }
+            let hidden = form.querySelector('input[type="hidden"][name="reason"]');
+            if (!hidden) {
+                hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'reason';
+                form.appendChild(hidden);
+            }
+            hidden.value = reason;
+        }
         closeConfirmModal();
         form.dataset.submitting = '1';
         setButtonLoading(form.querySelector('button[type="submit"]'), true);
@@ -303,6 +344,9 @@ function rowToCard(tr, headers, actionIndex) {
         const hasMedia = td.querySelector('img');
         if (!label || (!value && !hasMedia)) return;
         const group = document.createElement('div');
+        if (/permissions/i.test(label) || td.querySelector('details')) {
+            group.className = 'col-span-2';
+        }
         const dt = document.createElement('dt');
         dt.textContent = label;
         const dd = document.createElement('dd');
@@ -938,6 +982,18 @@ function initSettingsPreviews() {
             const value = (input.value || '').trim();
             output.textContent = value || '—';
         });
+        const logoInput = form.querySelector('[data-logo-input]');
+        const logoPreview = form.querySelector('[data-logo-preview]');
+        const logoPlaceholder = form.querySelector('[data-logo-placeholder]');
+        const logoFile = logoInput && logoInput.files ? logoInput.files[0] : null;
+        if (logoPreview && logoFile && logoFile.type.startsWith('image/')) {
+            if (logoPreview.dataset.objectUrl) URL.revokeObjectURL(logoPreview.dataset.objectUrl);
+            const objectUrl = URL.createObjectURL(logoFile);
+            logoPreview.dataset.objectUrl = objectUrl;
+            logoPreview.src = objectUrl;
+            logoPreview.classList.remove('hidden');
+            logoPlaceholder?.classList.add('hidden');
+        }
     };
     const updateUnit = (form) => {
         const output = form.querySelector('[data-unit-preview-output]');
@@ -1849,8 +1905,65 @@ function initProductSearchKeyboard() {
     document.addEventListener('livewire:initialized', clearHighlight);
 }
 
+function initLauncher() {
+    const root = document.querySelector('[data-launcher-root]');
+    if (!root) return;
+    const input = root.querySelector('[data-launcher-search]');
+    const items = Array.from(root.querySelectorAll('[data-launcher-item]'));
+    const groups = Array.from(root.querySelectorAll('[data-launcher-group]'));
+    const count = root.querySelector('[data-launcher-count]');
+    const empty = root.querySelector('[data-launcher-empty]');
+    const clearButtons = Array.from(root.querySelectorAll('[data-launcher-clear]'));
+    const total = items.length;
+
+    const apply = () => {
+        const raw = input ? input.value.trim() : '';
+        const query = raw.toLowerCase();
+        let visible = 0;
+        items.forEach((item) => {
+            const haystack = ((item.dataset.launcherKeywords || '') + ' ' + (item.dataset.launcherLabel || '')).toLowerCase();
+            const match = !query || haystack.includes(query);
+            item.classList.toggle('hidden', !match);
+            if (match) visible += 1;
+        });
+        groups.forEach((group) => {
+            const groupItems = Array.from(group.querySelectorAll('[data-launcher-item]'));
+            group.classList.toggle('hidden', !groupItems.some((item) => !item.classList.contains('hidden')));
+        });
+        if (empty) empty.classList.toggle('hidden', visible > 0);
+        if (count) {
+            count.textContent = query
+                ? `${visible} of ${total} ${total === 1 ? 'module' : 'modules'} match “${raw}”`
+                : `${total} ${total === 1 ? 'module' : 'modules'} ready · press / to search`;
+        }
+        clearButtons.forEach((button) => button.classList.toggle('hidden', !query));
+    };
+
+    input?.addEventListener('input', apply);
+    clearButtons.forEach((button) => button.addEventListener('click', () => {
+        if (input) {
+            input.value = '';
+            input.focus();
+        }
+        apply();
+    }));
+    document.addEventListener('keydown', (e) => {
+        const target = e.target;
+        const typing = target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
+        if (e.key === '/' && input && !typing) {
+            e.preventDefault();
+            input.focus();
+        } else if (e.key === 'Escape' && input && document.activeElement === input && input.value) {
+            input.value = '';
+            apply();
+        }
+    });
+    apply();
+}
+
 ready(() => {
     refreshPosServiceWorker();
+    initLauncher();
     initSidebar();
     initToasts();
     initConfirmModal();

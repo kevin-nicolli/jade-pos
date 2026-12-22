@@ -59,6 +59,7 @@
         </x-ui.card>
         <x-ui.card title="Note">
             <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$sale_return->note" placeholder="Optional notes for this sale return" />
+            <x-ui.audit-reason label="Reason for return change" hint="Stored in the audit history." />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('sale-returns.index') }}" class="btn btn-secondary">Cancel</a>

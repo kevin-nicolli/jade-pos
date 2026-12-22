@@ -156,6 +156,20 @@ class SyncApiTest extends TestCase
         $this->assertTrue(Cache::has('pos.catalog.products'));
     }
 
+    public function test_settings_pull_normalizes_legacy_non_utf8_text(): void
+    {
+        DB::table('settings')->update([
+            'footer_text' => "Jade Store \xA9 2024",
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->withHeaders($this->apiHeaders())
+            ->get('/api/v1/sync/settings');
+
+        $response->assertOk();
+        $this->assertSame('Jade Store © 2024', $response->json('data.0.attributes.footer_text'));
+    }
+
     public function test_jsonapi_resource_shapes_for_products_units_sales_details_and_settings(): void
     {
         $product = $this->createProduct(['product_name' => 'Resource Product']);
@@ -325,6 +339,35 @@ class SyncApiTest extends TestCase
         $this->assertEquals(1.0, (float) $detail->quantity);
         $this->assertSame(12000, (int) DB::table('sale_details')->where('id', $detail->id)->value('price'));
         $this->assertSame(12000, (int) DB::table('sale_details')->where('id', $detail->id)->value('sub_total'));
+    }
+
+    public function test_sync_sale_b2b_pricing_mode_forces_wholesale_price_below_threshold(): void
+    {
+        $product = $this->createProduct([
+            'product_price' => 10,
+            'product_quantity' => 10,
+            'product_unit' => 'pc',
+            'product_minimum_purchase_as_wholesale' => 5,
+            'product_wholesale_price' => 8,
+        ]);
+
+        $response = $this->withHeaders($this->apiHeaders())
+            ->postJson(route('api.sync.sales.store'), $this->salePayload(
+                '66666666-6666-4666-8666-666666666666',
+                [['product_id' => $product->id, 'quantity' => 1]],
+                ['pricing_mode' => 'b2b', 'paid_amount' => 8]
+            ));
+
+        $response->assertStatus(201);
+
+        $sale = Sale::firstOrFail();
+        $this->assertEquals(8.0, $sale->total_amount);
+        $this->assertEquals(9.0, (float) $product->fresh()->product_quantity);
+
+        $detail = SaleDetails::firstOrFail();
+        $this->assertSame(800, (int) DB::table('sale_details')->where('id', $detail->id)->value('price'));
+        $this->assertSame(800, (int) DB::table('sale_details')->where('id', $detail->id)->value('sub_total'));
+        $this->assertSame(1, (int) DB::table('sale_details')->where('id', $detail->id)->value('is_wholesale'));
     }
 
     public function test_sync_sale_insufficient_stock_returns_422_with_no_writes(): void

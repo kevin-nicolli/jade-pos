@@ -221,8 +221,8 @@ class SalesAndStockTest extends TestCase
         $this->assertSame(7, (int) $product->fresh()->product_quantity);
         $this->assertSame(1, $sale->saleDetails()->count());
         $this->assertSame(3, (int) $sale->saleDetails()->first()->quantity);
-        // Existing payment is not updated by SaleController@update.
-        $this->assertEquals(100.0, SalePayment::firstOrFail()->amount);
+        // SaleController@update reconciles the sale payment to the new applied amount.
+        $this->assertEquals(150.0, SalePayment::firstOrFail()->amount);
     }
 
     public function test_regular_sale_update_to_pending_restores_old_stock_and_skips_new_deduction(): void

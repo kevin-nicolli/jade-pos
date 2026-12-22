@@ -2,6 +2,7 @@
 
 namespace Modules\Product\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,17 +16,27 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 #[Table('products')]
 #[Fillable([
     'category_id',
+    'brand_id',
     'product_name',
     'product_code',
+    'source_sku',
+    'barcode',
     'product_barcode_symbology',
     'product_quantity',
+    'stock_quantity',
+    'stock',
     'product_cost',
     'product_price',
+    'needs_price_review',
     'product_unit',
+    'pack_info',
+    'case_qty',
     'base_unit_id',
     'product_stock_alert',
     'product_order_tax',
     'product_tax_type',
+    'tax_class',
+    'is_basic_necessity',
     'product_note',
     'product_image',
     'product_minimum_purchase_as_wholesale',
@@ -35,13 +46,24 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 ])]
 class Product extends Model implements HasMedia
 {
-    use HasFactory, SoftDeletes, InteractsWithMedia;
+    use Auditable, HasFactory, SoftDeletes, InteractsWithMedia;
 
     protected $with = ['media'];
 
     protected $casts = [
         'product_quantity' => 'decimal:3',
+        'stock_quantity' => 'decimal:3',
+        'stock' => 'decimal:3',
         'product_minimum_purchase_as_wholesale' => 'decimal:3',
+        'needs_price_review' => 'boolean',
+        'tax_class' => 'string',
+        'is_basic_necessity' => 'boolean',
+        'case_qty' => 'integer',
+    ];
+
+    protected $attributes = [
+        'tax_class' => 'vatable',
+        'is_basic_necessity' => false,
     ];
 
     protected static function booted(): void
@@ -80,6 +102,11 @@ class Product extends Model implements HasMedia
     public function category()
     {
         return $this->belongsTo(Category::class, 'category_id', 'id');
+    }
+
+    public function brand()
+    {
+        return $this->belongsTo(Brand::class, 'brand_id', 'id');
     }
 
     public function registerMediaCollections(): void

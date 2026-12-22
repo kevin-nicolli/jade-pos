@@ -20,7 +20,10 @@ class StoreInfoSettingsRequest extends FormRequest
             'company_phone' => 'required|string|max:255',
             'notification_email' => 'required|email|max:255',
             'company_address' => 'required|string|max:500',
-            'footer_text' => 'nullable|string|max:255'
+            'footer_text' => 'nullable|string|max:255',
+            'site_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024'],
+            'remove_logo' => ['nullable', 'boolean'],
+            'receipt_show_logo' => ['nullable', 'boolean'],
         ];
     }
 

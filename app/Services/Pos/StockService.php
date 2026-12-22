@@ -99,7 +99,9 @@ class StockService
         foreach ($normalized as $productId => $delta) {
             $product = $products->get($productId);
             if (!$product) {
-                continue;
+                throw ValidationException::withMessages([
+                    $errorKey => 'Product is no longer available for stock update.',
+                ]);
             }
 
             $current = round((float) $product->product_quantity, 3);

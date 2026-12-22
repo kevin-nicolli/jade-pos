@@ -76,6 +76,10 @@ class DashboardReportingTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
+            ->assertSee('Analytics workspace')
+            ->assertSee('Business brief')
+            ->assertSee('data-analytics-workspace', false)
+            ->assertSee('data-insights-root', false)
             ->assertSee('Dashboard Rice');
 
         $response = $this->withHeader('X-Requested-With', 'XMLHttpRequest')

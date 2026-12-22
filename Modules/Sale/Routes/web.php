@@ -30,26 +30,23 @@ Route::group(['middleware' => 'auth'], function () {
         $sale = \Modules\Sale\Entities\Sale::findOrFail($id);
         $customer = $sale->customer_id ? \Modules\People\Entities\Customer::findOrFail($sale->customer_id) : 0;
 
-        $pdf = \PDF::loadView('sale::print', [
+        return app(\App\Services\PdfDocumentService::class)->stream('sale::print', [
             'sale' => $sale,
             'customer' => $customer,
-        ])->setPaper('a4');
-
-        return $pdf->stream('sale-' . $sale->reference . '.pdf');
+        ], 'sale-' . $sale->reference . '.pdf', 'a4');
     })->name('sales.pdf');
 
     Route::get('/sales/pos/pdf/{id}', function ($id) {
         $sale = \Modules\Sale\Entities\Sale::findOrFail($id);
 
-        $pdf = \PDF::loadView('sale::print-pos', [
+        return app(\App\Services\PdfDocumentService::class)->stream('sale::print-pos', [
             'sale' => $sale,
-        ])->setPaper('a7')
-            ->setOption('margin-top', 8)
-            ->setOption('margin-bottom', 8)
-            ->setOption('margin-left', 5)
-            ->setOption('margin-right', 5);
-
-        return $pdf->stream('sale-' . $sale->reference . '.pdf');
+        ], 'sale-' . $sale->reference . '.pdf', 'thermal', [
+            'margin-top' => 8,
+            'margin-bottom' => 8,
+            'margin-left' => 5,
+            'margin-right' => 5,
+        ]);
     })->name('sales.pos.pdf');
 
     //Sales

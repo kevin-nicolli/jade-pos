@@ -3,6 +3,7 @@
 namespace Modules\Quotation\Http\Controllers;
 
 use App\Services\Pos\UnitConversionService;
+use App\Services\Sales\SaleChannelService;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -37,18 +38,21 @@ class QuotationController extends Controller
 
     public function store(StoreQuotationRequest $request) {
         DB::transaction(function () use ($request) {
+            $customer = $request->customer_id ? Customer::findOrFail($request->customer_id) : null;
+            $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
             $quotation = Quotation::create([
+                'sale_channel' => $channel->value,
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => $request->shipping_amount * 100,
-                'total_amount' => $request->total_amount * 100,
+                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'total_amount' => (int) round(((float) ($request->total_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
                 'note' => $request->note,
-                'tax_amount' => Cart::instance('quotation')->tax() * 100,
-                'discount_amount' => Cart::instance('quotation')->discount() * 100,
+                'tax_amount' => (int) round(((float) (Cart::instance('quotation')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) (Cart::instance('quotation')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'created_by' => auth()->id()
             ]);
 
@@ -59,12 +63,12 @@ class QuotationController extends Controller
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'price' => $cart_item->price * 100,
-                    'unit_price' => $cart_item->options->unit_price * 100,
-                    'sub_total' => $cart_item->options->sub_total * 100,
-                    'product_discount_amount' => $cart_item->options->product_discount * 100,
+                    'price' => (int) round(((float) ($cart_item->price)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_price' => (int) round(((float) ($cart_item->options->unit_price)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'sub_total' => (int) round(((float) ($cart_item->options->sub_total)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => $cart_item->options->product_tax * 100,
+                    'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
                 ], $unit));
             }
 
@@ -126,19 +130,22 @@ class QuotationController extends Controller
                 $quotation_detail->delete();
             }
 
+            $customer = $request->customer_id ? Customer::findOrFail($request->customer_id) : null;
+            $channel = app(SaleChannelService::class)->resolveForUpdate($request->input('sale_channel'), $customer, $quotation);
             $quotation->update([
+                'sale_channel' => $channel->value,
                 'date' => $request->date,
                 'reference' => $request->reference,
                 'customer_id' => $request->customer_id,
                 'customer_name' => $request->customer_id? Customer::findOrFail($request->customer_id)->customer_name : 'N/A',
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
-                'shipping_amount' => $request->shipping_amount * 100,
-                'total_amount' => $request->total_amount * 100,
+                'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'total_amount' => (int) round(((float) ($request->total_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
                 'note' => $request->note,
-                'tax_amount' => Cart::instance('quotation')->tax() * 100,
-                'discount_amount' => Cart::instance('quotation')->discount() * 100,
+                'tax_amount' => (int) round(((float) (Cart::instance('quotation')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
+                'discount_amount' => (int) round(((float) (Cart::instance('quotation')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
                 'updated_by' => auth()->id()
             ]);
 
@@ -149,12 +156,12 @@ class QuotationController extends Controller
                     'product_id' => $cart_item->id,
                     'product_name' => $cart_item->name,
                     'product_code' => $cart_item->options->code,
-                    'price' => $cart_item->price * 100,
-                    'unit_price' => $cart_item->options->unit_price * 100,
-                    'sub_total' => $cart_item->options->sub_total * 100,
-                    'product_discount_amount' => $cart_item->options->product_discount * 100,
+                    'price' => (int) round(((float) ($cart_item->price)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'unit_price' => (int) round(((float) ($cart_item->options->unit_price)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'sub_total' => (int) round(((float) ($cart_item->options->sub_total)) * 100, 0, PHP_ROUND_HALF_UP),
+                    'product_discount_amount' => (int) round(((float) ($cart_item->options->product_discount)) * 100, 0, PHP_ROUND_HALF_UP),
                     'product_discount_type' => $cart_item->options->product_discount_type,
-                    'product_tax_amount' => $cart_item->options->product_tax * 100,
+                    'product_tax_amount' => (int) round(((float) ($cart_item->options->product_tax)) * 100, 0, PHP_ROUND_HALF_UP),
                 ], $unit));
             }
 

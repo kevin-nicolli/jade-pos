@@ -15,8 +15,9 @@ class StoreSettingsRequest extends FormRequest
     public function rules()
     {
         return [
-            'default_currency_id' => 'required|numeric',
-            'default_currency_position' => 'required|string|max:255'
+            'default_currency_id' => ['required', 'integer', 'exists:currencies,id'],
+            'default_currency_position' => ['required', 'string', 'in:prefix,suffix'],
+            'timezone' => ['required', 'string', 'timezone:all']
         ];
     }
 

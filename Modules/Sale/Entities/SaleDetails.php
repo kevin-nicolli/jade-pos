@@ -2,6 +2,7 @@
 
 namespace Modules\Sale\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,11 +29,12 @@ use Modules\Product\Entities\Product;
     'product_tax_amount',
     'product_tax_type',
     'is_wholesale',
+    'is_misc',
     'unit_cost',
 ])]
 class SaleDetails extends Model
 {
-    use HasFactory;
+    use Auditable, HasFactory;
 
     protected $with = ['product'];
 
@@ -40,6 +42,8 @@ class SaleDetails extends Model
         'quantity' => 'decimal:3',
         'base_quantity' => 'decimal:3',
         'conversion_factor' => 'decimal:6',
+        'is_wholesale' => 'boolean',
+        'is_misc' => 'boolean',
     ];
 
     public function unit()

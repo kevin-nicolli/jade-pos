@@ -22,6 +22,7 @@ class SyncSettingsController extends Controller
         $cache->warm();
         $cache->touch();
 
+        $serverTime = now();
         $updatedSince = $request->query('updated_since');
         $query = Setting::with('currency');
 
@@ -37,7 +38,7 @@ class SyncSettingsController extends Controller
         $data = $settings->map(fn (Setting $setting) => $this->resourceData(new SettingResource($setting), $request))->all();
 
         return $this->jsonApiResponse($data, [
-            'server_time' => now()->toIso8601String(),
+            'server_time' => $serverTime->toIso8601String(),
             'next_cursor' => null,
             'updated_since' => $updatedSince,
             'count' => count($data),

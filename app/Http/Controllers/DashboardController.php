@@ -63,7 +63,18 @@ class DashboardController extends Controller
             ->where('status', 'On Hold')
             ->count();
 
+        $lowStockCount = Product::query()
+            ->whereColumn('product_quantity', '<=', 'product_stock_alert')
+            ->count();
+        $health = $this->buildStoreHealth(
+            $kpis,
+            (float) ($summary['cash_summary']['net_cash'] ?? 0),
+            $lowStockCount,
+            (string) ($summary['range']['label'] ?? 'This month')
+        );
+
         return view('dashboard', [
+            'health' => $health,
             'channel' => $channel,
             'revenue' => $revenue,
             'prev_revenue' => $prev_revenue,
@@ -177,6 +188,81 @@ class DashboardController extends Controller
         ]);
     }
 
+    /**
+     * Build the store health summary from KPI, cash and stock checks.
+     *
+     * @param  array<string, mixed>  $kpis
+     * @return array<string, mixed>
+     */
+    private function buildStoreHealth(array $kpis, float $netCash, int $lowStockCount, string $rangeLabel): array
+    {
+        $revenue = (float) ($kpis['revenue']['value'] ?? 0);
+        $netProfit = (float) ($kpis['net_profit']['value'] ?? 0);
+        $revenueEntry = $kpis['revenue'] ?? [];
+        $deltaAvailable = (bool) ($revenueEntry['delta_available'] ?? false);
+        $deltaPercent = $revenueEntry['delta_percent'] ?? null;
+        $direction = (string) ($revenueEntry['direction'] ?? 'flat');
+
+        if ($revenue <= 0) {
+            $profit = ['status' => 'ok', 'detail' => 'No completed sales yet'];
+        } elseif ($netProfit < 0) {
+            $profit = ['status' => 'bad', 'detail' => 'Net loss of ' . format_currency(abs($netProfit))];
+        } elseif (abs($netProfit) < 0.005) {
+            $profit = ['status' => 'ok', 'detail' => 'Breaking even'];
+        } else {
+            $profit = ['status' => 'good', 'detail' => 'Net profit ' . format_currency($netProfit)];
+        }
+
+        if (!$deltaAvailable || $deltaPercent === null) {
+            $trend = ['status' => 'ok', 'detail' => 'No prior period to compare'];
+        } elseif ($direction === 'up') {
+            $trend = ['status' => 'good', 'detail' => 'Sales up ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } elseif ($direction === 'down' && abs((float) $deltaPercent) > 10) {
+            $trend = ['status' => 'bad', 'detail' => 'Sales down ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } elseif ($direction === 'down') {
+            $trend = ['status' => 'ok', 'detail' => 'Sales down ' . number_format(abs((float) $deltaPercent), 1) . '% vs prior'];
+        } else {
+            $trend = ['status' => 'ok', 'detail' => 'Sales are flat vs prior'];
+        }
+
+        $unit = $lowStockCount === 1 ? 'item' : 'items';
+        if ($lowStockCount <= 0) {
+            $stock = ['status' => 'good', 'detail' => 'All stock levels are healthy'];
+        } elseif ($lowStockCount <= 2) {
+            $stock = ['status' => 'ok', 'detail' => $lowStockCount . ' low stock ' . $unit];
+        } else {
+            $stock = ['status' => 'bad', 'detail' => $lowStockCount . ' low stock ' . $unit . ' to restock'];
+        }
+
+        $cash = $netCash < 0
+            ? ['status' => 'ok', 'detail' => 'Cash out is higher this period']
+            : ['status' => 'good', 'detail' => 'Net cash is positive'];
+
+        $factors = [
+            ['key' => 'profit', 'label' => 'Profit', ...$profit],
+            ['key' => 'trend', 'label' => 'Sales trend', ...$trend],
+            ['key' => 'stock', 'label' => 'Stock', ...$stock],
+            ['key' => 'cash', 'label' => 'Cash', ...$cash],
+        ];
+
+        $statuses = array_column($factors, 'status');
+        $mood = in_array('bad', $statuses, true) ? 'bad' : (in_array('ok', $statuses, true) ? 'ok' : 'good');
+        $copy = [
+            'good' => ['Healthy', 'Your store is in good shape', 'Profit, sales and stock checks are healthy. Keep doing what works.'],
+            'ok' => ['Watch', 'Store is okay, but watch the details', 'Most checks are fine. Watch the amber items below.'],
+            'bad' => ['Needs attention', 'Your store needs attention now', 'One or more checks are in bad shape. Fix the red items first.'],
+        ];
+
+        return [
+            'mood' => $mood,
+            'label' => $copy[$mood][0],
+            'headline' => $copy[$mood][1],
+            'summary' => $copy[$mood][2],
+            'range_label' => $rangeLabel,
+            'factors' => $factors,
+        ];
+    }
+
     private function channelFromRequest(): string
     {
         return Sale::normalizeChannel(request()->query('channel'));
@@ -257,12 +343,6 @@ class DashboardController extends Controller
         foreach ($merged as $key => $value) {
             $data[] = $value / 100;
             $days[] = $key;
-        }
-
-        return ['data' => $data, 'days' => $days];
-    }
-}
-= $key;
         }
 
         return ['data' => $data, 'days' => $days];

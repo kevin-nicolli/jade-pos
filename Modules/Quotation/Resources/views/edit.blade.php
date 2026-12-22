@@ -18,11 +18,16 @@
             'label' => $customer->customer_name,
             'subtitle' => trim(($customer->customer_email ?? '') . ($customer->customer_phone ? ' · ' . $customer->customer_phone : '')),
         ])->all();
+        $customerChannels = $customers->mapWithKeys(fn ($customer) => [(string) $customer->id => $customer->saleChannel()->value])->all();
+        $saleChannel = old('sale_channel', $quotation->saleChannel()->value);
     @endphp
     <form id="quotation-form" action="{{ route('quotations.update', $quotation) }}" method="POST" class="space-y-5" data-guard-unsaved>
         @csrf
         @method('patch')
         <x-ui.card title="Quotation Details" subtitle="Reference, customer and status information.">
+            <div class="mt-4 mb-4">
+                <x-sale-channel-switch :value="$saleChannel" :customer-channels="$customerChannels" />
+            </div>
             <div class="admin-form-grid-3">
                 <x-ui.input label="Reference" name="reference" required readonly :value="$quotation->reference" />
                 <x-ui.combobox label="Customer" name="customer_id" required placeholder="Select customer" search-placeholder="Search customers…" empty-text="No customers found" :options="$customerOptions" :selected="$quotation->customer_id" />
@@ -37,10 +42,11 @@
         </x-ui.card>
         <x-ui.card title="Order Items" subtitle="Search products, then update quantities or items in this quotation.">
             <div class="mb-4"><livewire:search-product /></div>
-            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation" />
+            <livewire:product-cart :cartInstance="'quotation'" :data="$quotation" :saleChannel="$saleChannel" />
         </x-ui.card>
         <x-ui.card title="Note">
             <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$quotation->note" placeholder="Optional notes for this quotation" />
+            <x-ui.audit-reason label="Reason for quotation change" hint="Stored in the audit history." />
         </x-ui.card>
         <div class="admin-sticky-actions">
             <a href="{{ route('quotations.index') }}" class="btn btn-secondary">Cancel</a>

@@ -38,6 +38,7 @@ class SaleDetailResource extends JsonApiResource
             'product_tax_amount' => (float) $this->product_tax_amount,
             'product_tax_type' => $this->product_tax_type,
             'is_wholesale' => (bool) $this->is_wholesale,
+            'is_misc' => (bool) $this->is_misc,
         ];
     }
 

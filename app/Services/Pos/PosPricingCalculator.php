@@ -13,7 +13,8 @@ class PosPricingCalculator
         float|int|string $discount = 0,
         string $discountType = 'fixed',
         float|int|string|null $priceOverride = null,
-        array $unitInfo = []
+        array $unitInfo = [],
+        string $pricingMode = 'b2c'
     ): array {
         $qty = max(0.0, (float) $quantity);
         $conversionFactor = max(0.000001, (float) ($unitInfo['conversion_factor'] ?? 1));
@@ -55,10 +56,14 @@ class PosPricingCalculator
 
         $baseUnitPrice = $isPurchase ? $productCost * $conversionFactor : $regularPrice;
         $isWholesale = false;
+        $forceWholesale = $isSale
+            && strtolower($pricingMode) === 'b2b'
+            && $wholesalePrice !== null
+            && $wholesalePrice !== '';
 
         if ($priceOverride !== null && $priceOverride !== '') {
             $baseUnitPrice = (float) $priceOverride;
-        } elseif ($isSale && $this->shouldUseWholesale($qty, $threshold, $wholesalePrice)) {
+        } elseif ($isSale && ($forceWholesale || $this->shouldUseWholesale($qty, $threshold, $wholesalePrice))) {
             $baseUnitPrice = (float) $wholesalePrice;
             $isWholesale = true;
         }

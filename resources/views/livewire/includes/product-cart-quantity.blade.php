@@ -4,7 +4,7 @@
         : $cart_item->id . ':' . ($cart_item->options->unit_id ?? $cart_item->options->unit_short_name);
 @endphp
 <div class="flex items-center justify-center gap-1">
-    <input wire:model="quantity.{{ $lineKey }}" type="number" value="{{ $cart_item->qty }}" min="0.001" step="any" class="min-h-[40px] w-[88px] rounded-l-xl border border-stone-300 bg-white px-2 py-1 text-right text-xs text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+    <input wire:model="quantity.{{ $lineKey }}" type="number" value="{{ $cart_item->qty }}" min="0.001" step="any" inputmode="decimal" class="min-h-[40px] w-[88px] rounded-l-xl border border-stone-300 bg-white px-2 py-1 text-right text-xs text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
     <button type="button" wire:click="updateQuantity('{{ $cart_item->rowId }}', {{ $cart_item->id }}, 0)" class="btn btn-primary min-h-[40px] rounded-l-none px-3" aria-label="Update quantity">
         <i class="bi bi-check"></i>
     </button>

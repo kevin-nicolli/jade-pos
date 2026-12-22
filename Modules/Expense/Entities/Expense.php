@@ -2,6 +2,7 @@
 
 namespace Modules\Expense\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -9,7 +10,7 @@ use Illuminate\Support\Carbon;
 
 class Expense extends Model
 {
-    use HasFactory, SoftDeletes;
+    use Auditable, HasFactory, SoftDeletes;
 
     protected $guarded = [];
 
@@ -31,7 +32,7 @@ class Expense extends Model
     }
 
     public function setAmountAttribute($value) {
-        $this->attributes['amount'] = ($value * 100);
+        $this->attributes['amount'] = (int) round(((float) $value) * 100, 0, PHP_ROUND_HALF_UP);
     }
 
     public function getAmountAttribute($value) {

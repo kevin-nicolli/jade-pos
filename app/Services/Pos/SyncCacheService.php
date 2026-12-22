@@ -3,6 +3,7 @@
 namespace App\Services\Pos;
 
 use Illuminate\Support\Facades\Cache;
+use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Product;
 use Modules\Setting\Entities\Setting;
 use Modules\Setting\Entities\Unit;
@@ -17,16 +18,20 @@ class SyncCacheService
 
     public const SETTINGS_KEY = 'pos.settings';
 
+    public const CUSTOMERS_KEY = 'pos.customers';
+
     public function warm(): void
     {
         $this->warmProducts();
         $this->warmUnits();
         $this->warmSettings();
+        $this->warmCustomers();
     }
 
     public function warmProducts(): void
     {
         Cache::remember(self::PRODUCTS_KEY, self::TTL, fn () => Product::withTrashed()
+            ->without('media')
             ->orderBy('id')
             ->get()
             ->toArray());
@@ -48,9 +53,17 @@ class SyncCacheService
             ->toArray());
     }
 
+    public function warmCustomers(): void
+    {
+        Cache::remember(self::CUSTOMERS_KEY, self::TTL, fn () => Customer::withTrashed()
+            ->orderBy('id')
+            ->get()
+            ->toArray());
+    }
+
     public function touch(): void
     {
-        foreach ([self::PRODUCTS_KEY, self::UNITS_KEY, self::SETTINGS_KEY] as $key) {
+        foreach ([self::PRODUCTS_KEY, self::UNITS_KEY, self::SETTINGS_KEY, self::CUSTOMERS_KEY] as $key) {
             if (Cache::has($key)) {
                 Cache::touch($key, self::TTL);
             }

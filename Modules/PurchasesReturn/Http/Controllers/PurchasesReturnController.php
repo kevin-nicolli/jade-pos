@@ -2,6 +2,7 @@
 
 namespace Modules\PurchasesReturn\Http\Controllers;
 
+use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
@@ -94,15 +95,15 @@ class PurchasesReturnController extends Controller
 
             Cart::instance('purchase_return')->destroy();
 
-            if ($purchase_return->paid_amount > 0) {
-                PurchaseReturnPayment::create([
-                    'date'               => $request->date,
-                    'reference'          => 'INV/' . $purchase_return->reference,
-                    'amount'             => $purchase_return->paid_amount,
-                    'purchase_return_id' => $purchase_return->id,
-                    'payment_method'     => $request->payment_method
-                ]);
-            }
+            $paidCents = (int) $purchase_return->getRawOriginal('paid_amount');
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $purchase_return,
+                PurchaseReturnPayment::class,
+                'purchase_return_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
         });
 
         toast('Purchase Return Created!', 'success');
@@ -159,6 +160,7 @@ class PurchasesReturnController extends Controller
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
+            $paidCents = (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP);
 
             if ($due_amount == $request->total_amount) {
                 $payment_status = 'Unpaid';
@@ -184,7 +186,7 @@ class PurchasesReturnController extends Controller
                 'tax_percentage' => $request->tax_percentage,
                 'discount_percentage' => $request->discount_percentage,
                 'shipping_amount' => (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP),
-                'paid_amount' => (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP),
+                'paid_amount' => $paidCents,
                 'total_amount' => (int) round(((float) ($request->total_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'due_amount' => (int) round(((float) ($due_amount)) * 100, 0, PHP_ROUND_HALF_UP),
                 'status' => $request->status,
@@ -219,6 +221,14 @@ class PurchasesReturnController extends Controller
                 $stock->applyDetailLines($details, -1, 'purchase_return', (int) $purchase_return->id, ['reason' => 'Purchase return']);
             }
 
+            app(PaymentLedgerService::class)->reconcileSingle(
+                $purchase_return,
+                PurchaseReturnPayment::class,
+                'purchase_return_id',
+                $paidCents,
+                (string) $request->date,
+                (string) $request->payment_method
+            );
             Cart::instance('purchase_return')->destroy();
         });
 
@@ -242,6 +252,14 @@ class PurchasesReturnController extends Controller
                 );
             }
 
+            app(PaymentLedgerService::class)->reconcile(
+                $purchase_return,
+                PurchaseReturnPayment::class,
+                'purchase_return_id',
+                [],
+                (string) $purchase_return->date
+            );
+
             $purchase_return->updated_by = auth()->id();
             $purchase_return->save();
             $purchase_return->delete();
@@ -251,4 +269,5 @@ class PurchasesReturnController extends Controller
 
         return redirect()->route('purchase-returns.index');
     }
+
 }

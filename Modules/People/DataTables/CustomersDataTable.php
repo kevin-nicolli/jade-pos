@@ -14,13 +14,24 @@ class CustomersDataTable extends DataTable
     public function dataTable($query) {
         return datatables()
             ->eloquent($query)
+            ->editColumn('customer_type', fn ($data) => $data->saleChannel()->value)
+            ->addColumn('channel_badge', function ($data) {
+                return view('people::customers.partials.channel-badge', compact('data'))->render();
+            })
+            ->rawColumns(['channel_badge', 'action'])
             ->addColumn('action', function ($data) {
                 return view('people::customers.partials.actions', compact('data'));
             });
     }
 
     public function query(Customer $model) {
-        return $model->newQuery();
+        $query = $model->newQuery();
+        $type = strtolower((string) request()->query('customer_type', request()->query('channel', '')));
+        if (in_array($type, ['b2c', 'b2b'], true)) {
+            $query->where('customer_type', $type);
+        }
+
+        return $query;
     }
 
     public function html() {
@@ -31,8 +42,10 @@ class CustomersDataTable extends DataTable
             ->dom("<'row'<'col-md-3'l><'col-md-5 mb-2'B><'col-md-4'f>> .
                                        'tr' .
                                  <'row'<'col-md-5'i><'col-md-7 mt-2'p>>")
-            ->orderBy(4)
+            ->orderBy(2)
             ->buttons(
+                Button::make('csv')
+                    ->text('<i class="bi bi-filetype-csv"></i> CSV'),
                 Button::make('excel')
                     ->text('<i class="bi bi-file-earmark-excel-fill"></i> Excel'),
                 Button::make('print')
@@ -46,7 +59,25 @@ class CustomersDataTable extends DataTable
 
     protected function getColumns() {
         return [
+            Column::computed('channel_badge')
+                ->title('Channel')
+                ->exportable(false)
+                ->printable(false)
+                ->className('text-center align-middle'),
+
+            Column::make('customer_type')
+                ->title('Channel')
+                ->visible(false),
+
             Column::make('customer_name')
+                ->className('text-left align-middle'),
+
+            Column::make('business_name')
+                ->title('Business Name')
+                ->className('text-left align-middle'),
+
+            Column::make('tin')
+                ->title('TIN')
                 ->className('text-left align-middle'),
 
             Column::make('customer_email')

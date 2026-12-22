@@ -30,6 +30,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('purchases.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
+@can('access_reports')
+<a href="{{ route('audit-history.index', ['record_type' => $purchase::class, 'record_id' => $purchase->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
+@endcan
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchases.pdf', $purchase->id) }}"><i class="bi bi-printer"></i> Print</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchases.pdf', $purchase->id) }}"><i class="bi bi-download"></i> Save PDF</a>
 @can('edit_purchases')<a href="{{ route('purchases.edit', $purchase->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan

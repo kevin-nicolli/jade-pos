@@ -10,16 +10,6 @@
 @endsection
 
 @section('content')
-    @php
-        $categories = [];
-        foreach ($top_categories as $category) {
-            $categories[$category->category_name] = $category->profit / 100;
-        }
-        $products = [];
-        foreach ($top_products as $product) {
-            $products[$product->product_name] = $product->profit / 100;
-        }
-    @endphp
     <div class="space-y-5" data-dashboard-charts
          data-channel="{{ $channel ?? 'all' }}"
          data-sales-purchases-url="{{ route('sales-purchases.chart') }}"
@@ -30,7 +20,7 @@
                 <h2 class="text-lg font-bold text-stone-900 sm:text-xl">Store overview</h2>
                 <p class="mt-0.5 text-xs text-stone-500">Key numbers for {{ now()->format('F Y') }} and quick access to daily operations.</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-end gap-2">
                 @can('access_products')
                     <a href="{{ route('products.create') }}" class="btn btn-secondary"><x-ui.icon name="plus" class="h-4 w-4" /> Product</a>
                 @endcan
@@ -41,41 +31,74 @@
             </div>
         </div>
 
-        @can('show_total_stats')
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <x-ui.stat label="Revenue" :value="format_currency($revenue)" icon="coins" tone="emerald"
-                    :hint="($revenue >= $prev_revenue ? '+' : '') . format_currency($revenue - $prev_revenue) . ' vs last month'" />
-                <x-ui.stat label="Sales Return" :value="format_currency($sale_returns)" icon="return" tone="amber" hint="Completed sale returns" />
-                <x-ui.stat label="Purchases Return" :value="format_currency($purchase_returns)" icon="truck" tone="sky" hint="Completed purchase returns" />
-                <x-ui.stat label="Profit" :value="format_currency($profit)" icon="chart" tone="violet"
-                    :hint="($profit >= $prev_profit ? '+' : '') . format_currency($profit - $prev_profit) . ' vs last month'" />
+        <x-analytics.health-card :health="$health ?? []" class="analytics-reveal" />
+
+        @can('access_reports')
+            <x-analytics.workspace :channel="$channel" />
+        @else
+            @can('show_total_stats')
+                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <x-ui.stat label="Revenue" :value="format_currency($revenue)" icon="coins" tone="emerald"
+                        :hint="($revenue >= $prev_revenue ? '+' : '') . format_currency($revenue - $prev_revenue) . ' vs last month'" />
+                    <x-ui.stat label="Sales Return" :value="format_currency($sale_returns)" icon="return" tone="amber" hint="Completed sale returns" />
+                    <x-ui.stat label="Purchases Return" :value="format_currency($purchase_returns)" icon="truck" tone="sky" hint="Completed purchase returns" />
+                    <x-ui.stat label="Profit" :value="format_currency($profit)" icon="chart" tone="violet"
+                        :hint="($profit >= $prev_profit ? '+' : '') . format_currency($profit - $prev_profit) . ' vs last month'" />
+                </div>
+            @endcan
+
+            <div class="grid gap-5 lg:grid-cols-3">
+                @can('show_month_overview')
+                    <x-ui.card title="Overview of {{ now()->format('F Y') }}" subtitle="Sales, purchases and expenses this month." class="{{ auth()->user()->can('show_weekly_sales_purchases') ? 'lg:col-span-1' : 'lg:col-span-3' }}">
+                        <div class="relative h-64"><canvas id="currentMonthChart"></canvas></div>
+                    </x-ui.card>
+                @endcan
+                @can('show_weekly_sales_purchases')
+                    <x-ui.card title="Last 7 Days" subtitle="Sales, purchases and expenses." class="{{ auth()->user()->can('show_month_overview') ? 'lg:col-span-2' : 'lg:col-span-3' }}">
+                        <div class="relative h-64 sm:h-72"><canvas id="salesPurchasesChart"></canvas></div>
+                    </x-ui.card>
+                @endcan
             </div>
-        @endcan
 
-        <div class="grid gap-5 lg:grid-cols-3">
-            @can('show_month_overview')
-                <x-ui.card title="Overview of {{ now()->format('F Y') }}" subtitle="Sales, purchases and expenses this month." class="{{ auth()->user()->can('show_weekly_sales_purchases') ? 'lg:col-span-1' : 'lg:col-span-3' }}">
-                    <div class="relative h-64"><canvas id="currentMonthChart"></canvas></div>
+            @can('show_monthly_cashflow')
+                <x-ui.card title="Monthly Cash Flow" subtitle="Payments sent and received over the last 12 months.">
+                    <div class="relative h-64 sm:h-80"><canvas id="paymentChart"></canvas></div>
                 </x-ui.card>
             @endcan
-            @can('show_weekly_sales_purchases')
-                <x-ui.card title="Last 7 Days" subtitle="Sales, purchases and expenses." class="{{ auth()->user()->can('show_month_overview') ? 'lg:col-span-2' : 'lg:col-span-3' }}">
-                    <div class="relative h-64 sm:h-72"><canvas id="salesPurchasesChart"></canvas></div>
-                </x-ui.card>
-            @endcan
-        </div>
-
-        @can('show_monthly_cashflow')
-            <x-ui.card title="Monthly Cash Flow" subtitle="Payments sent and received over the last 12 months.">
-                <div class="relative h-64 sm:h-80"><canvas id="paymentChart"></canvas></div>
-            </x-ui.card>
         @endcan
+
+        @if(!empty($pinnedCharts))
+            <section class="space-y-3" data-pinned-charts aria-label="Pinned analytics charts">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-stone-900 sm:text-lg">Pinned charts</h2>
+                        <p class="mt-0.5 text-xs text-stone-500">Saved from Ask Your Data on the Reports pages.</p>
+                    </div>
+                    @can('access_reports')
+                        <a href="{{ route('profit-loss-report.index') }}" class="btn btn-secondary btn-sm"><x-ui.icon name="chart" class="h-4 w-4" /> Ask Your Data</a>
+                    @endcan
+                </div>
+                <div class="grid gap-5 lg:grid-cols-2">
+                    @foreach($pinnedCharts as $pin)
+                        <x-analytics.chart-card :title="$pin['title']" subtitle="Pinned from Ask Your Data" :spec="$pin['chart_spec']" class="min-w-0">
+                            <x-slot:actions>
+                                <form method="POST" action="{{ route('analytics.unpin') }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <input type="hidden" name="id" value="{{ $pin['id'] ?? '' }}">
+                                    <button type="submit" class="btn btn-secondary btn-sm" aria-label="Remove {{ $pin['title'] }} from dashboard">Remove</button>
+                                </form>
+                            </x-slot:actions>
+                        </x-analytics.chart-card>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         <div class="grid gap-5 lg:grid-cols-2">
             @can('show_top_categories')
                 <x-ui.card title="Top Product Categories" subtitle="{{ now()->format('F Y') }}">
                     @if($top_categories->count())
-                        <div class="relative mb-4 h-52"><canvas id="currentMonthCategoriesChart"></canvas></div>
                         <div class="admin-table-wrap">
                             <table>
                                 <thead><tr><th>Category</th><th class="text-right">Sales</th><th class="text-right">Profit</th></tr></thead>
@@ -178,17 +201,17 @@
                         The POS keeps selling offline and queues records for sync. Full backup, CSV exports and backup import live in the POS <strong>Backup &amp; Data</strong> sheet.
                     </p>
                     <div class="flex flex-wrap gap-2">
-                        <a href="{{ route('app.pos.index') }}" class="btn btn-primary"><x-ui.icon name="cart" class="h-4 w-4" /> Open POS</a>
                         <a href="{{ route('settings.index') }}" class="btn btn-secondary"><x-ui.icon name="settings" class="h-4 w-4" /> Settings</a>
                     </div>
                 </div>
             </x-ui.card>
         </div>
     </div>
-
-    <script id="dashboard-data" type="application/json">{!! json_encode(['categories' => $categories, 'products' => $products]) !!}</script>
 @endsection
 
 @push('page_scripts')
-    @vite('resources/js/chart-config.js')
+    @if(!auth()->user()->can('access_reports'))
+        @vite('resources/js/chart-config.js')
+    @endif
+    @vite('resources/js/analytics.js')
 @endpush

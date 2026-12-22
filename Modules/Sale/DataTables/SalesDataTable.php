@@ -23,6 +23,12 @@ class SalesDataTable extends DataTable
 ////                    $query->orderBy('created_at', 'desc');
 ////                }
 //            })
+            ->editColumn('sale_channel', function ($data) {
+                return $data->saleChannel()->value;
+            })
+            ->addColumn('channel_badge', function ($data) {
+                return view('sale::partials.channel', compact('data'))->render();
+            })
             ->editColumn('total_amount', function ($data) {
                 return format_currency($data->total_amount);
             })
@@ -43,7 +49,8 @@ class SalesDataTable extends DataTable
             })
             ->editColumn('action', function ($data) {
                 return view('sale::partials.actions', compact('data'));
-            });
+            })
+            ->rawColumns(['channel_badge', 'status', 'payment_status', 'action']);
     }
 
     public function query(Sale $model)
@@ -60,8 +67,10 @@ class SalesDataTable extends DataTable
             ->dom("<'row'<'col-md-3'l><'col-md-5 mb-2'B><'col-md-4'f>> .
                                 'tr' .
                                 <'row'<'col-md-5'i><'col-md-7 mt-2'p>>")
-            ->orderBy(7)
+            ->orderBy(8)
             ->buttons(
+                Button::make('csv')
+                    ->text('<i class="bi bi-filetype-csv"></i> CSV'),
                 Button::make('excel')
                     ->text('<i class="bi bi-file-earmark-excel-fill"></i> Excel'),
                 Button::make('print')
@@ -82,6 +91,16 @@ class SalesDataTable extends DataTable
             Column::make('customer_name')
                 ->title('Customer')
                 ->className('text-left align-middle'),
+
+            Column::computed('channel_badge')
+                ->title('Channel')
+                ->exportable(false)
+                ->printable(false)
+                ->className('text-center align-middle'),
+
+            Column::make('sale_channel')
+                ->title('Sale Channel')
+                ->visible(false),
 
             Column::make('status')
                 ->className('text-left align-middle'),

@@ -21,6 +21,7 @@
                     <x-ui.input label="Date" name="date" type="date" required :value="$adjustment->getAttributes()['date']" />
                 </div>
                 <x-ui.textarea label="Note (If Needed)" name="note" rows="3" :value="$adjustment->note" placeholder="Reason for this stock adjustment" />
+                <x-ui.audit-reason label="Reason for adjustment change" hint="Stored in the audit history." />
                 <div class="mt-4 border-t border-stone-200 pt-4">
                     <h3 class="text-sm font-bold text-stone-800">Products to Adjust</h3>
                     <p class="mt-1 text-xs text-stone-500">Search by product name or code. The preview shows stock after saving. If validation fails, the product rows reset.</p>

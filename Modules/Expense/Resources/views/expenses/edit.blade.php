@@ -30,6 +30,7 @@
                 <p data-expense-amount-warning class="hidden rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800" role="status">Amount is zero or negative. Check this before saving.</p>
             </div>
             <x-ui.textarea label="Details" name="details" rows="3" :value="$expense->details" placeholder="What was this expense for?" maxlength="1000" />
+            <x-ui.audit-reason label="Reason for expense change" hint="Stored in the audit history." />
             <div class="flex flex-wrap justify-end gap-2 border-t border-stone-200 pt-4">
                 <a href="{{ route('expenses.index') }}" class="btn btn-secondary">Cancel</a>
                 <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Expense</button>

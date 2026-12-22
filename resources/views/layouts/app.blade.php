@@ -1,5 +1,5 @@
 @php
-    $pageTitle = trim($__env->yieldContent('title')) ?: 'Backoffice';
+    $pageTitle = html_entity_decode(trim($__env->yieldContent('title')) ?: 'Backoffice', ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $routeName = request()->route()?->getName();
     $backUrl = null;
     if ($routeName) {
@@ -39,6 +39,7 @@
         $toastType = session('error') ? 'error' : (session('warning') ? 'warning' : 'success');
     }
     try { $shellSettings = settings(); } catch (\Throwable $e) { $shellSettings = null; }
+    $brandLogo = brand_logo_url($shellSettings?->site_logo ?? null);
 @endphp
 <!DOCTYPE html>
 <html lang="en" class="h-full">
@@ -48,7 +49,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#059669">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="icon" href="{{ asset('images/favicon.png') }}">
+    <link rel="icon" href="{{ $brandLogo ?: asset('images/favicon.png') }}">
     @include('includes.main-css')
 </head>
 <body class="min-h-full bg-stone-50 text-stone-900 antialiased" data-admin-shell>
@@ -75,9 +76,16 @@
     {{-- Sidebar --}}
     <aside id="admin-sidebar" data-admin-sidebar class="admin-sidebar fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r border-stone-800 bg-stone-900 text-stone-300 shadow-2xl transition-transform duration-200 lg:w-64 lg:translate-x-0 lg:shadow-none" aria-label="Main navigation">
         <div class="flex h-16 shrink-0 items-center gap-2.5 border-b border-stone-800 px-3">
-            <a href="{{ route('dashboard') }}" class="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm"><x-ui.icon name="store" class="h-5 w-5" /></span>
-                <span class="admin-sidebar-label min-w-0">
+            <a href="{{ route('dashboard') }}" class="relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl px-1 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                @if($brandLogo)
+                    <img src="{{ $brandLogo }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-0 top-1/2 h-16 w-16 -translate-y-1/2 object-contain opacity-10" />
+                    <span class="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-stone-700 bg-stone-800 p-1 shadow-sm">
+                        <img src="{{ $brandLogo }}" alt="{{ $shellSettings?->company_name ?: 'Store' }} logo" class="h-full w-full object-contain" />
+                    </span>
+                @else
+                    <span class="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm"><x-ui.icon name="store" class="h-5 w-5" /></span>
+                @endif
+                <span class="admin-sidebar-label relative min-w-0">
                     <span class="block truncate text-sm font-bold text-white">{{ $shellSettings?->company_name ?: 'Jade POS' }}</span>
                     <span class="block truncate text-[10px] font-semibold uppercase tracking-wider text-stone-400">Backoffice</span>
                 </span>
@@ -128,7 +136,7 @@
                     @endif
                 </div>
                 <div class="hidden items-center gap-2 sm:flex">
-                    @if($shellSettings?->enable_pos)
+                    @if($shellSettings?->enable_pos && !in_array($routeName, ['home', 'dashboard', 'app.pos.held'], true))
                         @can('create_pos_sales')
                             <a href="{{ route('app.pos.index') }}" class="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
                                 <x-ui.icon name="cart" class="h-4 w-4" /> Open POS
@@ -143,14 +151,14 @@
             </div>
 
             @if($errors->any() && !request()->routeIs('login', 'register', 'password.*'))
-                <div class="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert" data-error-summary>
+                <x-ui.alert tone="danger" class="mb-4" data-error-summary>
                     <p class="font-semibold">Please fix the highlighted fields.</p>
                     <ul class="mt-1.5 list-inside list-disc space-y-0.5 text-xs">
                         @foreach($errors->all() as $error)
                             <li>{{ $error }}</li>
                         @endforeach
                     </ul>
-                </div>
+                </x-ui.alert>
             @endif
 
             <main id="admin-main" class="min-w-0 flex-1">

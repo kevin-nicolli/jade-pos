@@ -9,7 +9,7 @@
             <p class="mt-1 text-sm text-stone-500">Access the Jade Store backoffice.</p>
         </div>
         @if(Session::has('account_deactivated'))
-            <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ Session::get('account_deactivated') }}</div>
+            <x-ui.alert tone="danger" class="mb-4">{{ Session::get('account_deactivated') }}</x-ui.alert>
         @endif
         <form id="login" method="post" action="{{ url('/login') }}" class="space-y-4">
             @csrf

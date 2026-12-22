@@ -23,7 +23,7 @@ use Modules\Product\Entities\Product;
 use Modules\Product\Entities\ProductUnit;
 use Modules\Setting\Entities\Unit;
 
-$units = Unit::pluck('id', 'short_name');
+$units = Unit::whereNull('deleted_at')->orderBy('id')->get()->unique('short_name')->pluck('id', 'short_name');
 $category = Category::first();
 $adminId = App\Models\User::where('email', 'super.admin@test.com')->value('id') ?: 1;
 

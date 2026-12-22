@@ -29,6 +29,7 @@
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold text-stone-900">Reference: {{ $sale->reference }}</h2>
+                <x-ui.badge variant="{{ $sale->saleChannel()->tone() }}">{{ $sale->saleChannel()->label() }}</x-ui.badge>
                 <x-ui.badge variant="{{ $statusTone }}" dot>{{ $sale->status }}</x-ui.badge>
                 <x-ui.badge variant="{{ $payTone }}">{{ $sale->payment_status }}</x-ui.badge>
             </div>
@@ -36,6 +37,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('sales.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
+@can('access_reports')
+<a href="{{ route('audit-history.index', ['record_type' => $sale::class, 'record_id' => $sale->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
+@endcan
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-printer"></i> Print</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-download"></i> Save PDF</a>
 @can('edit_sales')<a href="{{ route('sales.edit', $sale->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
@@ -55,6 +59,10 @@
             <x-ui.card title="Customer Info">
                 <div class="space-y-1 text-sm text-stone-700">
                     <div class="font-semibold text-stone-900">{{ $customerModel->customer_name }}</div>
+                    @if($sale->isB2B())
+                        <div>Business Name: <strong>{{ $customerModel->business_name ?? '-' }}</strong></div>
+                        <div>TIN: <strong>{{ $customerModel->tin ?? '-' }}</strong></div>
+                    @endif
                     <div>{{ $customerModel->address }}</div>
                     <div class="break-all">Email: {{ $customerModel->customer_email }}</div>
                     <div>Phone: {{ $customerModel->customer_phone }}</div>
@@ -78,7 +86,14 @@
                     @foreach($sale->saleDetails as $item)
                         @php $total_product_discount_amount += $item->product_discount_amount; $total_product_tax_amount += $item->product_tax_amount; @endphp
                         <tr>
-                            <td><a href="{{ route('products.show', $item->product_id) }}" class="font-semibold text-emerald-700 hover:underline">{{ $item->product_name }}</a><br><span class="text-xs text-stone-500">{{ $item->product_code }}</span></td>
+                            <td>
+                                @if($item->is_misc)
+                                    <span class="font-semibold text-stone-900">{{ $item->product_name }}</span><br>
+                                    <span class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800" data-testid="misc-item-badge">Open Price / Misc · Review</span>
+                                @else
+                                    <a href="{{ route('products.show', $item->product_id) }}" class="font-semibold text-emerald-700 hover:underline">{{ $item->product_name }}</a><br><span class="text-xs text-stone-500">{{ $item->product_code }}</span>
+                                @endif
+                            </td>
                             <td class="text-right tabular-nums">
                                 @if($item->is_wholesale)
                                     <span class="block text-xs text-stone-400 line-through">{{ format_currency($item->unit_price) }}</span>
@@ -88,7 +103,7 @@
                                     {{ format_currency($item->price) }}
                                 @endif
                             </td>
-                            <td class="text-right tabular-nums">{{ $item->quantity }}</td>
+                            <td class="text-right tabular-nums">{{ $item->is_misc ? '—' : $item->quantity }}</td>
                             <td class="text-right tabular-nums">{{ format_currency($item->product_discount_amount) }}</td>
                             <td class="text-right tabular-nums">{{ format_currency($item->product_tax_amount) }}</td>
                             <td class="text-right font-semibold tabular-nums">{{ format_currency($item->sub_total) }}</td>
@@ -101,12 +116,19 @@
                 @foreach($sale->saleDetails as $item)
                     <div class="rounded-xl border border-stone-200 bg-stone-50 p-3">
                         <div class="flex items-start justify-between gap-2">
-                            <div><a href="{{ route('products.show', $item->product_id) }}" class="text-sm font-bold text-emerald-700">{{ $item->product_name }}</a><div class="text-[11px] text-stone-500">{{ $item->product_code }}</div></div>
+                            <div>
+                                @if($item->is_misc)
+                                    <span class="text-sm font-bold text-stone-900">{{ $item->product_name }}</span>
+                                    <div><span class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800" data-testid="misc-item-badge">Open Price / Misc · Review</span></div>
+                                @else
+                                    <a href="{{ route('products.show', $item->product_id) }}" class="text-sm font-bold text-emerald-700">{{ $item->product_name }}</a><div class="text-[11px] text-stone-500">{{ $item->product_code }}</div>
+                                @endif
+                            </div>
                             <div class="text-sm font-bold text-stone-900 tabular-nums">{{ format_currency($item->sub_total) }}</div>
                         </div>
                         <dl class="mt-2 grid grid-cols-2 gap-2 text-xs">
                             <div><dt class="text-[10px] uppercase text-stone-400">Price</dt><dd class="font-medium tabular-nums">@if($item->is_wholesale){{ format_currency($item->price) }} <span class="text-emerald-600">(Wholesale)</span>@else{{ format_currency($item->price) }}@endif</dd></div>
-                            <div><dt class="text-[10px] uppercase text-stone-400">Quantity</dt><dd class="font-medium tabular-nums">{{ $item->quantity }}</dd></div>
+                            <div><dt class="text-[10px] uppercase text-stone-400">Quantity</dt><dd class="font-medium tabular-nums">{{ $item->is_misc ? 'Open Price' : $item->quantity }}</dd></div>
                             <div><dt class="text-[10px] uppercase text-stone-400">Discount</dt><dd class="font-medium tabular-nums">{{ format_currency($item->product_discount_amount) }}</dd></div>
                             <div><dt class="text-[10px] uppercase text-stone-400">VAT</dt><dd class="font-medium tabular-nums">{{ format_currency($item->product_tax_amount) }}</dd></div>
                         </dl>

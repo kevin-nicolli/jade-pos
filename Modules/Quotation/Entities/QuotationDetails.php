@@ -2,13 +2,14 @@
 
 namespace Modules\Quotation\Entities;
 
+use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Product\Entities\Product;
 
 class QuotationDetails extends Model
 {
-    use HasFactory;
+    use Auditable, HasFactory;
 
     protected $guarded = [];
 

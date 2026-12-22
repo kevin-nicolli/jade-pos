@@ -10,7 +10,7 @@
     $taxType = old('product_tax_type', $isEdit ? $product->product_tax_type : '');
     $cost = old('product_cost', $isEdit ? $product->product_cost : null);
     $price = old('product_price', $isEdit ? $product->product_price : null);
-    $wholesale = old('product_wholesale_price', $isEdit ? $product->product_wholesale_price : 0);
+    $wholesale = old('product_wholesale_price', $isEdit ? $product->product_wholesale_price : null);
     $minWholesale = old('product_minimum_purchase_as_wholesale', $isEdit ? $product->product_minimum_purchase_as_wholesale : 0);
     $quantity = old('product_quantity', $isEdit ? $product->product_quantity : null);
     $alert = old('product_stock_alert', $isEdit ? $product->product_stock_alert : 0);
@@ -81,15 +81,25 @@
     </section>
 
     <section data-step="2" class="hidden space-y-5">
-        <x-ui.card title="Pricing" subtitle="Cost, retail price and wholesale pricing.">
+        <x-ui.card title="Pricing" subtitle="B2C retail and optional B2B wholesale pricing.">
             <div class="admin-form-grid-3">
                 <x-ui.currency-input label="Cost" id="product_cost" name="product_cost" required :value="$cost" hint="What you pay per unit." />
-                <x-ui.currency-input label="Sell Price" id="product_price" name="product_price" required :value="$price" hint="Regular selling price." />
-                <x-ui.currency-input label="Wholesale Price" id="product_wholesale_price" name="product_wholesale_price" :value="$wholesale" hint="Follows sell price until you edit it." />
+                <x-ui.currency-input label="B2C Retail Price" id="product_price" name="product_price" required :value="$price" hint="Regular retail selling price." />
+                <x-ui.currency-input label="B2B Wholesale Price (optional)" id="product_wholesale_price" name="product_wholesale_price" :value="$wholesale" placeholder="Same as retail" hint="Leave blank to fall back to the B2C retail price." />
             </div>
-            <x-ui.input label="Minimum Purchase As Wholesale" name="product_minimum_purchase_as_wholesale" type="number" min="0" step="any" inputmode="decimal" :value="$minWholesale" hint="Quantity at which the wholesale price applies. Leave blank to disable wholesale pricing." />
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2C Retail Margin</p>
+                    <p class="mt-1">Margin: <strong data-product-margin>—</strong></p>
+                </div>
+                <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2B Wholesale Margin</p>
+                    <p class="mt-1">Margin: <strong data-wholesale-margin>—</strong></p>
+                    <p class="mt-1 hidden text-xs font-medium text-red-600" data-wholesale-warning>Wholesale price is below cost.</p>
+                </div>
+            </div>
+            <x-ui.input label="Minimum Purchase As Wholesale" name="product_minimum_purchase_as_wholesale" type="number" min="0" step="any" inputmode="decimal" :value="$minWholesale" hint="Optional quantity threshold for automatic wholesale pricing. Leave blank to disable it." />
             <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
-                <p>Estimated margin: <strong data-product-margin>—</strong></p>
                 <p class="mt-1 text-xs text-stone-500" data-unit-conversion>Select a unit to see its conversion.</p>
             </div>
         </x-ui.card>
@@ -128,6 +138,11 @@
         <x-ui.card title="Product Images" subtitle="Up to 3 images, max 1 MB each, 400x400 recommended.">
             <x-ui.dropzone variant="gallery" name="document[]" :existing="$existingImages" :max-files="3" :max-size="1024" hint="First image is used as the thumbnail." />
         </x-ui.card>
+        @if($isEdit)
+            <x-ui.card title="Audit Reason" subtitle="Explain why this product is changing.">
+                <x-ui.audit-reason label="Reason for product change" hint="Stored in the audit history. Include price, cost, or stock edits." />
+            </x-ui.card>
+        @endif
         <div class="admin-sticky-actions">
             <a href="{{ route('products.index') }}" class="btn btn-secondary">Cancel</a>
             <button type="button" class="btn btn-secondary" data-step-prev><x-ui.icon name="chevron-left" class="h-4 w-4" /> Back</button>
@@ -152,8 +167,9 @@
             var wholesaleEl = form.querySelector('[name="product_wholesale_price"]');
             var unitEl = form.querySelector('[name="product_unit"]');
             var marginEl = form.querySelector('[data-product-margin]');
+            var wholesaleMarginEl = form.querySelector('[data-wholesale-margin]');
+            var wholesaleWarningEl = form.querySelector('[data-wholesale-warning]');
             var unitHintEl = form.querySelector('[data-unit-conversion]');
-            var wholesaleTouched = false;
             var number = function (el) {
                 if (!el) return 0;
                 if (window.jadeGetCurrencyNumber) return window.jadeGetCurrencyNumber(el);
@@ -161,19 +177,35 @@
                 return Number.isNaN(n) ? 0 : n;
             };
             var symbol = priceEl ? (priceEl.dataset.symbol || '₱') : '₱';
-            var updateMargin = function () {
-                if (!marginEl) return;
-                var cost = number(costEl);
-                var price = number(priceEl);
-                if (price <= 0 && cost <= 0) {
-                    marginEl.textContent = '—';
-                    marginEl.className = '';
+            var renderMargin = function (el, price, cost, alwaysShow) {
+                if (!el) return;
+                if (price <= 0 && cost <= 0 && !alwaysShow) {
+                    el.textContent = '—';
+                    el.className = '';
                     return;
                 }
                 var profit = price - cost;
                 var pct = price > 0 ? (profit / price) * 100 : 0;
-                marginEl.textContent = symbol + profit.toFixed(2) + ' (' + pct.toFixed(1) + '%)';
-                marginEl.className = profit < 0 ? 'text-red-600' : 'text-emerald-700';
+                el.textContent = symbol + profit.toFixed(2) + ' (' + pct.toFixed(1) + '%)';
+                el.className = profit < 0 ? 'text-red-600' : 'text-emerald-700';
+            };
+            var updateMargin = function () {
+                var cost = number(costEl);
+                var price = number(priceEl);
+                renderMargin(marginEl, price, cost, false);
+                var wholesaleRaw = wholesaleEl ? String(wholesaleEl.value || '').trim() : '';
+                var usesFallback = !wholesaleRaw || number(wholesaleEl) <= 0;
+                var wholesale = usesFallback ? price : number(wholesaleEl);
+                renderMargin(wholesaleMarginEl, wholesale, cost, true);
+                if (wholesaleWarningEl) {
+                    var belowCost = !usesFallback && wholesale < cost;
+                    wholesaleWarningEl.classList.toggle('hidden', !belowCost);
+                }
+                var wholesaleLabel = wholesaleEl ? (wholesaleEl.closest('[class~="space-y-1.5"]')?.querySelector('label') || null) : null;
+                if (wholesaleLabel) {
+                    var hint = wholesaleLabel.parentElement?.querySelector('[id$="-hint"]');
+                    if (hint) hint.textContent = usesFallback ? 'Using B2C retail price (fallback).' : 'Overrides the retail price for B2B sales.';
+                }
             };
             var updateUnit = function () {
                 if (!unitHintEl) return;
@@ -192,11 +224,9 @@
                 }
                 unitHintEl.textContent = parts.join(' ');
             };
-            wholesaleEl?.addEventListener('input', function () { wholesaleTouched = true; });
-            priceEl?.addEventListener('input', function () {
-                if (!wholesaleTouched && wholesaleEl) window.jadeSetCurrencyInput(wholesaleEl, number(priceEl));
-                updateMargin();
-            });
+            wholesaleEl?.addEventListener('input', updateMargin);
+            wholesaleEl?.addEventListener('change', updateMargin);
+            priceEl?.addEventListener('input', updateMargin);
             costEl?.addEventListener('input', updateMargin);
             costEl?.addEventListener('change', updateMargin);
             priceEl?.addEventListener('change', updateMargin);

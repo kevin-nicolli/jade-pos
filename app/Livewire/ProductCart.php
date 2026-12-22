@@ -11,7 +11,9 @@ use Modules\Product\Entities\Product;
 
 class ProductCart extends Component
 {
-    public $listeners = ['productSelected', 'discountModalRefresh'];
+    public $listeners = ['productSelected', 'discountModalRefresh', 'saleChannelChanged'];
+
+    public $sale_channel = 'b2c';
 
     public $cart_instance;
     public $global_discount;
@@ -30,9 +32,11 @@ class ProductCart extends Component
     public $item_vat;
     public $total_item_vat;
 
-    public function mount($cartInstance, $data = null): void
+    public function mount($cartInstance, $data = null, $saleChannel = 'b2c'): void
     {
         $this->cart_instance = $cartInstance;
+        $initialChannel = $saleChannel ?: ($data->sale_channel ?? 'b2c');
+        $this->sale_channel = \App\Enums\SaleChannel::normalize($initialChannel)->value;
 
         // Keep totals and arrays defined even when an order has no line items yet.
         $this->check_quantity = $this->check_quantity ?? [];
@@ -106,6 +110,59 @@ class ProductCart extends Component
     private function pricing(): PosPricingCalculator
     {
         return app(PosPricingCalculator::class);
+    }
+
+    private function pricingMode(): string
+    {
+        if (!in_array($this->cart_instance, ['sale', 'quotation'], true)) {
+            return 'b2c';
+        }
+
+        return \App\Enums\SaleChannel::normalize($this->sale_channel)->value;
+    }
+
+    public function saleChannelChanged($channel = null): void
+    {
+        if (is_array($channel)) {
+            $channel = $channel['channel'] ?? $channel['value'] ?? null;
+        }
+        $this->sale_channel = \App\Enums\SaleChannel::normalize($channel)->value;
+        $this->repriceAll();
+    }
+
+    private function repriceAll(): void
+    {
+        $cart = Cart::instance($this->cart_instance);
+
+        foreach ($cart->content() as $cart_item) {
+            $product = Product::find($cart_item->id);
+            if (!$product) {
+                continue;
+            }
+            $unitInfo = $this->unitInfoForCartItem($cart_item, $product);
+            $lineKey = $this->lineKey($cart_item->id, $unitInfo);
+            $discountType = $this->discount_type[$lineKey] ?? ($cart_item->options->product_discount_type ?? 'fixed');
+            $discount = $this->item_discount[$lineKey] ?? 0;
+            $calc = $this->pricing()->calculate(
+                $product,
+                $this->cart_instance,
+                $cart_item->qty,
+                $discount,
+                $discountType,
+                null,
+                $unitInfo,
+                $this->pricingMode()
+            );
+            $cart->update($cart_item->rowId, [
+                'price' => $calc['price'],
+                'options' => $this->optionsFromCartItem($cart_item, $product, $calc, $discountType, $unitInfo),
+            ]);
+            $this->unit_price[$lineKey] = $calc['unit_price'];
+            $this->item_vat[$lineKey] = $calc['product_tax'];
+        }
+
+        $this->setTotalItemVat();
+        $this->total_amount = $this->calculateTotal();
     }
 
     private function units(): UnitConversionService
@@ -210,10 +267,6 @@ class ProductCart extends Component
         $this->discount_type[$lineKey] = 'fixed';
         $this->item_discount[$lineKey] = 0;
         $isPurchase = in_array($this->cart_instance, ['purchase', 'purchase_return'], true);
-        $this->unit_price[$lineKey] = $isPurchase
-            ? ((float) ($product['product_cost'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1))
-            : ($unitInfo['b2c_price'] ?? ((float) ($product['product_price'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1)));
-
         $calc = $this->pricing()->calculate(
             $product,
             $this->cart_instance,
@@ -221,8 +274,12 @@ class ProductCart extends Component
             0,
             'fixed',
             null,
-            $unitInfo
+            $unitInfo,
+            $this->pricingMode()
         );
+        $this->unit_price[$lineKey] = $isPurchase
+            ? ((float) ($product['product_cost'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1))
+            : (float) $calc['unit_price'];
 
         $cart->add([
             'id' => $productId,
@@ -339,7 +396,8 @@ class ProductCart extends Component
             $discount,
             $discountType,
             null,
-            $unitInfo
+            $unitInfo,
+            $this->pricingMode()
         );
 
         $cart->update($row_id, $quantity);
@@ -405,7 +463,8 @@ class ProductCart extends Component
             $discount,
             $discountType,
             null,
-            $newUnitInfo
+            $newUnitInfo,
+            $this->pricingMode()
         );
 
         $cart->update($row_id, [
@@ -465,7 +524,8 @@ class ProductCart extends Component
             $discount,
             $discountType,
             null,
-            $unitInfo
+            $unitInfo,
+            $this->pricingMode()
         );
 
         $cart->update($row_id, [
@@ -495,6 +555,10 @@ class ProductCart extends Component
         $discountType = $this->discount_type[$lineKey] ?? 'fixed';
         $discount = $this->item_discount[$lineKey] ?? 0;
         $newPrice = $this->unit_price[$lineKey] ?? $product->product_price;
+        if (!is_numeric($newPrice) || (float) $newPrice < 0) {
+            session()->flash('message', 'Price must be a valid non-negative number.');
+            return;
+        }
         $calc = $this->pricing()->calculate(
             $product,
             $this->cart_instance,
@@ -502,7 +566,8 @@ class ProductCart extends Component
             $discount,
             $discountType,
             $newPrice,
-            $unitInfo
+            $unitInfo,
+            $this->pricingMode()
         );
 
         $cart->update($row_id, [
@@ -526,13 +591,16 @@ class ProductCart extends Component
 
         if ($new_price === null || $new_price === '') {
             $isPurchase = in_array($this->cart_instance, ['purchase', 'purchase_return'], true);
+            $fallbackMode = $this->pricingMode();
             $basePrice = $isPurchase
                 ? ((float) ($product['product_cost'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1))
-                : ($unitInfo['b2c_price'] ?? ((float) ($product['product_price'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1)));
+                : ($fallbackMode === 'b2b'
+                    ? ($unitInfo['b2b_price'] ?? $unitInfo['b2c_price'] ?? ((float) ($product['product_price'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1)))
+                    : ($unitInfo['b2c_price'] ?? ((float) ($product['product_price'] ?? 0) * (float) ($unitInfo['conversion_factor'] ?? 1))));
             $this->unit_price[$lineKey] = $basePrice;
         }
 
-        return $this->pricing()->calculate($product, $this->cart_instance, $qty, $discount, $discountType, $new_price, $unitInfo);
+        return $this->pricing()->calculate($product, $this->cart_instance, $qty, $discount, $discountType, $new_price, $unitInfo, $this->pricingMode());
     }
 
     private function optionsFromProduct(array $product, array $calc, string $discountType, array $unitInfo): array
@@ -555,6 +623,7 @@ class ProductCart extends Component
             'wholesale_min_qty' => $calc['wholesale_min_qty'] ?? null,
             'wholesale_price' => $calc['wholesale_price'] ?? null,
             'is_wholesale' => $calc['is_wholesale'],
+            'sale_channel' => $this->pricingMode(),
         ];
     }
 
@@ -581,6 +650,7 @@ class ProductCart extends Component
             'wholesale_min_qty' => $calc['wholesale_min_qty'] ?? ($existing->wholesale_min_qty ?? null),
             'wholesale_price' => $calc['wholesale_price'] ?? ($existing->wholesale_price ?? null),
             'is_wholesale' => $calc['is_wholesale'],
+            'sale_channel' => $this->pricingMode(),
             'unit_cost' => $existing->unit_cost ?? null,
             'sale_detail_id' => $existing->sale_detail_id ?? null,
         ];
@@ -593,7 +663,7 @@ class ProductCart extends Component
         $lineKey = $this->lineKey($product_id, $unitInfo);
         $discountType = $this->discount_type[$lineKey] ?? 'fixed';
         $discount = $this->item_discount[$lineKey] ?? 0;
-        $calc = $this->pricing()->calculate($product, $this->cart_instance, $cart_item->qty, $discount, $discountType, null, $unitInfo);
+        $calc = $this->pricing()->calculate($product, $this->cart_instance, $cart_item->qty, $discount, $discountType, null, $unitInfo, $this->pricingMode());
 
         Cart::instance($this->cart_instance)->update($row_id, [
             'price' => $calc['price'],

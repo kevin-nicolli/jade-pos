@@ -4,7 +4,7 @@
     "name": "auto"
   },
   "resources/css/pos.css": {
-    "file": "assets/pos-nHlEwUqh.css",
+    "file": "assets/pos-CjBL6not.css",
     "name": "pos",
     "names": [
       "pos.css"
@@ -13,7 +13,7 @@
     "isEntry": true
   },
   "resources/js/analytics-workspace.js": {
-    "file": "assets/analytics-workspace-BHAzToxt.js",
+    "file": "assets/analytics-workspace-DZ2SSFtx.js",
     "name": "analytics-workspace",
     "src": "resources/js/analytics-workspace.js",
     "isEntry": true,
@@ -22,7 +22,7 @@
     ]
   },
   "resources/js/analytics.js": {
-    "file": "assets/analytics-5byLwTdj.js",
+    "file": "assets/analytics-DybiCEkb.js",
     "name": "analytics",
     "src": "resources/js/analytics.js",
     "isEntry": true,
@@ -31,13 +31,13 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BIIZ-Wls.js",
+    "file": "assets/app-DFKx5gj5.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true
   },
   "resources/js/chart-config.js": {
-    "file": "assets/chart-config-Dabre9uf.js",
+    "file": "assets/chart-config-DHf1ZlH2.js",
     "name": "chart-config",
     "src": "resources/js/chart-config.js",
     "isEntry": true,
@@ -46,13 +46,13 @@
     ]
   },
   "resources/js/pos/main.js": {
-    "file": "assets/main-BrXOc65g.js",
+    "file": "assets/main-DjcnHSBN.js",
     "name": "main",
     "src": "resources/js/pos/main.js",
     "isEntry": true
   },
   "resources/sass/app.scss": {
-    "file": "assets/app-Dny7ZyNJ.css",
+    "file": "assets/app-DNrZNuml.css",
     "name": "app",
     "names": [
       "app.css"

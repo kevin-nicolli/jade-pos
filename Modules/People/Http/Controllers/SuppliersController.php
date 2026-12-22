@@ -4,6 +4,7 @@ namespace Modules\People\Http\Controllers;
 
 use Modules\People\DataTables\SuppliersDataTable;
 use Illuminate\Contracts\Support\Renderable;
+use App\Http\Requests\Concerns\NormalizesFormInput;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
@@ -11,6 +12,8 @@ use Modules\People\Entities\Supplier;
 
 class SuppliersController extends Controller
 {
+    use NormalizesFormInput;
+
 
     public function index(SuppliersDataTable $dataTable) {
         abort_if(Gate::denies('access_suppliers'), 403);
@@ -29,9 +32,13 @@ class SuppliersController extends Controller
     public function store(Request $request) {
         abort_if(Gate::denies('create_suppliers'), 403);
 
+        $request->merge([
+            'supplier_phone' => $this->normalizePhilippinePhone($request->input('supplier_phone')),
+        ]);
+
         $request->validate([
             'supplier_name'  => 'required|string|max:255',
-            'supplier_phone' => 'required|max:255',
+            'supplier_phone' => ['required', 'string', 'max:255', $this->phoneValidationRule()],
             'supplier_email' => 'required|email|max:255',
             'city'           => 'required|string|max:255',
             'country'        => 'required|string|max:255',
@@ -75,9 +82,13 @@ class SuppliersController extends Controller
     public function update(Request $request, Supplier $supplier) {
         abort_if(Gate::denies('edit_suppliers'), 403);
 
+        $request->merge([
+            'supplier_phone' => $this->normalizePhilippinePhone($request->input('supplier_phone')),
+        ]);
+
         $request->validate([
             'supplier_name'  => 'required|string|max:255',
-            'supplier_phone' => 'required|max:255',
+            'supplier_phone' => ['required', 'string', 'max:255', $this->phoneValidationRule()],
             'supplier_email' => 'required|email|max:255',
             'city'           => 'required|string|max:255',
             'country'        => 'required|string|max:255',

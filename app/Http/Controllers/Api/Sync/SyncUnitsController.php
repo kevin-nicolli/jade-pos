@@ -22,6 +22,7 @@ class SyncUnitsController extends Controller
         $cache->warm();
         $cache->touch();
 
+        $serverTime = now();
         $limit = $this->syncLimit($request);
         $updatedSince = $request->query('updated_since');
         $cursor = $this->decodeCursor($request->query('cursor'));
@@ -64,7 +65,7 @@ class SyncUnitsController extends Controller
         $data = $page->map(fn (Unit $unit) => $this->resourceData(new UnitResource($unit), $request))->all();
 
         return $this->jsonApiResponse($data, [
-            'server_time' => now()->toIso8601String(),
+            'server_time' => $serverTime->toIso8601String(),
             'next_cursor' => $nextCursor,
             'updated_since' => $updatedSince,
             'count' => count($data),

@@ -4,6 +4,11 @@ return [
     'payments' => [
         'allow_partial' => filter_var(env('POS_ALLOW_PARTIAL_PAYMENT', false), FILTER_VALIDATE_BOOL),
         'credit_methods' => ['Store Credit'],
+        'methods' => ['Cash', 'GCash', 'Maya', 'GrabPay', 'Store Credit'],
+    ],
+
+    'scanner' => [
+        'cooldown_ms' => max(0, (int) env('POS_SCANNER_COOLDOWN_MS', 1500)),
     ],
 
     'tax' => [

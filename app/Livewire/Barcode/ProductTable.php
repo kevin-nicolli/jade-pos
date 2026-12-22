@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Barcode;
 
+use App\Services\PdfDocumentService;
 use Livewire\Component;
 use Milon\Barcode\Facades\DNS1DFacade;
 use Modules\Product\Entities\Product;
@@ -48,12 +49,11 @@ class ProductTable extends Component
     }
 
     public function getPdf() {
-        $pdf = \PDF::loadView('product::barcode.print', [
+        return app(PdfDocumentService::class)->stream('product::barcode.print', [
             'barcodes' => $this->barcodes,
             'price' => $this->product->product_price,
             'name' => $this->product->product_name,
-        ]);
-        return $pdf->stream('barcodes-'. $this->product->product_code .'.pdf');
+        ], 'barcodes-'. $this->product->product_code .'.pdf', 'a4');
     }
 
     public function updatedQuantity() {

@@ -3,9 +3,12 @@
 namespace App\Services\Analytics;
 
 use App\Ai\Agents\AnalyticsVisualizerAgent;
+use App\Services\Analytics\Insights\GeminiKeyRotator;
+use App\Services\Cache\CacheInvalidator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Modules\Setting\Entities\Setting;
 use Throwable;
 
 class AnalyticsAskService
@@ -14,6 +17,7 @@ class AnalyticsAskService
         private readonly AnalyticsService $analytics,
         private readonly ChartSpecValidator $validator,
         private readonly RuleBasedAnalyticsVisualizer $fallback,
+        private readonly GeminiKeyRotator $keys,
     ) {
     }
 
@@ -96,7 +100,7 @@ class AnalyticsAskService
 
     public function isEnabled(): bool
     {
-        return (bool) config('ai.insights.enabled', false);
+        return Setting::aiInsightsEnabled();
     }
 
     public function cacheMinutes(): int
@@ -110,7 +114,7 @@ class AnalyticsAskService
     {
         $normalized = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $question) ?? $question));
 
-        return 'analytics:ask:' . sha1((string) json_encode([
+        $baseKey = 'analytics:ask:' . sha1((string) json_encode([
             'question' => $normalized,
             'report_type' => $reportType,
             'preset' => $range['preset'] ?? null,
@@ -118,6 +122,12 @@ class AnalyticsAskService
             'end_date' => $range['end_date'] ?? null,
             'channel' => $range['channel'] ?? 'all',
         ]));
+
+        $invalidator = app(CacheInvalidator::class);
+        $cacheKey = $invalidator->key($baseKey);
+        $invalidator->track($cacheKey);
+
+        return $cacheKey;
     }
 
     private function canReuseCached(array $cached, bool $enabled): bool
@@ -159,12 +169,12 @@ class AnalyticsAskService
             'Return only the structured answer required by the schema. Do not generate SQL, images, URLs or raw customer data.',
         ]);
 
-        $response = $agent->prompt(
+        $response = $this->keys->run(fn () => $agent->prompt(
             $prompt,
             provider: config('ai.insights.provider') ?: config('ai.default', 'openai'),
             model: config('ai.insights.model') ?: null,
             timeout: (int) (config('ai.insights.timeout') ?: 20),
-        );
+        ));
 
         $data = method_exists($response, 'toArray') ? $response->toArray() : (array) ($response->structured ?? []);
 
