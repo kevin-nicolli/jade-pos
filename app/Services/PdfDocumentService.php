@@ -43,6 +43,7 @@ class PdfDocumentService
         $paperSize = $this->resolvePaper($paper);
 
         if ($this->isThermalPaper($paper)) {
+            $html = $this->ignoreBrowserPageSize($html);
             $paperSize = [0.0, 0.0, self::THERMAL_WIDTH_PT, $this->measureThermalHeight($html, $orientation, $fontDir)];
         }
 
@@ -76,6 +77,21 @@ class PdfDocumentService
         $pdf->setOption('default_media_type', 'screen');
 
         return $pdf;
+    }
+
+    /**
+     * Keep the browser print fallback rule in the view, but let the service's
+     * fitted paper size control the PDF page height.
+     */
+    private function ignoreBrowserPageSize(string $html): string
+    {
+        $style = '<style>@page { size: auto; }</style>';
+
+        if (stripos($html, '</head>') !== false) {
+            return preg_replace('/<\/head>/i', $style . '</head>', $html, 1) ?? ($style . $html);
+        }
+
+        return $style . $html;
     }
 
     /**

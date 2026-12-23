@@ -34,6 +34,29 @@
             </div>
         </div>
 
+        <div class="rounded-2xl border border-stone-200 bg-white p-3 shadow-sm sm:p-4">
+            <form method="POST" action="{{ route('admin.products.import-review.url') }}" class="flex flex-col gap-2 sm:flex-row sm:items-end">
+                @csrf
+                <label class="min-w-0 flex-1">
+                    <span class="block text-xs font-semibold text-stone-700">Import products from a URL</span>
+                    <span class="mt-0.5 block text-[11px] text-stone-500">Paste a product page link, or a category or product list link. Set the item limit to control how many products a list page stages.</span>
+                    <input type="url" name="url" value="{{ old('url') }}" required maxlength="2048" inputmode="url" autocomplete="url" placeholder="https://example.com/product/item or https://example.com/category/list" class="mt-1.5 min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                </label>
+                <label class="w-full shrink-0 sm:w-28">
+                    <span class="block text-xs font-semibold text-stone-700">Item limit</span>
+                    <span class="mt-0.5 block text-[11px] text-stone-500">1 to 100</span>
+                    <input type="number" name="limit" value="{{ old('limit', $maxListItems) }}" min="1" max="100" step="1" inputmode="numeric" required class="mt-1.5 min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                </label>
+                <button type="submit" class="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-xl border border-stone-900 bg-stone-900 px-4 text-xs font-semibold text-white shadow-sm hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Scrape URL</button>
+            </form>
+            @error('url')
+                <p class="mt-2 text-xs font-medium text-red-700" role="alert">{{ $message }}</p>
+            @enderror
+            @error('limit')
+                <p class="mt-2 text-xs font-medium text-red-700" role="alert">{{ $message }}</p>
+            @enderror
+        </div>
+
         @if(is_array($summary))
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900" role="status">
                 <p class="font-semibold">
@@ -53,8 +76,8 @@
 
         @if(!$stagingExists)
             <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
-                <p class="font-semibold">Staging file not found.</p>
-                <p class="mt-1 break-all text-xs">Place <code>suysing_staging.json</code> at <code>{{ $stagingPath }}</code>, then reload this page.</p>
+                <p class="font-semibold">No staging items yet.</p>
+                <p class="mt-1 break-all text-xs">Paste a product or list page URL above to scrape items, or place <code>suysing_staging.json</code> at <code>{{ $stagingPath }}</code>, then reload this page.</p>
             </div>
         @elseif($stagingError)
             <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -172,6 +195,9 @@
                                 <div class="min-w-0">
                                     <h3 class="break-words text-sm font-bold leading-5 text-stone-900">{{ $item['name'] }}</h3>
                                     <p class="mt-0.5 break-all text-[11px] text-stone-500">SKU {{ $item['source_sku'] }}@if($item['barcode'] !== '') · {{ $item['barcode'] }}@endif</p>
+                                    @if(($item['source_url'] ?? '') !== '')
+                                        <a href="{{ $item['source_url'] }}" target="_blank" rel="noopener noreferrer" class="mt-0.5 block truncate text-[11px] font-medium text-emerald-700 hover:text-emerald-800">View source page</a>
+                                    @endif
                                 </div>
                                 <div class="flex shrink-0 flex-wrap justify-end gap-1">
                                     @if($item['status'] === 'already_exists')
@@ -189,7 +215,10 @@
 
                             <dl class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-600">
                                 <div><dt class="inline text-stone-400">Brand:</dt> <dd class="inline">{{ $item['brand'] !== '' ? $item['brand'] : '—' }}</dd></div>
-                                <div><dt class="inline text-stone-400">Category:</dt> <dd class="inline">{{ $displayCategory }}</dd></div>
+                                                                    <div><dt class="inline text-stone-400">Category:</dt> <dd class="inline">{{ $displayCategory }}</dd></div>
+                                @if(($item['description'] ?? '') !== '')
+                                    <div class="w-full"><dt class="inline text-stone-400">Description:</dt> <dd class="inline">{{ \Illuminate\Support\Str::limit($item['description'], 180) }}</dd></div>
+                                @endif
                                 <div>
                                     <dt class="inline text-stone-400">Pack:</dt>
                                     <dd class="inline">

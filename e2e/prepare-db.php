@@ -20,6 +20,7 @@ echo Illuminate\Support\Facades\Artisan::output();
 
 use Modules\Product\Entities\Category;
 use Modules\Product\Entities\Product;
+use Modules\People\Entities\Customer;
 use Modules\Product\Entities\ProductUnit;
 use Modules\Setting\Entities\Unit;
 
@@ -113,6 +114,18 @@ $makeProduct([
 ], [
     ['short_name' => 'kg', 'conversion_factor' => 1, 'b2c_price' => 32000, 'is_default' => true],
 ]);
+
+Customer::firstOrCreate(
+    ['customer_email' => 'nena@example.test'],
+    [
+        'customer_name' => 'Aling Nena',
+        'customer_phone' => '09170000001',
+        'city' => 'Manila',
+        'country' => 'PH',
+        'address' => 'Sari-sari Lane',
+        'created_by' => $adminId,
+    ]
+);
 
 $cashierRole = Spatie\Permission\Models\Role::firstOrCreate(['name' => 'POS Cashier']);
 $cashierRole->syncPermissions(['create_pos_sales']);

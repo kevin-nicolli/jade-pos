@@ -50,11 +50,9 @@
                         <option value="Completed" @selected(old('status', 'Pending') === 'Completed')>Completed</option>
                     </x-ui.select>
                     <x-ui.select label="Payment Method" name="payment_method" required>
-                        <option value="Cash" @selected(old('payment_method', 'Cash') === 'Cash')>Cash</option>
-                        <option value="Credit Card" @selected(old('payment_method') === 'Credit Card')>Credit Card</option>
-                        <option value="Bank Transfer" @selected(old('payment_method') === 'Bank Transfer')>Bank Transfer</option>
-                        <option value="Cheque" @selected(old('payment_method') === 'Cheque')>Cheque</option>
-                        <option value="Other" @selected(old('payment_method') === 'Other')>Other</option>
+                        @foreach($paymentMethods as $method)
+                            <option value="{{ $method }}" @selected(old('payment_method', 'Cash') === $method)>{{ $method }}</option>
+                        @endforeach
                     </x-ui.select>
                     <x-ui.currency-input label="Amount Received" name="paid_amount" id="paid_amount" required :value="old('paid_amount')" hint="Use the button to copy the live cart total.">
                         <button id="getTotalAmount" class="btn btn-secondary shrink-0" type="button" data-fill-cart-total title="Fill cart total" aria-label="Fill cart total"><i class="bi bi-check-square"></i></button>

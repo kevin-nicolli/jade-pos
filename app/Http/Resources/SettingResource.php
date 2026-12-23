@@ -24,7 +24,7 @@ class SettingResource extends JsonApiResource
             'company_email' => $this->company_email,
             'company_phone' => $this->company_phone,
             'company_address' => $this->company_address,
-            'company_logo' => brand_logo_url($this->site_logo),
+            'company_logo' => brand_logo_url($this->site_logo, false),
             'receipt_show_logo' => (bool) ($this->receipt_show_logo ?? true),
             'notification_email' => $this->notification_email,
             'footer_text' => $this->footer_text,
@@ -37,6 +37,7 @@ class SettingResource extends JsonApiResource
             'enable_shipping' => (bool) $this->enable_shipping,
             'enable_b2b' => (bool) $this->enable_b2b,
             'default_sale_channel' => $this->default_sale_channel ?: 'b2c',
+            'tax_type' => $this->tax_type ?: 'vat',
             'pos_redirect_route' => $this->pos_redirect_route,
             'currency' => $this->relationLoaded('currency') && $this->currency ? [
                 'id' => $this->currency->id,

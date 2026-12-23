@@ -14,6 +14,8 @@
 Route::group(['middleware' => 'auth'], function () {
 
     //Customers
+    Route::get('/utang', 'CustomerUtangController@index')->name('utang.index');
+    Route::get('/utang/{customer}', 'CustomerUtangController@show')->name('utang.show');
     Route::resource('customers', 'CustomersController');
     //Suppliers
     Route::resource('suppliers', 'SuppliersController');

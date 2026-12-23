@@ -24,6 +24,9 @@
                 </a>
             @endforeach
         </div>
+        @can('access_customers')
+            <a href="{{ route('utang.index') }}" class="btn btn-secondary"><i class="bi bi-cash-coin"></i> Customer Utang</a>
+        @endcan
     </div>
     <x-ui.datatable :data-table="$dataTable" add-route="{{ route('customers.create') }}" add-label="Add Customer" />
 @endsection

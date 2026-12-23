@@ -7,6 +7,7 @@ use App\Livewire\SearchProduct;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use Modules\Product\Entities\Category;
 use Tests\Support\InteractsWithPos;
@@ -151,5 +152,19 @@ class PosCatalogTest extends TestCase
         $guestShell->assertDontSee('Hidden Store');
         $guestShell->assertDontSee($token);
         $this->getJson(route('app.pos.session'))->assertStatus(401);
+    }
+
+    public function test_pos_bootstrap_normalizes_legacy_non_utf8_settings_and_uses_relative_logo(): void
+    {
+        $this->settings()->update([
+            'footer_text' => "Jade Store \xA9 2024",
+            'site_logo' => 'logos/logo-test.jpg',
+        ]);
+        Cache::flush();
+
+        $page = $this->actingAs($this->adminUser())->get(route('app.pos.index'));
+        $page->assertOk();
+        $page->assertSee('"footer_text":"Jade Store © 2024"', false);
+        $page->assertSee('"company_logo":"/storage/logos/logo-test.jpg"', false);
     }
 }

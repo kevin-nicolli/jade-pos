@@ -51,7 +51,7 @@ export function createApi(config) {
         }
     }
 
-    async function request(path, { method = 'GET', body = null, query = null } = {}) {
+    async function request(path, { method = 'GET', body = null, query = null, headers: extraHeaders = null } = {}) {
         if (!syncToken) await loadSession();
 
         const url = new URL(base + path, window.location.origin);
@@ -66,6 +66,7 @@ export function createApi(config) {
         const headers = {
             Accept: 'application/vnd.api+json',
             Authorization: `Bearer ${syncToken}`,
+            ...(extraHeaders || {}),
         };
         if (body !== null) {
             headers['Content-Type'] = 'application/vnd.api+json';
@@ -105,7 +106,7 @@ export function createApi(config) {
     return {
         request,
         get: (path, query) => request(path, { query }),
-        post: (path, body) => request(path, { method: 'POST', body }),
+        post: (path, body, options = {}) => request(path, { method: 'POST', body, headers: options?.headers || null }),
         loadSession,
         getToken: () => syncToken,
     };

@@ -157,6 +157,7 @@ class PurchasesReturnController extends Controller
 
     public function update(UpdatePurchaseReturnRequest $request, PurchaseReturn $purchase_return) {
         DB::transaction(function () use ($request, $purchase_return) {
+            $purchase_return = PurchaseReturn::whereKey($purchase_return->getKey())->lockForUpdate()->firstOrFail();
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
@@ -242,6 +243,7 @@ class PurchasesReturnController extends Controller
         abort_if(Gate::denies('delete_purchase_returns'), 403);
 
         DB::transaction(function () use ($purchase_return) {
+            $purchase_return = PurchaseReturn::whereKey($purchase_return->getKey())->lockForUpdate()->firstOrFail();
             if ($purchase_return->status == 'Shipped' || $purchase_return->status == 'Completed') {
                 app(StockService::class)->applyDetailLines(
                     $purchase_return->purchaseReturnDetails()->get(),

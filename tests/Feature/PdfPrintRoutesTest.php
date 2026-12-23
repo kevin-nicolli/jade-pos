@@ -215,32 +215,38 @@ class PdfPrintRoutesTest extends TestCase
 
     public function test_sale_pdf_route_returns_a4_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('sales.pdf', $this->sale->id)));
+        $this->assertPdfResponse($this->get(route('sales.pdf', $this->sale->id)), 595.28, 841.89);
     }
 
     public function test_sale_pos_receipt_pdf_route_returns_thermal_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('sales.pos.pdf', $this->sale->id)));
+        $response = $this->get(route('sales.pos.pdf', $this->sale->id));
+        $size = $this->assertPdfResponse($response);
+
+        $this->assertPdfPageCount($response, 1);
+        $this->assertEqualsWithDelta(226.77, $size['width'], 0.5, 'Thermal PDF width must be 80mm.');
+        $this->assertGreaterThanOrEqual(226.77 - 0.5, $size['height'], 'Thermal PDF height must be at least 80mm.');
+        $this->assertLessThan(566.93, $size['height'], 'Thermal PDF height must fit content instead of using the fixed 200mm page.');
     }
 
     public function test_purchase_pdf_route_returns_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('purchases.pdf', $this->purchase->id)));
+        $this->assertPdfResponse($this->get(route('purchases.pdf', $this->purchase->id)), 595.28, 841.89);
     }
 
     public function test_sale_return_pdf_route_returns_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('sale-returns.pdf', $this->saleReturn->id)));
+        $this->assertPdfResponse($this->get(route('sale-returns.pdf', $this->saleReturn->id)), 595.28, 841.89);
     }
 
     public function test_purchase_return_pdf_route_returns_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('purchase-returns.pdf', $this->purchaseReturn->id)));
+        $this->assertPdfResponse($this->get(route('purchase-returns.pdf', $this->purchaseReturn->id)), 595.28, 841.89);
     }
 
     public function test_quotation_pdf_route_returns_pdf(): void
     {
-        $this->assertPdfResponse($this->get(route('quotations.pdf', $this->quotation->id)));
+        $this->assertPdfResponse($this->get(route('quotations.pdf', $this->quotation->id)), 595.28, 841.89);
     }
 
     public function test_barcode_print_page_is_browser_printable(): void
@@ -272,9 +278,17 @@ class PdfPrintRoutesTest extends TestCase
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
         $this->assertGreaterThan(0, strlen((string) $response->getContent()));
+
+        $sizes = $this->pdfPageSizes((string) $response->getContent());
+        $this->assertNotEmpty($sizes);
+        $this->assertEqualsWithDelta(595.28, $sizes[0]['width'], 0.5);
+        $this->assertEqualsWithDelta(841.89, $sizes[0]['height'], 0.5);
     }
 
-    private function assertPdfResponse(TestResponse $response): void
+    /**
+     * @return array{width: float, height: float}
+     */
+    private function assertPdfResponse(TestResponse $response, ?float $expectedWidth = null, ?float $expectedHeight = null): array
     {
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/pdf');
@@ -283,5 +297,49 @@ class PdfPrintRoutesTest extends TestCase
         $this->assertIsString($body);
         $this->assertGreaterThan(0, strlen($body));
         $this->assertStringStartsWith('%PDF-', $body);
+
+        $sizes = $this->pdfPageSizes($body);
+        $this->assertNotEmpty($sizes, 'PDF must contain page MediaBox dimensions.');
+
+        if ($expectedWidth !== null && $expectedHeight !== null) {
+            foreach ($sizes as $size) {
+                $this->assertEqualsWithDelta($expectedWidth, $size['width'], 0.5, 'PDF page width must match the expected paper width.');
+                $this->assertEqualsWithDelta($expectedHeight, $size['height'], 0.5, 'PDF page height must match the expected paper height.');
+            }
+        }
+
+        return $sizes[0];
+    }
+
+    private function assertPdfPageCount(TestResponse $response, int $expectedPages): void
+    {
+        $body = (string) $response->getContent();
+        preg_match_all('/\/Type\s*\/Page\b/', $body, $matches);
+
+        $this->assertCount($expectedPages, $matches[0], 'PDF must have the expected number of pages.');
+    }
+
+    /**
+     * @return list<array{width: float, height: float}>
+     */
+    private function pdfPageSizes(string $pdf): array
+    {
+        preg_match_all(
+            '/\/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/',
+            $pdf,
+            $matches,
+            PREG_SET_ORDER
+        );
+
+        $sizes = [];
+
+        foreach ($matches as $match) {
+            $sizes[] = [
+                'width' => (float) $match[3] - (float) $match[1],
+                'height' => (float) $match[4] - (float) $match[2],
+            ];
+        }
+
+        return $sizes;
     }
 }

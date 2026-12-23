@@ -43,6 +43,17 @@ class PaymentLedgerInvariantTest extends TestCase
         ]);
     }
 
+    private function assertSaleLedgerMatchesPayments(Sale $sale, int $paidCents, int $dueCents, string $paymentStatus): void
+    {
+        $paymentCents = (int) DB::table('sale_payments')->where('sale_id', $sale->id)->whereNull('deleted_at')->sum('amount');
+        $parentPaidCents = (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount');
+
+        $this->assertSame($paidCents, $parentPaidCents);
+        $this->assertSame($paymentCents, $parentPaidCents);
+        $this->assertSame($dueCents, (int) DB::table('sales')->where('id', $sale->id)->value('due_amount'));
+        $this->assertSame($paymentStatus, $sale->fresh()->payment_status);
+    }
+
     public function test_partial_payment_ledger_keeps_parent_balances_equal_to_payment_sum(): void
     {
         $sale = $this->makeSale(10000, 4000);
@@ -63,12 +74,7 @@ class PaymentLedgerInvariantTest extends TestCase
             'payment_method' => 'Cash',
         ])->assertRedirect(route('sales.index'));
 
-        $sale->refresh();
-        $paymentCents = (int) DB::table('sale_payments')->where('sale_id', $sale->id)->whereNull('deleted_at')->sum('amount');
-        $this->assertSame(10000, (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount'));
-        $this->assertSame($paymentCents, (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount'));
-        $this->assertSame(0, (int) DB::table('sales')->where('id', $sale->id)->value('due_amount'));
-        $this->assertSame('Paid', $sale->payment_status);
+        $this->assertSaleLedgerMatchesPayments($sale, 10000, 0, 'Paid');
 
         $secondPayment = SalePayment::where('reference', 'PAY-2')->firstOrFail();
         $this->post(route('sale-payments.store'), [
@@ -82,12 +88,7 @@ class PaymentLedgerInvariantTest extends TestCase
 
         $this->delete(route('sale-payments.destroy', $secondPayment))->assertRedirect(route('sales.index'));
 
-        $sale->refresh();
-        $paymentCents = (int) DB::table('sale_payments')->where('sale_id', $sale->id)->whereNull('deleted_at')->sum('amount');
-        $this->assertSame(4000, (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount'));
-        $this->assertSame($paymentCents, (int) DB::table('sales')->where('id', $sale->id)->value('paid_amount'));
-        $this->assertSame(6000, (int) DB::table('sales')->where('id', $sale->id)->value('due_amount'));
-        $this->assertSame('Partial', $sale->payment_status);
+        $this->assertSaleLedgerMatchesPayments($sale, 4000, 6000, 'Partial');
     }
 
     public function test_reconcile_replaces_parent_payment_rows_and_clears_when_zero(): void

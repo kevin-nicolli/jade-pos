@@ -14,7 +14,7 @@
 @php $doc = $quotation; @endphp
 @php
     $statusKey = strtolower($doc->status ?? '');
-    $statusTone = in_array($statusKey, ['completed', 'paid', 'sent']) ? 'emerald' : ($statusKey === 'shipped' ? 'sky' : (in_array($statusKey, ['pending', 'ordered']) ? 'amber' : 'stone'));
+    $statusTone = in_array($statusKey, ['completed', 'paid', 'sent', 'converted']) ? 'emerald' : ($statusKey === 'shipped' ? 'sky' : (in_array($statusKey, ['pending', 'ordered']) ? 'amber' : 'stone'));
     $payKey = strtolower($doc->payment_status ?? '');
     $payTone = in_array($payKey, ['paid', 'completed']) ? 'emerald' : (in_array($payKey, ['partial', 'pending', 'due']) ? 'amber' : 'red');
 @endphp
@@ -33,9 +33,18 @@
             <a href="{{ route('quotations.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('quotations.pdf', $quotation->id) }}"><i class="bi bi-printer"></i> Print</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('quotations.pdf', $quotation->id) }}"><i class="bi bi-download"></i> Save PDF</a>
+@if(! $quotation->isConverted())
 @can('edit_quotations')<a href="{{ route('quotations.edit', $quotation->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
+@endif
 @can('send_quotation_mails')<a target="_blank" rel="noopener" href="{{ route('quotation.email', $quotation->id) }}" class="btn btn-secondary"><i class="bi bi-envelope"></i> Send Email</a>@endcan
+@if($quotation->isConverted())
+@php $convertedSale = $quotation->sale; @endphp
+@if($convertedSale)
+@can('show_sales')<a href="{{ route('sales.show', $convertedSale) }}" class="btn btn-primary"><i class="bi bi-receipt"></i> View Sale</a>@endcan
+@endif
+@else
 @can('create_quotation_sales')<a href="{{ route('quotation-sales.create', $quotation) }}" class="btn btn-secondary"><i class="bi bi-check2-circle"></i> Make Sale</a>@endcan
+@endif
         </div>
     </div>
         <div class="grid gap-4 lg:grid-cols-3">
@@ -64,6 +73,9 @@
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Invoice</dt><dd class="font-semibold text-stone-900">INV/{{ $quotation->reference }}</dd></div>
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Date</dt><dd class="font-medium text-stone-900 tabular-nums">{{ \Carbon\Carbon::parse($quotation->date)->format('d M, Y') }}</dd></div>
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Status</dt><dd><x-ui.badge variant="{{ $statusTone }}">{{ $quotation->status }}</x-ui.badge></dd></div>
+                    @if($quotation->sale)
+                        <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Converted Sale</dt><dd class="font-semibold text-stone-900">{{ $quotation->sale->reference }}</dd></div>
+                    @endif
                     
                 </dl>
             </x-ui.card>

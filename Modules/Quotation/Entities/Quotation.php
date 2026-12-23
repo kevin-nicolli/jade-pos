@@ -35,6 +35,23 @@ class Quotation extends Model
         return $this->saleChannel() === \App\Enums\SaleChannel::B2B;
     }
 
+    public function sale() {
+        return $this->hasOne(\Modules\Sale\Entities\Sale::class, 'quotation_id', 'id');
+    }
+
+    public function isConverted(): bool
+    {
+        if (strcasecmp(trim((string) $this->status), 'Converted') === 0) {
+            return true;
+        }
+
+        if ($this->relationLoaded('sale')) {
+            return $this->sale !== null;
+        }
+
+        return $this->sale()->exists();
+    }
+
     public function quotationDetails() {
         return $this->hasMany(QuotationDetails::class, 'quotation_id', 'id');
     }

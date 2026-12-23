@@ -1,5 +1,8 @@
 <div class="admin-row-actions">
 <a target="_blank" rel="noopener" href="{{ route('sales.pos.pdf', $data->id) }}" class="btn btn-sm btn-secondary" title="POS Invoice"><i class="bi bi-file-earmark-pdf"></i> <span class="action-label">PDF</span></a>
+@canany(['show_sales', 'access_sales'])
+<a target="_blank" rel="noopener" href="{{ route('sales.receipt', $data->id) }}" class="btn btn-sm btn-secondary" title="Print receipt"><i class="bi bi-receipt"></i> <span class="action-label">Print Receipt</span></a>
+@endcanany
 @can('access_sale_payments')
 <a href="{{ route('sale-payments.index', $data->id) }}" class="btn btn-sm btn-secondary" title="Show payments"><i class="bi bi-cash-coin"></i> <span class="action-label">Payments</span></a>
 @endcan

@@ -187,6 +187,193 @@ export function calculate(product, quantity = 1, discount = 0, discountType = 'f
     };
 }
 
+const STATUTORY_VAT_RATE = 1.12;
+const STATUTORY_SC_PWD_RATE = 0.2;
+const STATUTORY_BNPC_RATE = 0.05;
+const STATUTORY_BNPC_WEEKLY_CAP_CENTS = 12500;
+
+export function normalizeStatutoryDiscountType(discountType) {
+    if (discountType === null || discountType === undefined) return 'none';
+    const tokens = Array.isArray(discountType)
+        ? discountType
+        : String(discountType).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+    let hasSc = false;
+    let hasPwd = false;
+    let hasBoth = false;
+    for (const raw of tokens) {
+        const token = String(raw).trim().toLowerCase();
+        if (token === 'sc' || token === 'senior') hasSc = true;
+        else if (token === 'pwd') hasPwd = true;
+        else if (token === 'both') hasBoth = true;
+    }
+    if (hasBoth || (hasSc && hasPwd)) return 'sc_pwd';
+    if (hasSc) return 'sc';
+    if (hasPwd) return 'pwd';
+    return 'none';
+}
+
+export function normalizeStoreTaxMode(storeTaxMode) {
+    const normalized = String(storeTaxMode ?? '').trim().toLowerCase().replace(/[-\s]+/g, '_');
+    if (['non_vat', 'nonvat', 'non_vat_store'].includes(normalized)) return 'non_vat';
+    return 'vat';
+}
+
+function statutoryToCents(value) {
+    return Math.floor(Number(value) * 100 + 0.5 + 1e-7);
+}
+
+function statutoryFromCents(cents) {
+    return round2(cents / 100);
+}
+
+function statutoryVatExclusiveCents(grossCents) {
+    return Math.floor((grossCents / STATUTORY_VAT_RATE) + 0.5);
+}
+
+function statutoryPercentageCents(baseCents, rate) {
+    return Math.floor((baseCents * rate) + 0.5);
+}
+
+function statutoryRegularBuckets(grossCents, taxClass, storeTaxMode) {
+    if (taxClass === 'vat_exempt') return { vatable: 0, vatExempt: grossCents, zeroRated: 0, vat: 0 };
+    if (taxClass === 'zero_rated') return { vatable: 0, vatExempt: 0, zeroRated: grossCents, vat: 0 };
+    if (storeTaxMode === 'vat') {
+        const vatable = statutoryVatExclusiveCents(grossCents);
+        return { vatable, vatExempt: 0, zeroRated: 0, vat: grossCents - vatable };
+    }
+    return { vatable: grossCents, vatExempt: 0, zeroRated: 0, vat: 0 };
+}
+
+function statutory20Option(grossCents, taxClass, storeTaxMode, remainingCapCents) {
+    const baseCents = storeTaxMode === 'vat' && taxClass === 'vatable'
+        ? statutoryVatExclusiveCents(grossCents)
+        : grossCents;
+    const discountCents = statutoryPercentageCents(baseCents, STATUTORY_SC_PWD_RATE);
+    const isZeroRated = taxClass === 'zero_rated';
+    return {
+        vatable: 0,
+        vatExempt: isZeroRated ? 0 : baseCents,
+        zeroRated: isZeroRated ? baseCents : 0,
+        vat: 0,
+        discount: discountCents,
+        net: baseCents - discountCents,
+        bnpcUsed: 0,
+        remainingCapCents,
+    };
+}
+
+/**
+ * Mirrors App\Services\BirTaxDiscountService::calculate for POS checkout previews.
+ */
+export function calculateStatutoryDiscount(
+    linesInput,
+    discountType = 'none',
+    storeTaxMode = 'vat',
+    remainingWeeklyBnpcCap = null,
+) {
+    const mode = normalizeStoreTaxMode(storeTaxMode);
+    const normalizedType = normalizeStatutoryDiscountType(discountType);
+    let remainingCapCents = STATUTORY_BNPC_WEEKLY_CAP_CENTS;
+    if (remainingWeeklyBnpcCap !== null && remainingWeeklyBnpcCap !== undefined && remainingWeeklyBnpcCap !== '') {
+        const cap = Number(remainingWeeklyBnpcCap);
+        remainingCapCents = cap > 0 ? Math.min(STATUTORY_BNPC_WEEKLY_CAP_CENTS, statutoryToCents(cap)) : 0;
+    }
+
+    const totals = {
+        gross: 0,
+        vatable: 0,
+        vatExempt: 0,
+        zeroRated: 0,
+        vat: 0,
+        discount: 0,
+        net: 0,
+        bnpcUsed: 0,
+    };
+
+    for (const line of Array.isArray(linesInput) ? linesInput : []) {
+        if (!line || typeof line !== 'object') continue;
+        const rawUnit = String(line.unit ?? 'pc').toLowerCase().trim();
+        const unit = ['pc', 'pack', 'case', 'kg'].includes(rawUnit) ? rawUnit : 'pc';
+        const rawTaxClass = String(line.tax_class ?? 'vatable').toLowerCase().trim();
+        const taxClass = ['vatable', 'vat_exempt', 'zero_rated'].includes(rawTaxClass) ? rawTaxClass : 'vatable';
+        const quantity = Math.max(0, Number(line.quantity) || 0);
+        if (quantity <= 0) continue;
+        const effectiveUnit = unit !== 'kg' && Math.abs(quantity - Math.round(quantity)) > 0.0001 ? 'kg' : unit;
+        const effectiveQuantity = Math.abs(quantity - Math.round(quantity)) > 0.0001 ? quantity : Math.round(quantity);
+
+        const unitPrice = Math.max(0, Number(line.unit_price) || 0);
+        const lineGrossCents = statutoryToCents(unitPrice * effectiveQuantity);
+        const isBasicNecessity = Boolean(line.is_basic_necessity);
+        const is20PctEligible = Boolean(line.is_20pct_sc_pwd_eligible);
+        const promoCents = line.promo_discount === null || line.promo_discount === undefined || line.promo_discount === ''
+            ? 0
+            : Math.min(lineGrossCents, statutoryToCents(Math.max(0, Number(line.promo_discount) || 0)));
+
+        const effectiveType = line.discount_type !== null && line.discount_type !== undefined && line.discount_type !== '' && !(Array.isArray(line.discount_type) && line.discount_type.length === 0)
+            ? normalizeStatutoryDiscountType(line.discount_type)
+            : normalizedType;
+        const statutoryAllowed = effectiveType !== 'none';
+        const regular = statutoryRegularBuckets(lineGrossCents, taxClass, mode);
+
+        let best = null;
+        if (promoCents > 0) {
+            best = {
+                ...regular,
+                discount: promoCents,
+                net: lineGrossCents - promoCents,
+                bnpcUsed: 0,
+                remainingCapCents,
+            };
+        }
+
+        if (statutoryAllowed && is20PctEligible) {
+            const option = statutory20Option(lineGrossCents, taxClass, mode, remainingCapCents);
+            if (best === null || option.net <= best.net) best = option;
+        } else if (statutoryAllowed && isBasicNecessity) {
+            const bnpcRaw = statutoryPercentageCents(lineGrossCents, STATUTORY_BNPC_RATE);
+            const bnpcApplied = Math.min(bnpcRaw, remainingCapCents);
+            if (bnpcApplied > 0) {
+                const option = {
+                    ...regular,
+                    discount: bnpcApplied,
+                    net: lineGrossCents - bnpcApplied,
+                    bnpcUsed: bnpcApplied,
+                    remainingCapCents: remainingCapCents - bnpcApplied,
+                };
+                if (best === null || option.net <= best.net) best = option;
+            }
+        }
+
+        if (best === null) {
+            best = { ...regular, discount: 0, net: lineGrossCents, bnpcUsed: 0, remainingCapCents };
+        }
+
+        remainingCapCents = best.remainingCapCents;
+        totals.gross += lineGrossCents;
+        totals.vatable += best.vatable;
+        totals.vatExempt += best.vatExempt;
+        totals.zeroRated += best.zeroRated;
+        totals.vat += best.vat;
+        totals.discount += best.discount;
+        totals.net += best.net;
+        totals.bnpcUsed += best.bnpcUsed;
+    }
+
+    return {
+        store_tax_mode: mode,
+        discount_type: normalizedType,
+        gross_total: statutoryFromCents(totals.gross),
+        vatable_sales: statutoryFromCents(totals.vatable),
+        vat_exempt_sales: statutoryFromCents(totals.vatExempt),
+        zero_rated_sales: statutoryFromCents(totals.zeroRated),
+        vat_amount: statutoryFromCents(totals.vat),
+        discount_amount: statutoryFromCents(totals.discount),
+        net_payable: statutoryFromCents(totals.net),
+        bnpc_discount_used: statutoryFromCents(totals.bnpcUsed),
+        remaining_bnpc_cap: statutoryFromCents(remainingCapCents),
+    };
+}
+
 /**
  * Mirrors the order totals in App\Http\Controllers\Api\Sync\SyncSalesController.
  */

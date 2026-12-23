@@ -8,6 +8,8 @@ use App\Support\Validation\ValidationOptions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Modules\Quotation\Entities\Quotation;
+use Modules\Sale\Entities\Sale;
 
 class StoreSaleRequest extends FormRequest
 {
@@ -17,6 +19,7 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
+            'quotation_id' => ['nullable', 'integer', Rule::exists('quotations', 'id')->whereNull('deleted_at')],
             'date' => ['required', 'date'],
             'reference' => ['required', 'string', 'max:255'],
             'tax_percentage' => ['required', 'integer', 'min:0', 'max:100'],
@@ -42,7 +45,11 @@ class StoreSaleRequest extends FormRequest
 
     public function authorize()
     {
-        return Gate::allows('create_sales');
+        if (Gate::allows('create_sales')) {
+            return true;
+        }
+
+        return $this->filled('quotation_id') && Gate::allows('create_quotation_sales');
     }
 
     public function withValidator($validator): void
@@ -50,6 +57,14 @@ class StoreSaleRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+
+            if ($this->filled('quotation_id')) {
+                $quotation = Quotation::find($this->input('quotation_id'));
+                if (!$quotation || $quotation->isConverted() || Sale::where('quotation_id', $quotation->id)->exists()) {
+                    $validator->errors()->add('quotation_id', 'This quotation has already been converted to a sale.');
+                    return;
+                }
             }
 
             $payments = app(SalePaymentService::class);

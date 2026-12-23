@@ -61,7 +61,7 @@ class PosController extends Controller
                 'company_name' => $setting?->company_name ?? 'Jade POS',
                 'company_address' => $setting?->company_address,
                 'company_phone' => $setting?->company_phone,
-                'company_logo' => brand_logo_url($setting?->site_logo),
+                'company_logo' => brand_logo_url($setting?->site_logo, false),
                 'receipt_show_logo' => (bool) ($setting?->receipt_show_logo ?? true),
                 'footer_text' => $setting?->footer_text,
                 'enable_order_tax' => (bool) ($setting?->enable_order_tax ?? true),
@@ -81,6 +81,11 @@ class PosController extends Controller
             ],
             'resumedSale' => $resumedSale,
             'canVoidSales' => $isPrewarmShell ? null : Gate::allows('delete_sales'),
+            'shift' => [
+                'previewUrl' => route('app.pos.shift.preview'),
+                'xReadingUrl' => route('app.pos.shift.x-reading'),
+                'closeUrl' => route('app.pos.shift.close'),
+            ],
             'version' => '1.0.0',
         ];
 

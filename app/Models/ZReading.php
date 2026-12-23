@@ -21,6 +21,10 @@ class ZReading extends Model
         'expected_cash',
         'actual_cash',
         'cash_variance',
+        'ewallet_expected_total',
+        'ewallet_actual_total',
+        'ewallet_variance',
+        'tender_breakdown_json',
         'closed_by',
     ];
 
@@ -35,6 +39,10 @@ class ZReading extends Model
         'expected_cash' => 'decimal:2',
         'actual_cash' => 'decimal:2',
         'cash_variance' => 'decimal:2',
+        'ewallet_expected_total' => 'decimal:2',
+        'ewallet_actual_total' => 'decimal:2',
+        'ewallet_variance' => 'decimal:2',
+        'tender_breakdown_json' => 'array',
     ];
 
     public function terminal()

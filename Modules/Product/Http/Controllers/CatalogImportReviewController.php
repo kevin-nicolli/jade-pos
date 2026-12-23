@@ -8,6 +8,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Modules\Product\Services\CatalogImportService;
+use Modules\Product\Services\CatalogUrlScraperService;
 
 class CatalogImportReviewController extends Controller
 {
@@ -145,6 +146,7 @@ class CatalogImportReviewController extends Controller
             'filters' => $filters,
             'clientConfig' => $clientConfig,
             'summary' => session('import_summary'),
+            'maxListItems' => $this->maxListItems(),
         ]);
     }
 
@@ -195,6 +197,51 @@ class CatalogImportReviewController extends Controller
             : $redirect->with('warning', $message);
     }
 
+    public function scrape(Request $request, CatalogUrlScraperService $scraper): RedirectResponse
+    {
+        abort_if(Gate::denies('access_products') || Gate::denies('create_products'), 403);
+
+        $validated = $request->validate([
+            'url' => ['required', 'string', 'max:2048', 'url:http,https'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $limit = isset($validated['limit']) && $validated['limit'] !== null
+            ? max(1, min(100, (int) $validated['limit']))
+            : $this->maxListItems();
+
+        try {
+            $result = $scraper->scrapeUrl($validated['url'], $limit);
+            $staged = $this->catalog->stageItems($result['items']);
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->route('admin.products.import-review.index')
+                ->withInput()
+                ->with('error', $e->getMessage());
+        }
+
+        if ($result['type'] === 'product') {
+            $item = $staged[0] ?? $result['items'][0];
+
+            return redirect()
+                ->route('admin.products.import-review.index', ['search' => $item['source_sku']])
+                ->with('success', 'Product details loaded from the URL. Review the item, then import it.');
+        }
+
+        $count = count($staged);
+        $message = 'Staged ' . $count . ' ' . ($count === 1 ? 'item' : 'items') . ' from the list page. Review them, then import.';
+        if ($result['truncated']) {
+            $message .= ' Only the first ' . $result['limit'] . ' of ' . $result['found'] . ' links were processed.';
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ' ' . $result['skipped'] . ' ' . ($result['skipped'] === 1 ? 'link' : 'links') . ' could not be scraped.';
+        }
+
+        return redirect()
+            ->route('admin.products.import-review.index')
+            ->with('success', $message);
+    }
+
     public function ignore(Request $request): RedirectResponse
     {
         abort_if(Gate::denies('access_products'), 403);
@@ -218,6 +265,13 @@ class CatalogImportReviewController extends Controller
         return $redirect
             ->with('success', 'Ignored ' . $count . ' ' . ($count === 1 ? 'item' : 'items') . ' from future reviews.')
             ->with('import_reset_selection', true);
+    }
+
+    private function maxListItems(): int
+    {
+        $configured = (int) config('catalog_import.max_list_items', 25);
+
+        return max(1, min(100, $configured));
     }
 
     private function filterQuery(Request $request): array

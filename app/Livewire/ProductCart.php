@@ -87,7 +87,9 @@ class ProductCart extends Component
                     $this->item_discount[$lineKey] = $perUnitDiscount;
                 }
 
-                $this->updateCartOptions($cart_item->rowId, $id, $cart_item, $lineDiscount);
+                if (! $this->isQuotationConversion()) {
+                    $this->updateCartOptions($cart_item->rowId, $id, $cart_item, $lineDiscount);
+                }
             }
 
             $this->setTotalItemVat();
@@ -112,6 +114,12 @@ class ProductCart extends Component
         return app(PosPricingCalculator::class);
     }
 
+    private function isQuotationConversion(): bool
+    {
+        return $this->cart_instance === 'sale'
+            && $this->data instanceof \Modules\Quotation\Entities\Quotation;
+    }
+
     private function pricingMode(): string
     {
         if (!in_array($this->cart_instance, ['sale', 'quotation'], true)) {
@@ -127,6 +135,9 @@ class ProductCart extends Component
             $channel = $channel['channel'] ?? $channel['value'] ?? null;
         }
         $this->sale_channel = \App\Enums\SaleChannel::normalize($channel)->value;
+        if ($this->isQuotationConversion()) {
+            return;
+        }
         $this->repriceAll();
     }
 

@@ -22,6 +22,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('customers.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
+                <a href="{{ route('utang.show', $customer) }}" class="btn btn-secondary"><i class="bi bi-cash-coin"></i> Utang</a>
                 @can('edit_customers')
                 <a href="{{ route('customers.edit', $customer) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>
                 @endcan

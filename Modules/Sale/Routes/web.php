@@ -24,6 +24,9 @@ Route::group(['middleware' => 'auth'], function () {
     Route::get('/app/pos/held', 'PosController@held')->name('app.pos.held');
     Route::post('/app/pos/{id}/resume', 'PosController@resume')->name('app.pos.resume');
     Route::post('/app/pos/{id}/void', 'PosController@void')->name('app.pos.void');
+    Route::get('/app/pos/shift/preview', 'PosShiftController@preview')->name('app.pos.shift.preview');
+    Route::post('/app/pos/shift/x-reading', 'PosShiftController@xReading')->name('app.pos.shift.x-reading');
+    Route::post('/app/pos/shift/close', 'PosShiftController@close')->name('app.pos.shift.close');
 
     //Generate PDF
     Route::get('/sales/pdf/{id}', function ($id) {
@@ -50,6 +53,7 @@ Route::group(['middleware' => 'auth'], function () {
     })->name('sales.pos.pdf');
 
     //Sales
+    Route::get('/sales/{sale}/receipt', 'SaleController@receipt')->name('sales.receipt');
     Route::resource('sales', 'SaleController');
 
     //Payments

@@ -3,6 +3,7 @@
 namespace Modules\People\DataTables;
 
 
+use Illuminate\Support\Facades\DB;
 use Modules\People\Entities\Customer;
 use Yajra\DataTables\Html\Button;
 use Yajra\DataTables\Html\Column;
@@ -15,6 +16,9 @@ class CustomersDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('customer_type', fn ($data) => $data->saleChannel()->value)
+            ->editColumn('utang_balance', function ($data) {
+                return format_currency(((int) ($data->utang_balance ?? 0)) / 100);
+            })
             ->addColumn('channel_badge', function ($data) {
                 return view('people::customers.partials.channel-badge', compact('data'))->render();
             })
@@ -25,10 +29,21 @@ class CustomersDataTable extends DataTable
     }
 
     public function query(Customer $model) {
-        $query = $model->newQuery();
+        $utangBalances = DB::table('sales')
+            ->whereNull('deleted_at')
+            ->whereNotNull('customer_id')
+            ->where('status', 'Completed')
+            ->groupBy('customer_id')
+            ->selectRaw('customer_id, COALESCE(SUM(due_amount), 0) as balance_cents');
+
+        $query = $model->newQuery()
+            ->leftJoinSub($utangBalances, 'utang_balances', fn ($join) => $join->on('utang_balances.customer_id', '=', 'customers.id'))
+            ->select('customers.*')
+            ->selectRaw('COALESCE(utang_balances.balance_cents, 0) as utang_balance');
+
         $type = strtolower((string) request()->query('customer_type', request()->query('channel', '')));
         if (in_array($type, ['b2c', 'b2b'], true)) {
-            $query->where('customer_type', $type);
+            $query->where('customers.customer_type', $type);
         }
 
         return $query;
@@ -71,6 +86,10 @@ class CustomersDataTable extends DataTable
 
             Column::make('customer_name')
                 ->className('text-left align-middle'),
+
+            Column::computed('utang_balance')
+                ->title('Utang Balance')
+                ->className('text-right align-middle tabular-nums'),
 
             Column::make('business_name')
                 ->title('Business Name')

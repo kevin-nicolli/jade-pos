@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Sync\Concerns\RespondsWithJsonApi;
 use App\Http\Requests\SyncSaleRequest;
 use App\Http\Resources\SaleResource;
 use App\Services\BirInvoiceNumberService;
+use App\Services\BirTaxDiscountService;
 use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\PosPricingCalculator;
 use App\Services\Pos\SaleCheckoutService;
@@ -194,14 +195,90 @@ class SyncSalesController extends Controller
                 $discountPercentage = (int) round((float) ($request->input('discount_percentage') ?? 0));
                 $shipping = round((float) ($request->input('shipping_amount') ?? 0), 2);
 
-                $discountAmount = round($subtotal * ($discountPercentage / 100), 2);
-                $taxable = round($subtotal - $discountAmount, 2);
-                $taxAmount = round($taxable * ($taxPercentage / 100), 2);
-                $total = round($taxable + $taxAmount + $shipping, 2);
+                $discountTypeInput = trim((string) $request->input('discount_type', 'none'));
+                $beneficiaryName = trim((string) $request->input('beneficiary_name', '')) ?: null;
+                $beneficiaryIdNo = trim((string) $request->input('beneficiary_id_no', '')) ?: null;
+                $storeTaxMode = (string) (settings()->tax_type ?: 'vat');
+                $birSummary = null;
+                $isStatutory = false;
+
+                if ($discountTypeInput !== '' && strtolower($discountTypeInput) !== 'none') {
+                    $birLines = [];
+                    foreach ($prepared as $line) {
+                        if ($line['is_misc']) {
+                            $birLines[] = [
+                                'unit' => 'pc',
+                                'unit_price' => number_format((float) $line['calc']['price'], 6, '.', ''),
+                                'quantity' => 1,
+                                'tax_class' => 'vatable',
+                                'is_basic_necessity' => false,
+                                'is_20pct_sc_pwd_eligible' => true,
+                                'promo_discount' => '0.00',
+                            ];
+                            continue;
+                        }
+                        $product = $line['product'];
+                        $calc = $line['calc'];
+                        $lineQuantity = max(0.0001, (float) $line['quantity']);
+                        $promo = max(0.0, (float) ($calc['product_discount'] ?? 0));
+                        $lineGross = max(0.0, ((float) $calc['price'] * $lineQuantity) + $promo);
+                        $unitPrice = $lineGross / $lineQuantity;
+                        $taxClass = strtolower(trim((string) ($product->tax_class ?: 'vatable')));
+                        if (! in_array($taxClass, ['vatable', 'vat_exempt', 'zero_rated'], true)) {
+                            $taxClass = 'vatable';
+                        }
+                        $isBasicNecessity = (bool) ($product->is_basic_necessity ?? false);
+                        $is20PctEligible = array_key_exists('is_20pct_sc_pwd_eligible', $product->getAttributes())
+                            ? (bool) $product->is_20pct_sc_pwd_eligible
+                            : ! $isBasicNecessity;
+                        $rawUnit = strtolower(trim((string) ($line['unitInfo']['unit_short_name'] ?? $product->product_unit ?? 'pc')));
+                        if (
+                            str_contains($rawUnit, 'kg')
+                            || str_contains($rawUnit, 'kilo')
+                            || in_array($rawUnit, ['g', 'gram', 'grams', 'l', 'liter', 'litre', 'liters', 'litres'], true)
+                        ) {
+                            $birUnit = 'kg';
+                        } elseif (str_contains($rawUnit, 'pack')) {
+                            $birUnit = 'pack';
+                        } elseif (str_contains($rawUnit, 'case')) {
+                            $birUnit = 'case';
+                        } else {
+                            $birUnit = 'pc';
+                        }
+                        if ($birUnit !== 'kg' && abs($lineQuantity - round($lineQuantity)) > 0.0001) {
+                            $birUnit = 'kg';
+                        }
+                        $birLines[] = [
+                            'unit' => $birUnit,
+                            'unit_price' => number_format($unitPrice, 6, '.', ''),
+                            'quantity' => $lineQuantity,
+                            'tax_class' => $taxClass,
+                            'is_basic_necessity' => $isBasicNecessity,
+                            'is_20pct_sc_pwd_eligible' => $is20PctEligible,
+                            'promo_discount' => number_format($promo, 2, '.', ''),
+                        ];
+                    }
+
+                    $birSummary = app(BirTaxDiscountService::class)->calculate($birLines, $storeTaxMode, $discountTypeInput);
+                    $isStatutory = $birSummary['discount_type'] !== 'none';
+                }
+
+                if ($isStatutory && $birSummary !== null) {
+                    $discountPercentage = 0;
+                    $taxPercentage = 0;
+                    $discountAmount = (float) $birSummary['discount_amount'];
+                    $taxAmount = (float) $birSummary['vat_amount'];
+                    $total = round((float) $birSummary['net_payable'] + $shipping, 2);
+                } else {
+                    $discountAmount = round($subtotal * ($discountPercentage / 100), 2);
+                    $taxable = round($subtotal - $discountAmount, 2);
+                    $taxAmount = round($taxable * ($taxPercentage / 100), 2);
+                    $total = round($taxable + $taxAmount + $shipping, 2);
+                }
 
                 $paymentSummary = $this->resolvePayment($request, $total, app(SalePaymentService::class));
 
-                $sale = Sale::create([
+                $sale = Sale::create(array_merge([
                     'date' => $request->input('date') ?: now()->format('Y-m-d'),
                     'reference' => 'SYNC',
                     'sale_channel' => $saleChannel->value,
@@ -223,7 +300,15 @@ class SyncSalesController extends Controller
                     'payment_method' => $paymentSummary['method'],
                     'note' => $request->input('note'),
                     'created_by' => auth()->id() ?? 1,
-                ]);
+                ], $isStatutory ? [
+                    'vatable_sales' => $birSummary['vatable_sales'],
+                    'vat_exempt_sales' => $birSummary['vat_exempt_sales'],
+                    'zero_rated_sales' => $birSummary['zero_rated_sales'],
+                    'vat_amount' => $birSummary['vat_amount'],
+                    'discount_type' => $birSummary['discount_type'],
+                    'beneficiary_name' => $beneficiaryName,
+                    'beneficiary_id_no' => $beneficiaryIdNo,
+                ] : []));
 
                 app(BirInvoiceNumberService::class)->assignForSale($sale, $clientTempRef);
 

@@ -61,6 +61,7 @@
                     ['name' => 'Purchases', 'desc' => 'Supplier orders and purchase payments', 'route' => 'purchases.index', 'icon' => 'truck', 'tone' => 'sky', 'permission' => 'access_purchases', 'keywords' => 'purchases purchase orders supplier restock'],
                     ['name' => 'Purchase Returns', 'desc' => 'Return items to suppliers', 'route' => 'purchase-returns.index', 'icon' => 'return', 'tone' => 'amber', 'permission' => 'access_purchase_returns', 'keywords' => 'purchase returns supplier refund'],
                     ['name' => 'Customers', 'desc' => 'Customer records and balances', 'route' => 'customers.index', 'icon' => 'users', 'tone' => 'emerald', 'permission' => 'access_customers', 'keywords' => 'customers clients utang credit people'],
+                    ['name' => 'Utang', 'desc' => 'All-time customer balances, running ledger and payments', 'route' => 'utang.index', 'icon' => 'coins', 'tone' => 'amber', 'permission' => 'access_customers', 'keywords' => 'utang credit customers balances ledger payments people'],
                     ['name' => 'Suppliers', 'desc' => 'Manage supplier contacts', 'route' => 'suppliers.index', 'icon' => 'truck', 'tone' => 'violet', 'permission' => 'access_suppliers', 'keywords' => 'suppliers vendors people contacts'],
                 ],
             ],

@@ -224,6 +224,108 @@ class CatalogImportService
     }
 
     /**
+     * Add a scraped item to the staging file, replacing a matching SKU or barcode.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    public function stageItem(array $raw): array
+    {
+        $staged = $this->stageItems([$raw]);
+
+        return $staged[0] ?? $this->normalizeItem($raw, 0);
+    }
+
+    /**
+     * Add a batch of scraped items to the staging file in one write.
+     *
+     * @param  array<int, array<string, mixed>>  $rawItems
+     * @return array<int, array<string, mixed>>
+     */
+    public function stageItems(array $rawItems): array
+    {
+        $path = $this->path();
+        $decoded = [];
+
+        if (is_file($path)) {
+            $contents = (string) file_get_contents($path);
+            if (trim($contents) !== '') {
+                $decoded = json_decode($contents, true);
+                if (json_last_error() !== JSON_ERROR_NONE) {
+                    throw new \RuntimeException('Staging JSON is not valid: ' . json_last_error_msg());
+                }
+            }
+        }
+
+        if (!is_array($decoded) || $decoded === []) {
+            $decoded = ['products' => []];
+        }
+
+        if (array_is_list($decoded)) {
+            $items = &$decoded;
+        } else {
+            $listKey = $this->findListKey($decoded);
+            if ($listKey === null) {
+                $listKey = 'products';
+                $decoded[$listKey] = [];
+            } elseif (!is_array($decoded[$listKey])) {
+                $decoded[$listKey] = [];
+            }
+            $items = &$decoded[$listKey];
+        }
+
+        $staged = [];
+        foreach ($rawItems as $raw) {
+            if (!is_array($raw) || $raw === []) {
+                continue;
+            }
+
+            $item = $this->normalizeItem($raw, count($items));
+            $matchedIndex = null;
+            foreach ($items as $index => $existingRaw) {
+                if (!is_array($existingRaw)) {
+                    continue;
+                }
+
+                $existing = $this->normalizeItem($existingRaw, (int) $index);
+                $sameSku = $item['source_sku'] !== '' && $item['source_sku'] === $existing['source_sku'];
+                $sameBarcode = $item['barcode'] !== '' && $item['barcode'] === $existing['barcode'];
+                if ($sameSku || $sameBarcode) {
+                    $matchedIndex = $index;
+                    break;
+                }
+            }
+
+            $raw['status'] = 'pending';
+            if ($matchedIndex !== null) {
+                $items[$matchedIndex] = $raw;
+            } else {
+                $items[] = $raw;
+            }
+
+            $staged[] = $item;
+        }
+        unset($items);
+
+        if ($staged === []) {
+            return [];
+        }
+
+        $directory = dirname($path);
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        file_put_contents(
+            $path,
+            json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL,
+            LOCK_EX
+        );
+
+        return $staged;
+    }
+
+    /**
      * @param  array<int, string>  $selectedSkus
      * @param  array<string, array<string, mixed>>  $overrides
      * @return array{imported: int, skipped_existing: int, skipped_ignored: int, skipped_missing: int, images: int, products: array<int, array<string, mixed>>}
@@ -302,7 +404,20 @@ class CatalogImportService
         }
 
         foreach ($plan as &$row) {
-            $row['image_path'] = $this->images->fetchAndStoreWebp($row['image_url'], $row['source_sku']);
+            $row['image_paths'] = [];
+            $imageSources = $row['image_urls'] ?? [];
+            if ($imageSources === [] && $row['image_url'] !== '') {
+                $imageSources = [$row['image_url']];
+            }
+
+            foreach (array_slice($imageSources, 0, 3) as $index => $source) {
+                $baseName = $row['source_sku'] . ($index > 0 ? '-' . ($index + 1) : '');
+                $stored = $this->images->fetchAndStoreWebp($source, $baseName);
+                if ($stored !== null) {
+                    $row['image_paths'][] = $stored;
+                }
+            }
+            $row['image_path'] = $row['image_paths'][0] ?? null;
         }
         unset($row);
 
@@ -343,15 +458,17 @@ class CatalogImportService
                     'product_minimum_purchase_as_wholesale' => $row['case_qty'] ?: null,
                     'product_order_tax' => 0,
                     'product_tax_type' => 0,
-                    'product_note' => null,
+                    'product_note' => $row['description'] ?: null,
                     'product_image' => $row['image_path'] ?: null,
                     'needs_price_review' => $needsPriceReview,
                     'created_by' => auth()->id() ?? 1,
                 ]);
 
-                if (!empty($row['image_path'])) {
-                    $this->images->attachToProduct($product, $row['image_path']);
-                    $summary['images']++;
+                foreach ($row['image_paths'] as $imagePath) {
+                    if (!empty($imagePath)) {
+                        $this->images->attachToProduct($product, $imagePath);
+                        $summary['images']++;
+                    }
                 }
 
                 $summary['imported']++;
@@ -522,6 +639,22 @@ class CatalogImportService
             $sourceSku = $barcode !== '' ? $barcode : 'row-' . $index;
         }
 
+        $imageUrl = $this->text($raw['image_url'] ?? $raw['image'] ?? $raw['imageUrl'] ?? $raw['img'] ?? $raw['thumbnail'] ?? $raw['photo'] ?? $raw['photo_url'] ?? '');
+        $imageUrls = [];
+        if (is_array($raw['image_urls'] ?? null)) {
+            foreach ($raw['image_urls'] as $candidate) {
+                $candidate = $this->text($candidate);
+                if ($candidate !== '') {
+                    $imageUrls[] = $candidate;
+                }
+            }
+        }
+        if ($imageUrl !== '') {
+            array_unshift($imageUrls, $imageUrl);
+        }
+        $imageUrls = array_values(array_unique($imageUrls));
+        $imageUrl = $imageUrls[0] ?? '';
+
         $caseQty = $this->intValue($raw['case_qty'] ?? $raw['pcs_per_case'] ?? $raw['case_pack'] ?? null) ?? $pack['case_qty'];
         $status = strtolower($this->text($raw['status'] ?? 'pending'));
         if (!in_array($status, ['pending', 'ignored', 'already_exists'], true)) {
@@ -539,9 +672,12 @@ class CatalogImportService
             'pack_info' => $packRaw,
             'pack' => $pack,
             'case_qty' => $caseQty,
+            'description' => $this->text($raw['description'] ?? $raw['note'] ?? $raw['product_note'] ?? ''),
             'retail_price' => $this->moneyValue($raw['retail_price'] ?? $raw['price'] ?? $raw['srp'] ?? $raw['unit_price'] ?? null),
             'wholesale_price' => $this->moneyValue($raw['wholesale_price'] ?? $raw['wholesale'] ?? $raw['b2b_price'] ?? null),
-            'image_url' => $this->text($raw['image_url'] ?? $raw['image'] ?? $raw['imageUrl'] ?? $raw['img'] ?? $raw['thumbnail'] ?? $raw['photo'] ?? $raw['photo_url'] ?? ''),
+            'image_url' => $imageUrl,
+            'image_urls' => $imageUrls,
+            'source_url' => $this->text($raw['source_url'] ?? $raw['url'] ?? ''),
             'status' => $status,
             'raw_index' => $index,
         ];

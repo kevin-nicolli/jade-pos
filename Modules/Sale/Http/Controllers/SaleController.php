@@ -2,19 +2,24 @@
 
 namespace Modules\Sale\Http\Controllers;
 
+use App\Models\EJournalLog;
 use App\Services\BirInvoiceNumberService;
+use App\Services\BirZReadingService;
 use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\SaleCheckoutService;
 use App\Services\Pos\SalePaymentService;
 use App\Services\Sales\SaleChannelService;
 use App\Services\Pos\UnitConversionService;
 use Gloudemans\Shoppingcart\Facades\Cart;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\People\Entities\Customer;
 use Modules\Product\Entities\Product;
+use Modules\Quotation\Entities\Quotation;
 use Modules\Sale\DataTables\SalesDataTable;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SaleDetails;
@@ -33,9 +38,30 @@ class SaleController extends Controller
 
     public function store(StoreSaleRequest $request)
     {
-        DB::transaction(function () use ($request) {
+        $validatedTender = $request->validate([
+            'payment_channel' => ['nullable', 'string', Rule::in(BirZReadingService::CHANNELS)],
+            'payment_reference_no' => ['nullable', 'string', 'max:64'],
+        ]);
+        $paymentChannel = app(BirZReadingService::class)->normalizeChannel(
+            $validatedTender['payment_channel'] ?? null,
+            (string) $request->payment_method
+        );
+        $paymentReferenceNo = trim((string) ($validatedTender['payment_reference_no'] ?? ''));
+        $paymentReferenceNo = $paymentReferenceNo !== '' ? $paymentReferenceNo : null;
+
+        DB::transaction(function () use ($request, $paymentChannel, $paymentReferenceNo) {
             $payments = app(SalePaymentService::class);
             $checkout = app(SaleCheckoutService::class);
+            $quotation = null;
+            if ($request->filled('quotation_id')) {
+                $quotation = Quotation::whereKey((int) $request->input('quotation_id'))->lockForUpdate()->first();
+                if (!$quotation || $quotation->isConverted() || Sale::where('quotation_id', $quotation->id)->exists()) {
+                    throw ValidationException::withMessages([
+                        'quotation_id' => 'This quotation has already been converted to a sale.',
+                    ]);
+                }
+            }
+
             $bir = $checkout->calculateSaleBir('sale', $checkout->birContext($request));
             $shippingCents = (int) round(((float) ($request->shipping_amount)) * 100, 0, PHP_ROUND_HALF_UP);
             $totals = $payments->totals($request->total_amount, $request->paid_amount);
@@ -48,9 +74,14 @@ class SaleController extends Controller
             $customer = $request->customer_id
                 ? $request->modelOrFail('customer_id', Customer::class)
                 : null;
-            $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
+            $channel = app(SaleChannelService::class)->resolve(
+                $request->input('sale_channel') ?: $quotation?->saleChannel()->value,
+                $customer
+            );
 
             $sale = Sale::create(array_merge([
+                'quotation_id' => $quotation?->id,
+                'quotation_reference' => $quotation?->reference,
                 'sale_channel' => $channel->value,
                 'date' => $request->date,
                 'customer_id' => $request->customer_id,
@@ -65,6 +96,8 @@ class SaleController extends Controller
                 'status' => $request->status,
                 'payment_status' => $totals['status'],
                 'payment_method' => $request->payment_method,
+                'payment_channel' => $paymentChannel,
+                'payment_reference_no' => $paymentReferenceNo,
                 'note' => $request->note,
                 'tax_amount' => (int) round(((float) (Cart::instance('sale')->tax())) * 100, 0, PHP_ROUND_HALF_UP),
                 'discount_amount' => (int) round(((float) (Cart::instance('sale')->discount())) * 100, 0, PHP_ROUND_HALF_UP),
@@ -72,6 +105,13 @@ class SaleController extends Controller
             ], $bir['attributes']));
 
             app(BirInvoiceNumberService::class)->assignForSale($sale);
+
+            if ($quotation) {
+                $quotation->forceFill([
+                    'status' => 'Converted',
+                    'updated_by' => auth()->id(),
+                ])->save();
+            }
 
             $details = $checkout->createDetails($sale, 'sale');
             if (in_array($request->status, ['Shipped', 'Completed'], true)) {
@@ -251,6 +291,75 @@ class SaleController extends Controller
         abort_if(Gate::denies('show_sales'), 403);
         $customer = $sale->customer_id ? Customer::findOrFail($sale->customer_id)->customer_name : null;
         return view('sale::show', compact('sale', 'customer'));
+    }
+
+    public function receipt(Request $request, Sale $sale)
+    {
+        abort_if(Gate::denies('show_sales') && Gate::denies('access_sales'), 403);
+
+        $width = (int) $request->query('width', 58) === 80 ? 80 : 58;
+        $markReprint = $request->boolean('mark_reprint');
+
+        if ($markReprint && trim((string) $sale->invoice_number) !== '') {
+            DB::transaction(function () use ($sale, $width) {
+                $locked = Sale::whereKey($sale->getKey())->lockForUpdate()->firstOrFail();
+                if (trim((string) $locked->invoice_number) === '') {
+                    return;
+                }
+
+                $newCount = (int) $locked->getRawOriginal('reprint_count') + 1;
+                DB::table('sales')->where('id', $locked->id)->update(['reprint_count' => $newCount]);
+
+                EJournalLog::create([
+                    'terminal_id' => $locked->terminal_id,
+                    'event_type' => 'reprint',
+                    'reference_type' => Sale::class,
+                    'reference_id' => $locked->id,
+                    'payload_json' => [
+                        'sale_id' => $locked->id,
+                        'reference' => $locked->reference,
+                        'invoice_number' => $locked->invoice_number,
+                        'reprint_count' => $newCount,
+                        'width' => $width,
+                    ],
+                    'user_id' => auth()->id() ?? $locked->created_by,
+                ]);
+            });
+        }
+
+        $sale->refresh()->load(['saleDetails.product', 'salePayments', 'user', 'terminal']);
+
+        $settings = settings();
+        $terminal = $sale->terminal;
+        $value = static function (string $field, string $default = '') use ($terminal, $settings): string {
+            $candidate = $terminal?->{$field};
+            if ($candidate === null || trim((string) $candidate) === '') {
+                $candidate = $settings->{$field} ?? null;
+            }
+
+            $candidate = trim((string) $candidate);
+
+            return $candidate !== '' ? $candidate : $default;
+        };
+
+        $issued = $terminal?->ptu_issued_at ?? $settings->ptu_issued_at ?? null;
+        $storeMeta = [
+            'company_name' => $value('company_name', 'jade STORE'),
+            'branch_address' => $value('branch_address') ?: trim((string) ($settings->company_address ?? '')),
+            'tin' => $value('tin'),
+            'tax_type' => strtolower($value('tax_type', 'vat')),
+            'min' => $value('min'),
+            'serial_number' => $value('serial_number'),
+            'ptu_ac_number' => $value('ptu_ac_number'),
+            'ptu_issued_at' => $issued ? \Carbon\Carbon::parse($issued)->format('Y-m-d') : '',
+            'terminal_code' => $value('terminal_code'),
+        ];
+
+        return view('sales.receipt', [
+            'sale' => $sale,
+            'width' => $width,
+            'storeMeta' => $storeMeta,
+        ]);
     }
 
     public function edit(Sale $sale)

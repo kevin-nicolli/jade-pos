@@ -28,6 +28,9 @@ class SyncSaleRequest extends FormRequest
             'customer_id' => ['nullable', 'integer'],
             'tax_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
             'discount_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'discount_type' => ['nullable', 'string', Rule::in(['none', 'sc', 'pwd', 'sc_pwd', 'senior'])],
+            'beneficiary_name' => ['nullable', 'string', 'max:255'],
+            'beneficiary_id_no' => ['nullable', 'string', 'max:64'],
             'shipping_amount' => ['nullable', 'numeric', 'min:0'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
@@ -88,6 +91,16 @@ class SyncSaleRequest extends FormRequest
                     if ($type === 'percentage' && is_numeric($discount) && (float) $discount > 100) {
                         $validator->errors()->add("items.$index.discount", 'The discount percentage must not be greater than 100.');
                     }
+                }
+            }
+
+            $discountType = strtolower(trim((string) $this->input('discount_type', 'none')));
+            if (in_array($discountType, ['sc', 'pwd', 'sc_pwd', 'senior'], true)) {
+                if (trim((string) $this->input('beneficiary_name', '')) === '') {
+                    $validator->errors()->add('beneficiary_name', 'The beneficiary name is required for a Senior or PWD discount.');
+                }
+                if (trim((string) $this->input('beneficiary_id_no', '')) === '') {
+                    $validator->errors()->add('beneficiary_id_no', 'The beneficiary ID number is required for a Senior or PWD discount.');
                 }
             }
         });

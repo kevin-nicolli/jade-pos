@@ -7,6 +7,7 @@ const SHEET_LABELS = {
     backup: 'Backup and data',
     queue: 'Sync queue',
     preferences: 'POS preferences',
+    shift: 'Shift close and cash count',
 };
 
 function getFocusable(panel) {

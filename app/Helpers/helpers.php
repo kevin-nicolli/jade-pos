@@ -30,8 +30,51 @@ if (!function_exists('settings')) {
     }
 }
 
+if (!function_exists('normalize_utf8_string')) {
+    function normalize_utf8_string(string $value): string
+    {
+        if (mb_check_encoding($value, 'UTF-8')) {
+            return $value;
+        }
+
+        // Legacy rows may contain Windows-1252 bytes such as 0xA9 for ©.
+        $converted = @mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+
+        return is_string($converted) && mb_check_encoding($converted, 'UTF-8')
+            ? $converted
+            : mb_convert_encoding($value, 'UTF-8', 'UTF-8');
+    }
+}
+
+if (!function_exists('normalize_utf8_value')) {
+    function normalize_utf8_value(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $normalized = [];
+            foreach ($value as $key => $item) {
+                $normalizedKey = is_string($key) ? normalize_utf8_string($key) : $key;
+                $normalized[$normalizedKey] = normalize_utf8_value($item);
+            }
+
+            return $normalized;
+        }
+
+        if (is_object($value)) {
+            $normalized = new \stdClass();
+            foreach (get_object_vars($value) as $key => $item) {
+                $normalizedKey = is_string($key) ? normalize_utf8_string($key) : $key;
+                $normalized->{$normalizedKey} = normalize_utf8_value($item);
+            }
+
+            return $normalized;
+        }
+
+        return is_string($value) ? normalize_utf8_string($value) : $value;
+    }
+}
+
 if (!function_exists('brand_logo_url')) {
-    function brand_logo_url(?string $path = null): ?string {
+    function brand_logo_url(?string $path = null, bool $absolute = true): ?string {
         if ($path === null) {
             try {
                 $path = settings()->site_logo;
@@ -49,7 +92,12 @@ if (!function_exists('brand_logo_url')) {
             return $path;
         }
 
-        return asset('storage/' . ltrim($path, '/'));
+        $url = asset('storage/' . ltrim($path, '/'));
+        if ($absolute) {
+            return $url;
+        }
+
+        return parse_url($url, PHP_URL_PATH) ?: '/storage/' . ltrim($path, '/');
     }
 }
 

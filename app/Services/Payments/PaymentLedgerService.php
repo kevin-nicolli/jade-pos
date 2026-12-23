@@ -11,22 +11,13 @@ class PaymentLedgerService
     public function store(string $parentClass, int $parentId, string $paymentClass, array $attributes, string $foreignKey, string $amountField = 'amount'): Model
     {
         return DB::transaction(function () use ($parentClass, $parentId, $paymentClass, $attributes, $foreignKey, $amountField) {
-            $parent = $parentClass::whereKey($parentId)->lockForUpdate()->firstOrFail();
-            $amountCents = $this->toCents($attributes[$amountField]);
-
-            if ($amountCents <= 0) {
-                throw ValidationException::withMessages([$amountField => 'The amount must be greater than zero.']);
-            }
-
+            $parent = $this->lockParent($parentClass, $parentId);
+            $amountCents = $this->positiveCents($attributes[$amountField], $amountField);
             $totalCents = $this->rawTotalCents($parent);
             $paidCents = $this->activePaymentCents((new $paymentClass)->getTable(), $foreignKey, (int) $parent->getKey());
             $newPaidCents = $paidCents + $amountCents;
 
-            if ($newPaidCents > $totalCents) {
-                throw ValidationException::withMessages([
-                    $amountField => 'The amount must not be greater than the remaining balance of ' . number_format(max(0, $totalCents - $paidCents) / 100, 2, '.', ''),
-                ]);
-            }
+            $this->assertWithinTotal($newPaidCents, $totalCents, $paidCents, $amountField);
 
             $attributes[$foreignKey] = $parent->getKey();
             $attributes[$amountField] = $amountCents / 100;
@@ -41,32 +32,16 @@ class PaymentLedgerService
     public function update(string $parentClass, Model $payment, int $parentId, array $attributes, string $foreignKey, string $amountField = 'amount'): Model
     {
         return DB::transaction(function () use ($parentClass, $payment, $parentId, $attributes, $foreignKey, $amountField) {
-            $parent = $parentClass::whereKey($parentId)->lockForUpdate()->firstOrFail();
-            $payment = $payment->newQuery()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
-
-            if ((int) $payment->getAttribute($foreignKey) !== $parentId) {
-                throw ValidationException::withMessages([
-                    $foreignKey => 'The selected parent record does not match this payment.',
-                ]);
-            }
-
-            $amountCents = $this->toCents($attributes[$amountField]);
-
-            if ($amountCents <= 0) {
-                throw ValidationException::withMessages([$amountField => 'The amount must be greater than zero.']);
-            }
-
+            $parent = $this->lockParent($parentClass, $parentId);
+            $payment = $this->lockPaymentForParent($payment, $parentId, $foreignKey);
+            $amountCents = $this->positiveCents($attributes[$amountField], $amountField);
             $oldCents = (int) $payment->getRawOriginal($amountField);
             $totalCents = $this->rawTotalCents($parent);
             $paidCents = $this->activePaymentCents($payment->getTable(), $foreignKey, $parentId);
             $basePaidCents = max(0, $paidCents - $oldCents);
             $newPaidCents = $basePaidCents + $amountCents;
 
-            if ($newPaidCents > $totalCents) {
-                throw ValidationException::withMessages([
-                    $amountField => 'The amount must not be greater than the remaining balance of ' . number_format(max(0, $totalCents - $basePaidCents) / 100, 2, '.', ''),
-                ]);
-            }
+            $this->assertWithinTotal($newPaidCents, $totalCents, $basePaidCents, $amountField);
 
             $attributes[$foreignKey] = $parentId;
             $attributes[$amountField] = $amountCents / 100;
@@ -82,15 +57,8 @@ class PaymentLedgerService
     {
         DB::transaction(function () use ($parentClass, $payment, $foreignKey, $amountField) {
             $parentId = (int) $payment->getAttribute($foreignKey);
-            $parent = $parentClass::whereKey($parentId)->lockForUpdate()->firstOrFail();
-            $payment = $payment->newQuery()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
-
-            if ((int) $payment->getAttribute($foreignKey) !== $parentId) {
-                throw ValidationException::withMessages([
-                    $foreignKey => 'The selected parent record does not match this payment.',
-                ]);
-            }
-
+            $parent = $this->lockParent($parentClass, $parentId);
+            $payment = $this->lockPaymentForParent($payment, $parentId, $foreignKey);
             $oldCents = (int) $payment->getRawOriginal($amountField);
             $totalCents = $this->rawTotalCents($parent);
             $paidCents = $this->activePaymentCents($payment->getTable(), $foreignKey, $parentId);
@@ -145,6 +113,44 @@ class PaymentLedgerService
                 ]);
             }
         });
+    }
+
+    private function lockParent(string $parentClass, int $parentId): Model
+    {
+        return $parentClass::whereKey($parentId)->lockForUpdate()->firstOrFail();
+    }
+
+    private function lockPaymentForParent(Model $payment, int $parentId, string $foreignKey): Model
+    {
+        $lockedPayment = $payment->newQuery()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+
+        if ((int) $lockedPayment->getAttribute($foreignKey) !== $parentId) {
+            throw ValidationException::withMessages([
+                $foreignKey => 'The selected parent record does not match this payment.',
+            ]);
+        }
+
+        return $lockedPayment;
+    }
+
+    private function positiveCents(float|int|string|null $value, string $field): int
+    {
+        $cents = $this->toCents($value);
+
+        if ($cents <= 0) {
+            throw ValidationException::withMessages([$field => 'The amount must be greater than zero.']);
+        }
+
+        return $cents;
+    }
+
+    private function assertWithinTotal(int $newPaidCents, int $totalCents, int $basePaidCents, string $field): void
+    {
+        if ($newPaidCents > $totalCents) {
+            throw ValidationException::withMessages([
+                $field => 'The amount must not be greater than the remaining balance of ' . number_format(max(0, $totalCents - $basePaidCents) / 100, 2, '.', ''),
+            ]);
+        }
     }
 
     private function rawTotalCents(Model $parent): int

@@ -38,6 +38,11 @@ class ProductResource extends JsonApiResource
             'product_stock_alert' => $this->product_stock_alert !== null ? (int) $this->product_stock_alert : null,
             'product_order_tax' => $this->product_order_tax !== null ? (float) $this->product_order_tax : null,
             'product_tax_type' => $this->product_tax_type,
+            'tax_class' => $this->tax_class ?: 'vatable',
+            'is_basic_necessity' => (bool) ($this->is_basic_necessity ?? false),
+            'is_20pct_sc_pwd_eligible' => array_key_exists('is_20pct_sc_pwd_eligible', $this->getAttributes())
+                ? (bool) $this->is_20pct_sc_pwd_eligible
+                : ! (bool) ($this->is_basic_necessity ?? false),
             'product_note' => $this->product_note,
             'product_image' => $this->getFirstMediaUrl('images', 'thumb') ?: '/images/fallback_product_image.png',
             'product_units' => $this->relationLoaded('productUnits')

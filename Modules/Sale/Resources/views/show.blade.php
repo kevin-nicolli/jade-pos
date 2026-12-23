@@ -24,6 +24,18 @@
     $payKey = strtolower($doc->payment_status ?? '');
     $payTone = in_array($payKey, ['paid', 'completed']) ? 'emerald' : (in_array($payKey, ['partial', 'pending', 'due']) ? 'amber' : 'red');
 @endphp
+@php
+    $discountTypeKey = strtolower(trim((string) ($sale->discount_type ?? '')));
+    $isScPwd = in_array($discountTypeKey, ['sc', 'pwd', 'sc_pwd', 'senior'], true)
+        || trim((string) $sale->beneficiary_name) !== ''
+        || trim((string) $sale->beneficiary_id_no) !== '';
+    $showBirBreakdown = $isScPwd
+        || (float) $sale->vatable_sales > 0
+        || (float) $sale->vat_exempt_sales > 0
+        || (float) $sale->zero_rated_sales > 0
+        || (float) $sale->vat_amount > 0;
+    $grossSales = (float) $sale->total_amount + ($isScPwd ? (float) $sale->discount_amount : 0.0);
+@endphp
     <div class="space-y-5">
     <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5 d-print-none">
         <div class="min-w-0">
@@ -40,6 +52,7 @@
 @can('access_reports')
 <a href="{{ route('audit-history.index', ['record_type' => $sale::class, 'record_id' => $sale->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
 @endcan
+<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.receipt', $sale->id) }}"><i class="bi bi-receipt"></i> Print Receipt</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-printer"></i> Print</a>
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-download"></i> Save PDF</a>
 @can('edit_sales')<a href="{{ route('sales.edit', $sale->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
@@ -71,6 +84,9 @@
             <x-ui.card title="Invoice Info">
                 <dl class="space-y-2 text-sm">
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Invoice</dt><dd class="font-semibold text-stone-900">INV/{{ $sale->reference }}</dd></div>
+                    @if($sale->quotation_reference)
+                        <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Quotation</dt><dd class="font-semibold text-stone-900">{{ $sale->quotation_reference }}</dd></div>
+                    @endif
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Date</dt><dd class="font-medium text-stone-900 tabular-nums">{{ \Carbon\Carbon::parse($sale->date)->format('d M, Y') }}</dd></div>
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Status</dt><dd><x-ui.badge variant="{{ $statusTone }}">{{ $sale->status }}</x-ui.badge></dd></div>
                     <div class="flex items-center justify-between gap-2"><dt class="text-stone-500">Payment</dt><dd><x-ui.badge variant="{{ $payTone }}">{{ $sale->payment_status }}</x-ui.badge></dd></div>
@@ -136,16 +152,43 @@
                 @endforeach
             </div>
         </x-ui.card>
+        @if($isScPwd || $showBirBreakdown)
+        <div class="grid gap-4 {{ $isScPwd && $showBirBreakdown ? 'md:grid-cols-2' : '' }}">
+            @if($isScPwd)
+            <x-ui.card title="SC/PWD Beneficiary">
+                <div class="space-y-2 text-sm text-stone-700">
+                    <div>Name: <strong class="text-stone-900">{{ $sale->beneficiary_name ?: '-' }}</strong></div>
+                    <div>OSCA/PWD ID: <strong class="text-stone-900">{{ $sale->beneficiary_id_no ?: '-' }}</strong></div>
+                    <div class="pt-2 text-stone-500">Signature: ____________________</div>
+                </div>
+            </x-ui.card>
+            @endif
+            @if($showBirBreakdown)
+            <x-ui.card title="BIR VAT Breakdown">
+                <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">VATable Sales</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->vatable_sales) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">VAT-Exempt Sales</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->vat_exempt_sales) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">Zero-Rated Sales</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->zero_rated_sales) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">VAT Amount (12%)</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->vat_amount) }}</dd></div>
+                </dl>
+            </x-ui.card>
+            @endif
+        </div>
+        @endif
         <div class="flex justify-end">
             <x-ui.card class="w-full sm:w-96" title="Summary">
                 @php $change = $sale->paid_amount - $sale->total_amount; @endphp
                 <dl class="space-y-2 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-stone-500">Discount</dt><dd class="font-medium tabular-nums">{{ format_currency($total_product_discount_amount) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-stone-500">VAT ({{ config('cart.product_tax') }}%)</dt><dd class="font-medium tabular-nums">{{ format_currency($total_product_tax_amount) }}</dd></div>
-                    @if(settings()->enable_order_discount)
+                    @if($isScPwd)
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">Gross Sales</dt><dd class="font-medium tabular-nums">{{ format_currency($grossSales) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-stone-500">SC/PWD Discount</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->discount_amount) }}</dd></div>
+                    @endif
+                    @if(!$isScPwd && settings()->enable_order_discount)
                     <div class="flex justify-between gap-3"><dt class="text-stone-500">Checkout Discount ({{ $sale->discount_percentage }}%)</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->discount_amount) }}</dd></div>
                     @endif
-                    @if(settings()->enable_order_tax)
+                    @if(!$isScPwd && settings()->enable_order_tax)
                     <div class="flex justify-between gap-3"><dt class="text-stone-500">Checkout VAT ({{ $sale->tax_percentage }}%)</dt><dd class="font-medium tabular-nums">{{ format_currency($sale->tax_amount) }}</dd></div>
                     @endif
                     @if(settings()->enable_shipping)

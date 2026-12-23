@@ -637,6 +637,61 @@ test('B2B toggle applies wholesale pricing to cart, checkout total, payload and 
     expect(syncedTotal).toBe(12);
 });
 
+test('Senior and PWD discount templates apply BIR discount and sync beneficiary details', async ({ page }) => {
+    await login(page);
+    await openPos(page);
+
+    await scanProduct(page, 'DEMO-004');
+    await expect(page.locator('[data-testid="cart-line"]')).toHaveCount(1);
+    await page.click('[data-testid="open-checkout"]');
+    await expect(page.locator('[data-testid="checkout-total"]')).toHaveText('₱15.00');
+
+    await page.click('[data-testid="discount-template-senior"]');
+    await expect(page.locator('[data-testid="statutory-discount-panel"]')).toBeVisible();
+    await expect(page.locator('[data-testid="statutory-discount-note"]')).toContainText('Senior');
+    await expect(page.locator('[data-testid="checkout-total"]')).toHaveText('₱10.71');
+    await expect(page.locator('[data-testid="checkout-discount"]')).toHaveText('-₱4.29');
+
+    await page.click('[data-testid="discount-template-pwd"]');
+    await expect(page.locator('[data-testid="statutory-discount-note"]')).toContainText('PWD');
+    await expect(page.locator('[data-testid="checkout-total"]')).toHaveText('₱10.71');
+    await page.click('[data-testid="discount-template-senior"]');
+    await expect(page.locator('[data-testid="statutory-discount-note"]')).toContainText('Senior');
+
+    await page.click('[data-testid="quick-bill-exact"]');
+    await page.click('[data-testid="complete-sale"]');
+    await expect(page.locator('[data-testid="beneficiary-error"]')).toBeVisible();
+    await page.fill('[data-testid="beneficiary-name"]', 'Maria Santos');
+    await page.fill('[data-testid="beneficiary-id"]', 'SC-123456');
+    await expect(page.locator('[data-testid="beneficiary-error"]')).toHaveCount(0);
+
+    const requestPromise = page.waitForRequest((req) => req.url().includes('/api/v1/sync/sales') && req.method() === 'POST');
+    await page.click('[data-testid="complete-sale"]');
+    const request = await requestPromise;
+    const payload = request.postDataJSON();
+    expect(payload.discount_type).toBe('sc');
+    expect(payload.beneficiary_name).toBe('Maria Santos');
+    expect(payload.beneficiary_id_no).toBe('SC-123456');
+    expect(payload.discount_percentage).toBe(0);
+    expect(payload.tax_percentage).toBe(0);
+    expect(payload.paid_amount).toBe(10.71);
+
+    await expect(page.locator('[data-testid="sheet-receipt"]')).toBeVisible();
+    await expect(page.locator('[data-testid="receipt-total"]')).toHaveText('₱10.71');
+    await expect(page.locator('[data-testid="receipt-discount"]')).toHaveText('-₱4.29');
+    await expect(page.locator('[data-testid="receipt-beneficiary-name"]')).toHaveText('Maria Santos');
+    await expect(page.locator('[data-testid="receipt-beneficiary-id"]')).toHaveText('SC-123456');
+
+    await page.waitForFunction(async () => {
+        const sales = await window.__JADE_POS__.getSales();
+        return sales.length === 1 && sales[0].sync_status === 'synced';
+    }, null, { timeout: 30000 });
+    const synced = await page.evaluate(async () => (await window.__JADE_POS__.getSales())[0]);
+    expect(synced.discount_type).toBe('sc');
+    expect(synced.total).toBe(10.71);
+    expect(synced.vat_exempt_sales).toBe(13.39);
+});
+
 test('Needs Review queue entries can be retried or dismissed and update the badge', async ({ page }) => {
     await login(page);
     await openPos(page);
@@ -857,6 +912,61 @@ test('mobile header gives tabs, mode toggle and sync badge room at 360px', async
     expect(header.small).toEqual([]);
 });
 
+test('POS shift cash count generates X and Z readings from the POS', async ({ page }) => {
+    await login(page);
+    await openPos(page);
+    await page.setViewportSize({ width: 360, height: 640 });
+
+    await page.click('[data-testid="open-shift"]');
+    await expect(page.locator('[data-testid="sheet-shift"]')).toBeVisible();
+    await expect(page.locator('[data-testid="shift-expected-cash"]')).toHaveText('₱0.00');
+    await expect(page.locator('[data-testid="shift-expected-ewallet"]')).toHaveText('₱0.00');
+    const sheetText = await page.locator('[data-testid="sheet-shift"]').innerText();
+    const nextCounter = Number((sheetText.match(/Next Z #(\d+)/) || [])[1] || 1);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // Count 2 x ₱100 + 1 x ₱20 + 1 x ₱5 = ₱225.00.
+    await page.fill('[data-testid="shift-count-100"]', '2');
+    await page.fill('[data-testid="shift-count-20"]', '1');
+    await page.fill('[data-testid="shift-count-5"]', '1');
+    await page.fill('[data-testid="shift-ewallet"]', '0');
+    await expect(page.locator('[data-testid="shift-cash-counted"]')).toHaveText('₱225.00');
+    await expect(page.locator('[data-testid="shift-cash-variance"]')).toHaveText('+₱225.00');
+
+    await page.click('[data-testid="shift-generate-x"]');
+    await expect(page.locator('[data-testid="shift-reading-card"]')).toBeVisible();
+    await expect(page.locator('[data-testid="shift-reading-type"]')).toHaveText('X-READING');
+    await expect(page.locator('[data-testid="shift-reading-actual-cash"]')).toHaveText('₱225.00');
+    await expect(page.locator('[data-testid="shift-reading-cash-variance"]')).toHaveText('+₱225.00');
+
+    await page.click('[data-testid="shift-new-count"]');
+    await expect(page.locator('[data-testid="shift-count-grid"]')).toBeVisible();
+    await page.fill('[data-testid="shift-count-100"]', '3');
+    await page.fill('[data-testid="shift-count-20"]', '1');
+    await page.fill('[data-testid="shift-count-5"]', '1');
+    await expect(page.locator('[data-testid="shift-cash-counted"]')).toHaveText('₱325.00');
+
+    await page.click('[data-testid="shift-close-z"]');
+    await expect(page.locator('[data-testid="shift-confirm-panel"]')).toBeVisible();
+    await expect(page.locator('[data-testid="shift-confirm-panel"]')).toContainText(`Z-Reading #${nextCounter}`);
+    await page.click('[data-testid="shift-confirm-z"]');
+
+    await expect(page.locator('[data-testid="shift-reading-card"]')).toBeVisible();
+    await expect(page.locator('[data-testid="shift-reading-type"]')).toHaveText(`Z-READING #${nextCounter}`);
+    await expect(page.locator('[data-testid="shift-reading-z-counter"]')).toHaveText(`#${nextCounter}`);
+    await expect(page.locator('[data-testid="shift-reading-actual-cash"]')).toHaveText('₱325.00');
+    await expect(page.locator('[data-testid="shift-print"]')).toBeVisible();
+    await page.click('[data-testid="shift-done"]');
+    await expect(page.locator('[data-testid="sheet-shift"]')).toHaveCount(0);
+
+    // Reopen to confirm the finalized Z-reading advanced the counter.
+    await page.click('[data-testid="open-shift"]');
+    await expect(page.locator('[data-testid="shift-count-grid"]')).toBeVisible();
+    await expect(page.locator('[data-testid="sheet-shift"]')).toContainText(`Next Z #${nextCounter + 1}`);
+});
+
 test('receipt void controls are hidden without delete_sales permission', async ({ page }) => {
     await login(page, 'pos.cashier@test.com');
     await openPos(page);
@@ -868,6 +978,7 @@ test('receipt void controls are hidden without delete_sales permission', async (
         .toHaveText('Void requires delete sales permission.');
     await expect(page.locator('[data-testid="receipt-void-section"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="receipt-void"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="receipt-void-open"]')).toHaveCount(0);
 
     const permissions = await page.evaluate(async () => {
         const res = await fetch('/app/pos/session', {
@@ -904,6 +1015,11 @@ test('receipt void restores stock once and skips double restore from a stale rec
         return sales.length === 1 && sales[0].sync_status === 'synced' && Boolean(sales[0].server_id);
     }, null, { timeout: 30000 });
     await expect(page.locator('[data-testid="receipt-sync-pill"]')).toContainText('Synced');
+
+    // The void form stays collapsed on a fresh receipt until the user opens it.
+    await expect(page.locator('[data-testid="receipt-void-section"]')).toHaveCount(0);
+    await page.click('[data-testid="receipt-void-open"]');
+    await expect(page.locator('[data-testid="receipt-void-section"]')).toBeVisible();
 
     const afterSale = await page.evaluate(async () => {
         const product = (await window.__JADE_POS__.getProducts()).find((p) => p.code === 'DEMO-004');
@@ -943,6 +1059,8 @@ test('receipt void restores stock once and skips double restore from a stale rec
 
     // Reopen the stale pre-void receipt. The second attempt must not restore stock again.
     await page.evaluate((sale) => window.__JADE_POS__.openReceiptSheet(sale), afterSale.sale);
+    await expect(page.locator('[data-testid="receipt-void-open"]')).toBeVisible();
+    await page.click('[data-testid="receipt-void-open"]');
     await expect(page.locator('[data-testid="receipt-void-section"]')).toBeVisible();
     await page.fill('[data-testid="receipt-void-reason"]', 'Second attempt');
     await page.click('[data-testid="receipt-void"]');
@@ -1045,4 +1163,65 @@ test('held-cart resume auto-parks the current cart with a pricing snapshot', asy
     });
     await expect(page.locator('[data-testid="cart-line"]')).toContainText('Instant Noodles');
     await expect(page.locator('[data-testid="line-total"]')).toHaveText('₱18.00');
+});
+
+test('Utang checkout links the selected customer and the sale appears on the Utang page', async ({ page }) => {
+    await login(page);
+    await openPos(page);
+    await page.waitForFunction(
+        () => window.__JADE_POS__?.state?.customers?.some((customer) => customer.customer_name === 'Aling Nena'),
+        null,
+        { timeout: 30000 },
+    );
+
+    await scanProduct(page, 'DEMO-004');
+    await expect(page.locator('[data-testid="cart-line"]')).toHaveCount(1);
+    await page.click('[data-testid="open-checkout"]');
+    await expect(page.locator('[data-testid="sheet-checkout"]')).toBeVisible();
+
+    await page.click('[data-testid="toggle-split"]');
+    await page.selectOption('[data-testid="split-method-0"]', 'Store Credit');
+    await page.click('[data-testid="quick-bill-exact"]');
+
+    await expect(page.locator('[data-testid="checkout-customer"]')).toBeVisible();
+    await expect(page.locator('[data-testid="checkout-customer-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="complete-sale"]')).toBeDisabled();
+
+    await page.click('[data-testid="checkout-customer-select"]');
+    await expect(page.locator('[data-testid="checkout-customer-picker"]')).toBeVisible();
+    await page.fill('[data-testid="checkout-customer-search"]', 'Nena');
+    const option = page.locator('[data-testid="checkout-customer-options"] [data-action="customer-select"]').filter({ hasText: 'Aling Nena' });
+    await expect(option).toBeVisible();
+    await option.click();
+
+    await expect(page.locator('[data-testid="checkout-customer-name"]')).toHaveText('Aling Nena');
+    await expect(page.locator('[data-testid="checkout-customer-error"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="complete-sale"]')).toBeEnabled();
+
+    const requestPromise = page.waitForRequest((req) => req.url().includes('/api/v1/sync/sales') && req.method() === 'POST');
+    await page.click('[data-testid="complete-sale"]');
+    const payload = (await requestPromise).postDataJSON();
+    expect(payload.customer_id).toBeGreaterThan(0);
+    expect(payload.payments).toEqual([{ method: 'Store Credit', amount: 15 }]);
+    expect(payload.paid_amount).toBe(0);
+
+    await expect(page.locator('[data-testid="sheet-receipt"]')).toBeVisible();
+    await expect(page.locator('[data-testid="receipt-customer"]')).toHaveText('Aling Nena');
+    await expect(page.locator('[data-testid="receipt-due"]')).toHaveText('₱15.00');
+
+    await page.waitForFunction(async () => {
+        const sales = await window.__JADE_POS__.getSales();
+        return sales.length === 1 && sales[0].sync_status === 'synced';
+    }, null, { timeout: 30000 });
+    const syncedSale = await page.evaluate(async () => (await window.__JADE_POS__.getSales())[0]);
+    expect(syncedSale.customer_name).toBe('Aling Nena');
+    expect(syncedSale.due).toBe(15);
+
+    const dbSales = queryDb().sales.filter((sale) => sale.client_uuid === syncedSale.client_uuid);
+    expect(dbSales).toHaveLength(1);
+
+    await page.goto(`/utang/${syncedSale.customer_id}`);
+    await expect(page.locator('body')).toContainText('Aling Nena');
+    await expect(page.locator('body')).toContainText('Utang sale');
+    await expect(page.locator('body')).toContainText('₱15.00');
 });

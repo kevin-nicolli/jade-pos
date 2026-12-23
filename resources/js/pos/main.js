@@ -1,9 +1,11 @@
 import { db, ensureTabs } from './db.js';
 import * as fmt from './format.js';
 import * as pricing from './pricing.js';
+import { cashCountCents, parseAmountToCents, SHIFT_DENOMINATIONS, varianceCents } from './shift.js';
 import { createApi } from './api.js';
 import { createSyncEngine } from './sync.js';
 import * as backup from './backup.js';
+import * as queue from './queue.js';
 import { createScanner } from './scanner.js';
 import { createSheetManager } from './ui/sheets.js';
 import {
@@ -43,6 +45,7 @@ function saveWakeLockPreference(value) {
 
 const state = {
     products: [],
+    customers: [],
     units: {},
     settings: null,
     currency: config.currency || { symbol: '₱', code: 'PHP', thousand_separator: ',', decimal_separator: '.' },
@@ -58,16 +61,27 @@ const state = {
     checkout: {
         taxPercentage: 0,
         discountPercentage: 0,
+        discountTemplate: null,
+        beneficiaryName: '',
+        beneficiaryId: '',
+        beneficiaryError: null,
         paidStr: '',
         reviewing: false,
         splitMode: false,
         payments: [],
         activePaymentIndex: 0,
+        customerId: null,
+        customerName: '',
+        customerQuery: '',
+        customerPickerOpen: false,
+        customerError: null,
     },
     checkoutGuardUntil: 0,
     receipt: null,
+    shift: null,
     canVoidSales: Boolean(config.canVoidSales),
     receiptVoidReason: '',
+    receiptVoidExpanded: false,
     receiptVoidError: null,
     importPreview: null,
     importError: null,
@@ -178,11 +192,20 @@ function resetCheckout() {
     state.checkout = {
         taxPercentage: defaultTaxRate(),
         discountPercentage: 0,
+        discountTemplate: null,
+        beneficiaryName: '',
+        beneficiaryId: '',
+        beneficiaryError: null,
         paidStr: '',
         reviewing: false,
         splitMode: false,
         payments: [],
         activePaymentIndex: 0,
+        customerId: null,
+        customerName: '',
+        customerQuery: '',
+        customerPickerOpen: false,
+        customerError: null,
     };
 }
 
@@ -210,6 +233,13 @@ function isCreditMethod(method) {
         ? config.defaults.credit_methods
         : ['Store Credit'];
     return creditMethods.includes(method);
+}
+
+async function refreshCustomersFromDb() {
+    const rows = await db.customers.toArray();
+    state.customers = rows
+        .filter((customer) => !customer.deleted_at)
+        .sort((a, b) => String(a.customer_name || '').localeCompare(String(b.customer_name || '')));
 }
 
 function toCents(value) {
@@ -459,6 +489,7 @@ function computeStockIssues(lines, products, tabs, activeTabId) {
 
 async function reloadLocal() {
     state.products = (await db.products.toArray()).sort((a, b) => a.name.localeCompare(b.name));
+    await refreshCustomersFromDb();
     const units = await db.units.toArray();
     state.units = Object.fromEntries(units.map((u) => [String(u.id), u]));
     const settingsRows = await db.settings.toArray();
@@ -517,6 +548,18 @@ function mountShell() {
     `;
 }
 
+function posLogoSrc(url) {
+    const value = String(url || '').trim();
+    if (!value) return '';
+    try {
+        const parsed = new URL(value, window.location.origin);
+        if (parsed.pathname.startsWith('/storage/')) return parsed.pathname;
+        return value;
+    } catch {
+        return value;
+    }
+}
+
 function renderHeader() {
     const el = document.getElementById('pos-header');
     if (!el) return;
@@ -552,13 +595,13 @@ function renderHeader() {
         ? `<button type="button" data-action="resume-held" data-testid="held-badge" class="pos-btn-secondary w-12 h-12 px-0 text-xs shrink-0 relative" aria-label="Resume latest held cart (${heldCarts.length} held)" title="Tap to resume latest held cart"><span aria-hidden="true">📌</span><span class="tabular-nums">${heldCarts.length}</span></button>`
         : '';
 
-    const companyLogo = state.settings?.company_logo || config.settings?.company_logo || '';
+    const companyLogo = posLogoSrc(state.settings?.company_logo || config.settings?.company_logo || '');
     const companyName = state.settings?.company_name || config.settings?.company_name || 'Jade POS';
     const brandHtml = `
         <div class="shrink-0 flex items-center gap-2 sm:gap-2.5" data-testid="pos-brand">
             <span class="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-testid="pos-brand-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 text-emerald-700" aria-hidden="true"><path d="M3.75 9 5.25 4.5h13.5L20.25 9M3.75 9h16.5M3.75 9a2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0M5.25 11.25V20.25h13.5v-9M9.75 20.25v-5.25h4.5v5.25" /></svg>
-                ${companyLogo ? `<img src="${fmt.escapeHtml(companyLogo)}" alt="${fmt.escapeHtml(companyName)} logo" data-testid="pos-brand-logo" class="relative h-full w-full bg-white object-contain p-0.5" onerror="this.style.display='none'" />` : ''}
+                ${companyLogo ? `<img src="${fmt.escapeHtml(companyLogo)}" alt="${fmt.escapeHtml(companyName)} logo" data-testid="pos-brand-logo" class="absolute inset-0 h-full w-full bg-white object-contain p-0.5" onerror="this.style.display='none'" />` : ''}
             </span>
             <span class="hidden md:block max-w-[150px] truncate text-xs font-bold text-stone-900" data-testid="pos-brand-name">${fmt.escapeHtml(companyName)}</span>
         </div>`;
@@ -706,6 +749,7 @@ function renderDock() {
             </button>
             <button type="button" data-action="scanner-toggle" data-testid="scanner-toggle" class="pos-btn-secondary w-12 px-0 text-lg" aria-label="Scanner">▣</button>
             <button type="button" data-action="open-misc" data-testid="open-misc" class="pos-btn-secondary w-12 px-0 text-lg" aria-label="Open price or misc item" title="Open price / misc item">🏷</button>
+            <button type="button" data-action="open-shift" data-testid="open-shift" class="pos-btn-secondary w-12 px-0 text-lg" aria-label="Shift cash count and readings" title="Shift / Cash count">💵</button>
             <button type="button" data-action="open-backup" data-testid="open-backup" class="pos-btn-secondary w-12 px-0 text-lg" aria-label="Backup and data">⇅</button>
             <button type="button" data-action="open-queue" data-testid="open-queue" class="pos-btn-secondary w-12 px-0 text-lg relative" aria-label="Sync queue">☁${queueCount ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center px-1 tabular-nums" data-testid="queue-count">${queueCount}</span>` : ''}</button>
         </div>
@@ -1475,6 +1519,449 @@ function preferencesSheetHtml() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Shift close / cash count sheet                                      */
+/* ------------------------------------------------------------------ */
+
+function resetShiftState() {
+    state.shift = {
+        stage: 'loading',
+        preview: null,
+        counts: {},
+        ewalletStr: '',
+        error: null,
+        confirmZ: false,
+        submitting: null,
+        reading: null,
+    };
+}
+
+function updateShiftSheet() {
+    if (state.shift && sheets.getActiveName() === 'shift') {
+        sheets.update(shiftSheetHtml());
+    }
+}
+
+function signedMoney(cents) {
+    const value = Math.round(Number(cents) || 0);
+    if (value > 0) return `+${money(value / 100)}`;
+    if (value < 0) return `-${money(Math.abs(value) / 100)}`;
+    return money(0);
+}
+
+async function requestShiftApi(url, { method = 'GET', body = null } = {}) {
+    if (!navigator.onLine) throw new Error('Shift readings need an online connection.');
+    const sessionPayload = await fetchSessionPayload();
+    if (!sessionPayload?.csrfToken) throw new Error('Session expired. Sign in again.');
+    const headers = {
+        Accept: 'application/json',
+        'X-CSRF-TOKEN': sessionPayload.csrfToken,
+    };
+    if (body !== null) headers['Content-Type'] = 'application/json';
+    let response;
+    try {
+        response = await fetch(url, {
+            method,
+            headers,
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: body !== null ? JSON.stringify(body) : undefined,
+        });
+    } catch {
+        throw new Error('Could not reach the server. Check the connection and try again.');
+    }
+    let json = null;
+    try {
+        json = await response.json();
+    } catch {
+        json = null;
+    }
+    if (!response.ok) {
+        if (response.status === 401 || response.status === 419) {
+            throw new Error('Session expired. Sign in again.');
+        }
+        const detail = json?.errors
+            ? Object.values(json.errors).flat().join(' ')
+            : (json?.message || `Request failed (${response.status})`);
+        throw new Error(detail);
+    }
+    return json || {};
+}
+
+function shiftComputed() {
+    const shift = state.shift;
+    const preview = shift?.preview || null;
+    const reading = preview?.reading || shift?.reading?.reading || {};
+    const expectedCash = Number(reading.expected_cash || 0);
+    const expectedEwallet = Number(reading.ewallet_expected_total || 0);
+    const cashCents = cashCountCents(shift?.counts || {});
+    const ewalletRawCents = parseAmountToCents(shift?.ewalletStr ?? '');
+    const ewalletCents = Number.isFinite(ewalletRawCents) ? ewalletRawCents : 0;
+    return {
+        expectedCash,
+        expectedEwallet,
+        cashCents,
+        ewalletCents,
+        ewalletInvalid: !Number.isFinite(ewalletRawCents),
+        cashVariance: varianceCents(cashCents, expectedCash),
+        ewalletVariance: varianceCents(ewalletCents, expectedEwallet),
+    };
+}
+
+function validateShiftInput() {
+    const shift = state.shift;
+    if (!shift) return { ok: false, error: 'Shift is not ready.' };
+    const badCount = Object.values(shift.counts || {}).some((raw) => {
+        const value = String(raw ?? '').trim();
+        return value !== '' && !/^\d+$/.test(value);
+    });
+    if (badCount) return { ok: false, error: 'Enter whole bill and coin counts.' };
+    const computed = shiftComputed();
+    if (computed.ewalletInvalid) return { ok: false, error: 'Enter a valid e-wallet amount (0 or more).' };
+    return { ok: true, ...computed };
+}
+
+function updateShiftLive() {
+    const shift = state.shift;
+    if (!shift) return;
+    const computed = shiftComputed();
+    const setText = (testid, text) => {
+        const el = document.querySelector(`[data-testid="${testid}"]`);
+        if (el) el.textContent = text;
+    };
+    setText('shift-cash-counted', money(computed.cashCents / 100));
+    setText('shift-cash-variance', signedMoney(computed.cashVariance));
+    setText('shift-ewallet-variance', signedMoney(computed.ewalletVariance));
+}
+
+async function loadShiftPreview() {
+    const shift = state.shift;
+    if (!shift) return;
+    shift.stage = 'loading';
+    shift.error = null;
+    shift.preview = null;
+    shift.confirmZ = false;
+    updateShiftSheet();
+
+    if (!navigator.onLine) {
+        shift.stage = 'error';
+        shift.error = 'Shift readings need an online connection.';
+        updateShiftSheet();
+        return;
+    }
+
+    try {
+        await sync.refreshQueueCount();
+        if ((sync.getState().queueCount || 0) > 0) {
+            await sync.runSync();
+            await sync.refreshQueueCount();
+        }
+        const pending = sync.getState().queueCount || 0;
+        if (pending > 0) {
+            shift.stage = 'error';
+            shift.error = `Sync ${pending} pending sale${pending === 1 ? '' : 's'} before generating a reading.`;
+            updateShiftSheet();
+            return;
+        }
+        const data = await requestShiftApi(config.shift?.previewUrl || '/app/pos/shift/preview');
+        shift.preview = data;
+        shift.counts = {};
+        shift.ewalletStr = '';
+        shift.stage = 'count';
+        updateShiftSheet();
+    } catch (err) {
+        shift.stage = 'error';
+        shift.error = err?.message || 'Could not load shift totals.';
+        updateShiftSheet();
+    }
+}
+
+async function openShiftSheet() {
+    resetShiftState();
+    openSheet({ name: 'shift', html: shiftSheetHtml() });
+    await loadShiftPreview();
+}
+
+async function shiftNewCount() {
+    if (!state.shift) return;
+    state.shift.stage = 'loading';
+    state.shift.error = null;
+    state.shift.reading = null;
+    state.shift.confirmZ = false;
+    state.shift.counts = {};
+    state.shift.ewalletStr = '';
+    state.shift.preview = null;
+    updateShiftSheet();
+    await loadShiftPreview();
+}
+
+function requestShiftCloseConfirm() {
+    const shift = state.shift;
+    if (!shift || shift.submitting) return;
+    const checked = validateShiftInput();
+    if (!checked.ok) {
+        shift.error = checked.error;
+        updateShiftSheet();
+        showToast(checked.error, 'error');
+        return;
+    }
+    shift.error = null;
+    shift.confirmZ = true;
+    updateShiftSheet();
+}
+
+async function submitShiftReading(type) {
+    const shift = state.shift;
+    if (!shift || shift.submitting) return;
+    const checked = validateShiftInput();
+    if (!checked.ok) {
+        shift.error = checked.error;
+        updateShiftSheet();
+        showToast(checked.error, 'error');
+        return;
+    }
+    shift.error = null;
+    shift.submitting = type;
+    updateShiftSheet();
+    try {
+        const url = type === 'z'
+            ? (config.shift?.closeUrl || '/app/pos/shift/close')
+            : (config.shift?.xReadingUrl || '/app/pos/shift/x-reading');
+        const json = await requestShiftApi(url, {
+            method: 'POST',
+            body: {
+                actual_cash: fromCents(checked.cashCents),
+                actual_ewallet: fromCents(checked.ewalletCents),
+            },
+        });
+        if (state.shift !== shift) return;
+        shift.reading = json;
+        shift.stage = 'reading';
+        shift.confirmZ = false;
+        showToast(type === 'z'
+            ? `Shift closed. Z-Reading #${json.z_counter} saved.`
+            : 'X-Reading generated.');
+    } catch (err) {
+        if (state.shift !== shift) return;
+        shift.error = err?.message || 'Could not generate reading.';
+        shift.confirmZ = false;
+        showToast(shift.error, 'error');
+    } finally {
+        shift.submitting = null;
+        if (state.shift === shift) updateShiftSheet();
+    }
+}
+
+function shiftSheetHtml() {
+    const shift = state.shift;
+    if (!shift) return '';
+
+    const header = (title, subtitle) => `
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="min-w-0">
+                <div class="text-base font-bold">${title}</div>
+                <div class="text-[11px] text-stone-500 truncate">${fmt.escapeHtml(subtitle)}</div>
+            </div>
+            <button type="button" data-action="sheet-close" data-testid="shift-close" class="pos-btn-ghost w-12 px-0 text-xl shrink-0" aria-label="Close">✕</button>
+        </div>
+    `;
+
+    if (shift.stage === 'loading') {
+        return `${header('Shift / Cash Count', 'Loading shift totals…')}
+            <div class="py-8 text-center text-sm text-stone-500" data-testid="shift-loading"><span class="pos-spinner" aria-hidden="true"></span>Loading shift totals…</div>`;
+    }
+
+    if (shift.stage === 'error') {
+        return `${header('Shift / Cash Count', 'Shift close')}
+            <div class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700" data-testid="shift-error" role="alert">${fmt.escapeHtml(shift.error || 'Could not load shift totals.')}</div>
+            <div class="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" data-action="shift-retry" data-testid="shift-retry" class="pos-btn-primary h-14 text-sm">Retry</button>
+                <button type="button" data-action="shift-open-queue" data-testid="shift-open-queue" class="pos-btn-secondary h-14 text-sm">Sync Queue</button>
+            </div>
+            <button type="button" data-action="sheet-close" data-testid="shift-done" class="pos-btn-secondary w-full h-12 mt-2 text-sm">Close</button>`;
+    }
+
+    if (shift.stage === 'reading' && shift.reading) {
+        return shiftReadingSheetHtml(shift.reading);
+    }
+
+    const preview = shift.preview || {};
+    const reading = preview.reading || {};
+    const computed = shiftComputed();
+    const terminalName = preview.terminal_name || 'Default terminal';
+    const readingDate = preview.reading_date || '';
+    const nextCounter = preview.next_z_counter || 1;
+    const expectedCash = computed.expectedCash;
+    const expectedEwallet = computed.expectedEwallet;
+    const countValues = shift.counts || {};
+    const denomRows = SHIFT_DENOMINATIONS.map((denom) => {
+        const label = Number.isInteger(denom) ? formatBillAmount(denom) : `${state.currency.symbol || '₱'}${denom.toFixed(2)}`;
+        const key = String(denom);
+        const testid = `shift-count-${String(denom).replace('.', '-')}`;
+        return `<label class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-stone-50 pl-3 pr-1.5 py-1.5">
+            <span class="text-xs font-semibold tabular-nums">${fmt.escapeHtml(label)}</span>
+            <input type="text" inputmode="numeric" pattern="[0-9]*" data-input="shift-count" data-denom="${fmt.escapeHtml(key)}" data-testid="${testid}" value="${fmt.escapeHtml(countValues[key] ?? '')}" class="pos-input w-[72px] px-2 text-center font-bold tabular-nums" placeholder="0" aria-label="${fmt.escapeHtml(label)} count" autocomplete="off">
+        </label>`;
+    }).join('');
+
+    const errorHtml = shift.error
+        ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" data-testid="shift-error" role="alert">${fmt.escapeHtml(shift.error)}</div>`
+        : '';
+
+    const confirmHtml = shift.confirmZ ? `
+        <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2" data-testid="shift-confirm-panel">
+            <div class="text-sm font-bold">Close shift and save Z-Reading #${nextCounter}?</div>
+            <div class="text-xs text-stone-700">This saves the Z-Reading and cannot be undone. Cash variance: <strong class="tabular-nums">${fmt.escapeHtml(signedMoney(computed.cashVariance))}</strong>. E-Wallet variance: <strong class="tabular-nums">${fmt.escapeHtml(signedMoney(computed.ewalletVariance))}</strong>.</div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="shift-cancel-z" data-testid="shift-cancel-z" class="pos-btn-secondary h-12 text-sm" ${shift.submitting ? 'disabled' : ''}>Back</button>
+                <button type="button" data-action="shift-confirm-z" data-testid="shift-confirm-z" class="pos-btn-primary h-12 text-sm" ${shift.submitting ? 'disabled' : ''}>${shift.submitting === 'z' ? 'Saving…' : 'Confirm Close'}</button>
+            </div>
+        </div>
+    ` : `
+        <div class="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" data-action="shift-generate-x" data-testid="shift-generate-x" class="pos-btn-secondary h-14 text-xs leading-tight" ${shift.submitting ? 'disabled' : ''}>${shift.submitting === 'x' ? 'Generating…' : 'Generate X-Reading'}</button>
+            <button type="button" data-action="shift-close-z" data-testid="shift-close-z" class="pos-btn-primary h-14 text-xs leading-tight" ${shift.submitting ? 'disabled' : ''}>Close Shift (Z)</button>
+        </div>
+    `;
+
+    return `
+        ${header('Shift / Cash Count', `${terminalName} · ${readingDate} · Next Z #${nextCounter}`)}
+        <div class="grid grid-cols-2 gap-2" data-testid="shift-expected">
+            <div class="rounded-xl bg-stone-100 p-2.5">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Expected Cash</div>
+                <div class="text-base font-bold tabular-nums" data-testid="shift-expected-cash">${money(expectedCash)}</div>
+            </div>
+            <div class="rounded-xl bg-stone-100 p-2.5">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Expected E-Wallet</div>
+                <div class="text-base font-bold tabular-nums" data-testid="shift-expected-ewallet">${money(expectedEwallet)}</div>
+            </div>
+            <div class="rounded-xl bg-stone-100 p-2.5">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Gross Sales</div>
+                <div class="text-sm font-bold tabular-nums" data-testid="shift-gross-sales">${money(Number(reading.gross_sales || 0))}</div>
+            </div>
+            <div class="rounded-xl bg-stone-100 p-2.5">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Sales</div>
+                <div class="text-sm font-bold tabular-nums" data-testid="shift-sale-count">${Number(reading.sale_count || 0)}</div>
+            </div>
+        </div>
+
+        <div class="mt-3 flex items-center justify-between gap-2">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wide text-stone-500">Cash Count</div>
+                <div class="text-[11px] text-stone-500">Enter the number of bills and coins in the drawer.</div>
+            </div>
+            <button type="button" data-action="shift-clear-counts" data-testid="shift-clear-counts" class="pos-btn-secondary h-12 px-3 text-xs shrink-0" ${shift.submitting ? 'disabled' : ''}>Clear</button>
+        </div>
+        <div class="mt-1.5 grid grid-cols-2 gap-2" data-testid="shift-count-grid">${denomRows}</div>
+
+        <div class="mt-2 rounded-xl border border-slate-200 bg-stone-50 px-3 py-2 flex items-center justify-between gap-2" data-testid="shift-cash-summary">
+            <div>
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Cash Counted</div>
+                <div class="text-xl font-bold tabular-nums" data-testid="shift-cash-counted">${money(computed.cashCents / 100)}</div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Cash Variance</div>
+                <div class="text-base font-bold tabular-nums" data-testid="shift-cash-variance">${fmt.escapeHtml(signedMoney(computed.cashVariance))}</div>
+            </div>
+        </div>
+
+        <div class="mt-2">
+            <label for="shift-ewallet" class="text-xs font-bold uppercase tracking-wide text-stone-500">E-Wallet Counted (Merchant App)</label>
+            <input id="shift-ewallet" type="text" inputmode="decimal" data-input="shift-ewallet" data-testid="shift-ewallet" value="${fmt.escapeHtml(shift.ewalletStr || '')}" class="pos-input mt-1 text-right text-lg font-bold tabular-nums" placeholder="0.00" autocomplete="off" ${shift.submitting ? 'disabled' : ''}>
+            <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                <span data-testid="shift-ewallet-expected">Expected ${money(expectedEwallet)}</span>
+                <span class="font-semibold" data-testid="shift-ewallet-variance">${fmt.escapeHtml(signedMoney(computed.ewalletVariance))}</span>
+            </div>
+        </div>
+
+        ${errorHtml}
+        ${confirmHtml}
+    `;
+}
+
+function shiftReadingSheetHtml(data) {
+    const type = data.type === 'z' ? 'z' : 'x';
+    const reading = data.reading || {};
+    const breakdown = reading.tender_breakdown || {};
+    const zReading = data.z_reading || {};
+    const zCounter = data.z_counter || zReading.z_counter || null;
+    const title = `${type === 'z' ? 'Z-Reading' : 'X-Reading'}${zCounter ? ` #${zCounter}` : ''}`;
+    const company = state.settings?.company_name || config.settings?.company_name || 'Jade POS';
+    const address = state.settings?.company_address || config.settings?.company_address || '';
+    const phone = state.settings?.company_phone || config.settings?.company_phone || '';
+    const generatedBy = data.generated_by || '';
+    const invoiceRange = reading.beg_invoice_no || reading.end_invoice_no
+        ? `${reading.beg_invoice_no || '—'} – ${reading.end_invoice_no || '—'}`
+        : '—';
+    const channels = [
+        ['cash', 'Cash', 'shift-reading-tender-cash'],
+        ['gcash', 'GCash', 'shift-reading-tender-gcash'],
+        ['maya', 'Maya', 'shift-reading-tender-maya'],
+        ['qr_ph', 'QR Ph', 'shift-reading-tender-qr-ph'],
+        ['card', 'Card', 'shift-reading-tender-card'],
+        ['credit', 'Credit', 'shift-reading-tender-credit'],
+    ];
+    const tenderRows = channels.map(([key, label, testid]) => `<div class="flex justify-between gap-2"><span>${label}</span><span class="tabular-nums" data-testid="${testid}">${money(Number(breakdown[key] || 0))}</span></div>`).join('');
+    const zGrandRows = type === 'z' ? `
+        <div class="flex justify-between gap-2"><span>Previous Grand Total</span><span class="tabular-nums" data-testid="shift-reading-prev-grand">${money(Number(zReading.prev_grand_total || 0))}</span></div>
+        <div class="flex justify-between gap-2 font-bold"><span>New Grand Total</span><span class="tabular-nums" data-testid="shift-reading-new-grand">${money(Number(zReading.new_grand_total || 0))}</span></div>
+    ` : '';
+    const actionButtons = type === 'x'
+        ? `<button type="button" data-action="shift-print" data-testid="shift-print" class="pos-btn-primary h-14 text-sm">Print</button>
+           <button type="button" data-action="shift-new-count" data-testid="shift-new-count" class="pos-btn-secondary h-14 text-sm">Recount</button>
+           <button type="button" data-action="sheet-close" data-testid="shift-done" class="pos-btn-secondary col-span-2 h-12 text-sm">Done</button>`
+        : `<button type="button" data-action="shift-print" data-testid="shift-print" class="pos-btn-primary h-14 text-sm">Print</button>
+           <button type="button" data-action="sheet-close" data-testid="shift-done" class="pos-btn-secondary h-14 text-sm">Done</button>`;
+
+    return `
+        <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="min-w-0">
+                <div class="text-base font-bold" data-testid="shift-reading-heading">${title}</div>
+                <div class="text-[11px] text-stone-500">${type === 'z' ? 'Shift closed. Z-Reading saved.' : 'Mid-shift snapshot. Shift stays open.'}</div>
+            </div>
+            <button type="button" data-action="sheet-close" data-testid="shift-close" class="pos-btn-ghost w-12 px-0 text-xl shrink-0" aria-label="Close">✕</button>
+        </div>
+
+        <div id="print-shift-reading" class="shift-print-card rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3 font-mono text-xs text-stone-800" data-testid="shift-reading-card">
+            <div class="text-center">
+                <div class="text-sm font-bold">${fmt.escapeHtml(company)}</div>
+                ${address ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(address)}</div>` : ''}
+                ${phone ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(phone)}</div>` : ''}
+                <div class="mt-1 text-sm font-bold" data-testid="shift-reading-type">${type.toUpperCase()}-READING${zCounter ? ` #${zCounter}` : ''}</div>
+            </div>
+            <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">
+                <div class="flex justify-between gap-2"><span>Terminal</span><span data-testid="shift-reading-terminal">${fmt.escapeHtml(data.terminal_name || 'Default terminal')}</span></div>
+                <div class="flex justify-between gap-2"><span>Date</span><span data-testid="shift-reading-date">${fmt.escapeHtml(reading.reading_date || data.reading_date || '')}</span></div>
+                ${zCounter ? `<div class="flex justify-between gap-2"><span>Z-Counter</span><span data-testid="shift-reading-z-counter">#${zCounter}</span></div>` : ''}
+                ${generatedBy ? `<div class="flex justify-between gap-2"><span>Cashier</span><span>${fmt.escapeHtml(generatedBy)}</span></div>` : ''}
+                <div class="flex justify-between gap-2"><span>Invoices</span><span data-testid="shift-reading-invoices">${fmt.escapeHtml(invoiceRange)}</span></div>
+            </div>
+            <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">
+                <div class="flex justify-between gap-2"><span>Gross Sales</span><span class="tabular-nums" data-testid="shift-reading-gross">${money(Number(reading.gross_sales || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>Discounts</span><span class="tabular-nums" data-testid="shift-reading-discounts">${money(Number(reading.discounts_total || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>VAT</span><span class="tabular-nums" data-testid="shift-reading-vat">${money(Number(reading.vat_amount || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>Sales</span><span class="tabular-nums" data-testid="shift-reading-sales">${Number(reading.sale_count || 0)}</span></div>
+            </div>
+            <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">
+                <div class="font-bold">Tender Breakdown</div>
+                ${tenderRows}
+            </div>
+            <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">
+                <div class="flex justify-between gap-2"><span>Expected Cash</span><span class="tabular-nums" data-testid="shift-reading-expected-cash">${money(Number(reading.expected_cash || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>Actual Cash</span><span class="tabular-nums" data-testid="shift-reading-actual-cash">${money(Number(data.actual_cash || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>Cash Variance</span><span class="tabular-nums" data-testid="shift-reading-cash-variance">${fmt.escapeHtml(signedMoney(Math.round(Number(data.cash_variance || 0) * 100)))}</span></div>
+                <div class="flex justify-between gap-2"><span>Expected E-Wallet</span><span class="tabular-nums" data-testid="shift-reading-expected-ewallet">${money(Number(reading.ewallet_expected_total || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>Actual E-Wallet</span><span class="tabular-nums" data-testid="shift-reading-actual-ewallet">${money(Number(data.actual_ewallet || 0))}</span></div>
+                <div class="flex justify-between gap-2"><span>E-Wallet Variance</span><span class="tabular-nums" data-testid="shift-reading-ewallet-variance">${fmt.escapeHtml(signedMoney(Math.round(Number(data.ewallet_variance || 0) * 100)))}</span></div>
+            </div>
+            ${zGrandRows ? `<div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">${zGrandRows}</div>` : ''}
+            <div class="border-t border-dashed border-stone-300 pt-2 text-center text-[11px] text-stone-500">${type === 'z' ? `Z-Reading #${zCounter} saved.` : 'X-Reading is a snapshot. It does not close the shift.'}</div>
+        </div>
+
+        <div class="mt-3 grid grid-cols-2 gap-2">${actionButtons}</div>
+    `;
+}
+
+/* ------------------------------------------------------------------ */
 /* Checkout & PH Cash sheet                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1505,12 +1992,114 @@ function openCheckoutSheet() {
     openSheet({ name: 'checkout', html: checkoutSheetHtml() });
 }
 
+function currentDiscountTemplate() {
+    const template = state.checkout.discountTemplate;
+    return template === 'pwd' || template === 'sc' ? template : null;
+}
+
+function checkoutStoreTaxMode() {
+    return pricing.normalizeStoreTaxMode(state.settings?.tax_type || state.settings?.taxType || 'vat');
+}
+
+function statutoryDiscountLabel(template = currentDiscountTemplate()) {
+    if (template === 'pwd') return 'PWD';
+    if (template === 'sc_pwd') return 'Senior/PWD';
+    return 'Senior';
+}
+
+function birLinesForCheckout(lines) {
+    return lines.map((line) => {
+        if (line.is_misc) {
+            return {
+                unit: 'pc',
+                unit_price: Number(line.amount || 0),
+                quantity: 1,
+                tax_class: 'vatable',
+                is_basic_necessity: false,
+                is_20pct_sc_pwd_eligible: true,
+                promo_discount: 0,
+            };
+        }
+        const product = line.product || {};
+        const quantity = Math.max(0.0001, Number(line.quantity) || 0);
+        const promo = Math.max(0, Number(line.calc?.product_discount) || 0);
+        const gross = Math.max(0, Number(line.calc?.price || 0) * quantity + promo);
+        const unitPrice = Number((gross / quantity).toFixed(6));
+        const taxClassRaw = String(product.tax_class || 'vatable').toLowerCase().trim();
+        const taxClass = ['vatable', 'vat_exempt', 'zero_rated'].includes(taxClassRaw) ? taxClassRaw : 'vatable';
+        const isBasic = Boolean(product.is_basic_necessity);
+        const eligible = product.is_20pct_sc_pwd_eligible === null || product.is_20pct_sc_pwd_eligible === undefined
+            ? !isBasic
+            : Boolean(product.is_20pct_sc_pwd_eligible);
+        const rawUnit = String(line.unitInfo?.unit_short_name || line.unitInfo?.unit_name || product.unit || 'pc').toLowerCase().trim();
+        let unit = 'pc';
+        if (rawUnit.includes('kg') || rawUnit.includes('kilo') || ['g', 'gram', 'grams', 'l', 'liter', 'litre', 'liters', 'litres'].includes(rawUnit)) unit = 'kg';
+        else if (rawUnit.includes('pack')) unit = 'pack';
+        else if (rawUnit.includes('case')) unit = 'case';
+        if (unit !== 'kg' && Math.abs(quantity - Math.round(quantity)) > 0.0001) unit = 'kg';
+        return {
+            unit,
+            unit_price: unitPrice,
+            quantity,
+            tax_class: taxClass,
+            is_basic_necessity: isBasic,
+            is_20pct_sc_pwd_eligible: eligible,
+            promo_discount: promo,
+        };
+    });
+}
+
 function checkoutTotals(lines) {
+    const template = currentDiscountTemplate();
+    if (template) {
+        const statutory = pricing.calculateStatutoryDiscount(
+            birLinesForCheckout(lines),
+            template,
+            checkoutStoreTaxMode(),
+        );
+        const subtotal = fmt.round2(lines.reduce((sum, line) => sum + Number(line.calc.sub_total || 0), 0));
+        const total = fmt.round2(statutory.net_payable);
+        return {
+            subtotal,
+            discountPercentage: 0,
+            discountAmount: statutory.discount_amount,
+            statutoryDiscount: fmt.round2(Math.max(0, subtotal - total)),
+            taxable: total,
+            taxPercentage: 0,
+            taxAmount: statutory.vat_amount,
+            shipping: 0,
+            total,
+            paid: total,
+            due: 0,
+            change: 0,
+            applied: total,
+            status: 'Paid',
+            statutory,
+            discountType: template,
+            discountLabel: statutoryDiscountLabel(template),
+        };
+    }
     return cartTotals(lines, {
         taxPercentage: state.checkout.taxPercentage,
         discountPercentage: state.checkout.discountPercentage,
         paid: 0,
     });
+}
+
+function validateStatutoryCheckout({ render = true } = {}) {
+    const template = currentDiscountTemplate();
+    if (!template) return true;
+    const name = String(state.checkout.beneficiaryName || '').trim();
+    const id = String(state.checkout.beneficiaryId || '').trim();
+    if (name !== '' && id !== '') {
+        state.checkout.beneficiaryError = null;
+        return true;
+    }
+    state.checkout.beneficiaryError = `Enter the ${statutoryDiscountLabel(template)} beneficiary name and OSCA/PWD ID.`;
+    if (render && sheets.getActiveName() === 'checkout') sheets.update(checkoutSheetHtml());
+    showToast(state.checkout.beneficiaryError, 'error');
+    feedback('error');
+    return false;
 }
 
 function ensureSplitRows() {
@@ -1524,6 +2113,92 @@ function ensureSplitRows() {
     const max = state.checkout.payments.length - 1;
     state.checkout.activePaymentIndex = Math.min(Math.max(0, Number(state.checkout.activePaymentIndex) || 0), max);
     return state.checkout.payments;
+}
+
+function selectedCheckoutCustomer() {
+    if (!state.checkout.customerId) return null;
+    return (state.customers || []).find((customer) => String(customer.id) === String(state.checkout.customerId)) || null;
+}
+
+function checkoutRequiresCustomer(payment) {
+    if (!payment) return false;
+    if (payment.creditCents > 0) return true;
+    if (payment.splitMode && payment.rows.some((row) => row.credit)) return true;
+    return Boolean(payment.canCover && payment.dueCents > 0);
+}
+
+function checkoutCustomerOptionsHtml() {
+    const customers = state.customers || [];
+    if (customers.length === 0) {
+        return `<div class="px-1 py-2 text-xs text-stone-500" data-testid="checkout-customer-empty">No customers on this device. Sync while online, or add a customer in the back office.</div>`;
+    }
+    const query = String(state.checkout.customerQuery || '').trim().toLowerCase();
+    const list = customers.filter((customer) => {
+        if (!query) return true;
+        return [customer.customer_name, customer.business_name, customer.tin]
+            .some((value) => String(value || '').toLowerCase().includes(query));
+    });
+    if (list.length === 0) {
+        return `<div class="px-1 py-2 text-xs text-stone-500" data-testid="checkout-customer-none">No matching customers.</div>`;
+    }
+    return list.map((customer) => {
+        const selected = String(customer.id) === String(state.checkout.customerId);
+        const meta = [
+            String(customer.customer_type || '').toLowerCase() === 'b2b' ? 'B2B' : 'B2C',
+            customer.business_name || '',
+            customer.tin ? `TIN ${customer.tin}` : '',
+        ].filter(Boolean).join(' · ');
+        return `<button type="button" data-action="customer-select" data-id="${fmt.escapeHtml(customer.id)}" data-testid="customer-option-${fmt.escapeHtml(customer.id)}" class="pos-card w-full p-2 min-h-[48px] flex items-center justify-between gap-2 text-left active:bg-stone-100">
+            <span class="min-w-0">
+                <span class="block text-sm font-semibold truncate">${fmt.escapeHtml(customer.customer_name || 'Unnamed customer')}</span>
+                <span class="block text-[11px] text-stone-500 truncate">${fmt.escapeHtml(meta)}</span>
+            </span>
+            ${selected ? '<span class="shrink-0 text-[11px] font-semibold text-emerald-700">Selected</span>' : ''}
+        </button>`;
+    }).join('');
+}
+
+function checkoutCustomerSectionHtml(payment) {
+    const requiresCustomer = checkoutRequiresCustomer(payment);
+    if (!requiresCustomer && !state.checkout.customerId) return '';
+    const selected = selectedCheckoutCustomer();
+    const name = selected?.customer_name || state.checkout.customerName || '';
+    const showError = requiresCustomer && !state.checkout.customerId;
+    const pickerOpen = Boolean(state.checkout.customerPickerOpen);
+    return `
+        <div class="mt-1.5 rounded-xl border ${showError ? 'border-red-200 bg-red-50' : 'border-emerald-200 bg-emerald-50'} p-2" data-testid="checkout-customer">
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase tracking-wide text-stone-500">Utang customer</div>
+                    <div class="text-sm font-semibold truncate" data-testid="checkout-customer-name">${name ? fmt.escapeHtml(name) : 'Not selected'}</div>
+                </div>
+                <button type="button" data-action="customer-open" data-testid="checkout-customer-select" class="pos-btn-secondary h-12 px-3 text-xs shrink-0">${name ? 'Change' : 'Select'}</button>
+            </div>
+            ${showError ? `<div class="mt-1 text-[11px] font-semibold text-red-600" data-testid="checkout-customer-error">${fmt.escapeHtml(state.checkout.customerError || 'Select a customer for this Utang sale.')}</div>` : ''}
+            ${pickerOpen ? `
+            <div class="mt-2 rounded-xl border border-slate-200 bg-white p-2" data-testid="checkout-customer-picker">
+                <input type="text" data-input="checkout-customer-search" data-testid="checkout-customer-search" value="${fmt.escapeHtml(state.checkout.customerQuery || '')}" class="pos-input" placeholder="Search customer name, business, TIN" autocomplete="off">
+                <div class="mt-1.5 max-h-40 overflow-y-auto overscroll-contain space-y-1.5" data-testid="checkout-customer-options">${checkoutCustomerOptionsHtml()}</div>
+                <div class="mt-1.5 grid grid-cols-2 gap-2">
+                    <button type="button" data-action="customer-clear" data-testid="checkout-customer-clear" class="pos-btn-secondary h-12 text-xs">Clear</button>
+                    <button type="button" data-action="customer-close" data-testid="checkout-customer-close" class="pos-btn-secondary h-12 text-xs">Cancel</button>
+                </div>
+            </div>` : ''}
+        </div>
+    `;
+}
+
+function validateCheckoutCustomer(payment, { render = true } = {}) {
+    if (!checkoutRequiresCustomer(payment)) return true;
+    if (selectedCheckoutCustomer()) {
+        state.checkout.customerError = null;
+        return true;
+    }
+    state.checkout.customerError = 'Select a customer for this Utang sale.';
+    if (render && sheets.getActiveName() === 'checkout') sheets.update(checkoutSheetHtml());
+    showToast(state.checkout.customerError, 'error');
+    feedback('error');
+    return false;
 }
 
 function checkoutPaymentState(totals) {
@@ -1763,7 +2438,9 @@ function checkoutSheetHtml() {
     const paid = payment.paid;
     const change = payment.change;
     const issues = computeStockIssues(lines, state.products, state.tabs, state.activeTabId);
-    const canComplete = lines.length > 0 && issues.length === 0 && payment.canCover;
+    const requiresCustomer = checkoutRequiresCustomer(payment);
+    const customerReady = !requiresCustomer || Boolean(state.checkout.customerId);
+    const canComplete = lines.length > 0 && issues.length === 0 && payment.canCover && customerReady;
     const submitMode = preferences.submitSafety;
     const reviewing = submitMode === 'review' && Boolean(state.checkout.reviewing);
     const guarded = isCheckoutGuarded() || saleSubmissionInFlight;
@@ -1791,6 +2468,8 @@ function checkoutSheetHtml() {
 
     const taxValues = Array.from(new Set([0, 5, 12, defaultTaxRate()])).sort((a, b) => a - b);
     const discountValues = [0, 5, 10];
+    const template = currentDiscountTemplate();
+    const isStatutory = Boolean(template);
 
     return `
         ${headerHtml}
@@ -1799,22 +2478,37 @@ function checkoutSheetHtml() {
             <div class="min-w-0">
                 <div class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Tax</div>
                 <div class="mt-0.5 flex gap-1.5 overflow-x-auto no-scrollbar">
-                    ${taxValues.map((v) => `<button type="button" data-action="tax-pill" data-value="${v}" data-testid="tax-pill-${v}" class="pos-pill w-12 shrink-0 px-0 text-xs ${state.checkout.taxPercentage === v ? 'pos-pill-active' : 'pos-pill-idle'}">${v}%</button>`).join('')}
+                    ${taxValues.map((v) => `<button type="button" data-action="tax-pill" data-value="${v}" data-testid="tax-pill-${v}" class="pos-pill w-12 shrink-0 px-0 text-xs ${!isStatutory && state.checkout.taxPercentage === v ? 'pos-pill-active' : 'pos-pill-idle'}" ${isStatutory ? 'disabled' : ''}>${v}%</button>`).join('')}
                 </div>
             </div>
             <div class="min-w-0">
                 <div class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Discount</div>
                 <div class="mt-0.5 flex gap-1.5 overflow-x-auto no-scrollbar">
-                    ${discountValues.map((v) => `<button type="button" data-action="discount-pill" data-value="${v}" data-testid="discount-pill-${v}" class="pos-pill w-12 shrink-0 px-0 text-xs ${state.checkout.discountPercentage === v ? 'pos-pill-active' : 'pos-pill-idle'}">${v}%</button>`).join('')}
+                    <button type="button" data-action="discount-template" data-template="sc" data-testid="discount-template-senior" class="pos-pill shrink-0 px-2.5 text-xs ${template === 'sc' ? 'pos-pill-active' : 'pos-pill-idle'}">Senior</button>
+                    <button type="button" data-action="discount-template" data-template="pwd" data-testid="discount-template-pwd" class="pos-pill shrink-0 px-2.5 text-xs ${template === 'pwd' ? 'pos-pill-active' : 'pos-pill-idle'}">PWD</button>
+                    ${discountValues.map((v) => `<button type="button" data-action="discount-pill" data-value="${v}" data-testid="discount-pill-${v}" class="pos-pill w-12 shrink-0 px-0 text-xs ${!isStatutory && state.checkout.discountPercentage === v ? 'pos-pill-active' : 'pos-pill-idle'}">${v}%</button>`).join('')}
                 </div>
             </div>
         </div>
 
+        ${isStatutory ? `
+        <div class="mt-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2" data-testid="statutory-discount-panel">
+            <div class="text-[11px] font-semibold text-emerald-800" data-testid="statutory-discount-note">${totals.discountLabel} discount applied. Enter beneficiary details.</div>
+            <div class="mt-1 grid grid-cols-2 gap-1.5">
+                <input type="text" data-input="beneficiary-name" data-testid="beneficiary-name" class="pos-input h-12 min-w-0 px-2 text-sm" placeholder="Beneficiary name" autocomplete="off" value="${fmt.escapeHtml(state.checkout.beneficiaryName || '')}">
+                <input type="text" data-input="beneficiary-id" data-testid="beneficiary-id" class="pos-input h-12 min-w-0 px-2 text-sm" placeholder="OSCA / PWD ID" autocomplete="off" value="${fmt.escapeHtml(state.checkout.beneficiaryId || '')}">
+            </div>
+            ${state.checkout.beneficiaryError ? `<div class="mt-1 text-[11px] font-semibold text-red-600" data-testid="beneficiary-error">${fmt.escapeHtml(state.checkout.beneficiaryError)}</div>` : ''}
+        </div>` : ''}
+
         <div class="mt-1.5 rounded-xl bg-stone-100 px-2.5 py-2 flex items-center justify-between gap-3 tabular-nums">
             <div class="min-w-0 flex-1 text-[11px] leading-4 text-stone-500">
                 <div class="flex justify-between gap-2"><span>Subtotal</span><span class="text-stone-700" data-testid="checkout-subtotal">${money(totals.subtotal)}</span></div>
-                <div class="flex justify-between gap-2"><span>Discount (${totals.discountPercentage}%)</span><span class="text-stone-700" data-testid="checkout-discount">-${money(totals.discountAmount)}</span></div>
-                <div class="flex justify-between gap-2"><span>Tax (${totals.taxPercentage}%)</span><span class="text-stone-700" data-testid="checkout-tax">${money(totals.taxAmount)}</span></div>
+                ${isStatutory
+                    ? `<div class="flex justify-between gap-2"><span>${totals.discountLabel} discount</span><span class="text-stone-700" data-testid="checkout-discount">-${money(totals.statutoryDiscount)}</span></div>
+                <div class="flex justify-between gap-2"><span>VAT</span><span class="text-stone-700" data-testid="checkout-tax">${money(totals.taxAmount)}</span></div>`
+                    : `<div class="flex justify-between gap-2"><span>Discount (${totals.discountPercentage}%)</span><span class="text-stone-700" data-testid="checkout-discount">-${money(totals.discountAmount)}</span></div>
+                <div class="flex justify-between gap-2"><span>Tax (${totals.taxPercentage}%)</span><span class="text-stone-700" data-testid="checkout-tax">${money(totals.taxAmount)}</span></div>`}
             </div>
             <div class="shrink-0 text-right border-l border-slate-200 pl-3">
                 <div class="text-[10px] uppercase tracking-wide text-stone-500">Total</div>
@@ -1825,6 +2519,8 @@ function checkoutSheetHtml() {
         <div class="mt-1.5 flex gap-2 overflow-x-auto no-scrollbar" data-testid="quick-bills">${quickBillsHtml(payment)}</div>
 
         ${state.checkout.splitMode ? splitPaymentHtml(payment) : singlePaymentHtml(payment)}
+
+        ${checkoutCustomerSectionHtml(payment)}
 
         ${stockWarningHtml(issues)}
         ${submitMode === 'review' ? checkoutSummaryStrip(lines, totals, paid, change) : ''}
@@ -1871,7 +2567,15 @@ function updateCheckoutLive() {
     const totals = checkoutTotals(lines);
     const payment = checkoutPaymentState(totals);
     const issues = computeStockIssues(lines, state.products, state.tabs, state.activeTabId);
-    const canComplete = lines.length > 0 && issues.length === 0 && payment.canCover;
+    const requiresCustomer = checkoutRequiresCustomer(payment);
+    const hasCustomer = Boolean(state.checkout.customerId);
+    const needsCustomerBlock = requiresCustomer || hasCustomer;
+    const hasCustomerBlock = Boolean(document.querySelector('[data-testid="checkout-customer"]'));
+    if (needsCustomerBlock !== hasCustomerBlock) {
+        sheets.update(checkoutSheetHtml());
+        return;
+    }
+    const canComplete = lines.length > 0 && issues.length === 0 && payment.canCover && (!requiresCustomer || hasCustomer);
 
     if (state.checkout.splitMode) {
         const setText = (testid, text) => {
@@ -1937,6 +2641,13 @@ async function completeSale() {
         feedback('error');
         return false;
     }
+    if (!validateStatutoryCheckout()) return false;
+    if (!validateCheckoutCustomer(payment)) return false;
+
+    const attachedCustomer = selectedCheckoutCustomer();
+    const statutory = Boolean(currentDiscountTemplate());
+    const beneficiaryName = statutory ? String(state.checkout.beneficiaryName || '').trim() : null;
+    const beneficiaryId = statutory ? String(state.checkout.beneficiaryId || '').trim() : null;
 
     saleSubmissionInFlight = true;
     const completeButton = document.querySelector('[data-testid="complete-sale"]');
@@ -1970,6 +2681,7 @@ async function completeSale() {
 
     const now = new Date();
     const clientUuid = fmt.uuid();
+    const clientTempRef = fmt.uuid();
     const receiptNumber = fmt.offlineReceiptNumber(now);
     const splitPayloadPayments = payment.splitMode
         ? payment.rows.filter((row) => row.cents > 0).map((row) => ({
@@ -1979,9 +2691,16 @@ async function completeSale() {
         : null;
     const payload = {
         client_uuid: clientUuid,
+        client_temp_ref: clientTempRef,
         date: fmt.todayLocal(now),
+        ...(attachedCustomer ? { customer_id: Number(attachedCustomer.id) } : {}),
         tax_percentage: totals.taxPercentage,
         discount_percentage: totals.discountPercentage,
+        ...(statutory ? {
+            discount_type: totals.discountType,
+            beneficiary_name: beneficiaryName,
+            beneficiary_id_no: beneficiaryId,
+        } : {}),
         shipping_amount: 0,
         paid_amount: fromCents(payment.paidCents),
         payment_method: payment.primaryMethod || 'Cash',
@@ -2012,13 +2731,15 @@ async function completeSale() {
         }))
         : [];
 
-    const saleRecord = {
+    const saleRecord = queue.createQueuedSaleRecord({
         client_uuid: clientUuid,
         receipt_number: receiptNumber,
         date: payload.date,
         created_at: now.toISOString(),
         mode: tab.mode || 'B2C',
         sale_channel: tabPricingMode(tab).toLowerCase(),
+        customer_id: attachedCustomer ? Number(attachedCustomer.id) : null,
+        customer_name: attachedCustomer?.customer_name || null,
         is_split: payment.splitMode,
         items: lines.map((line) => (line.is_misc ? ({
             product_id: null,
@@ -2050,8 +2771,17 @@ async function completeSale() {
         subtotal: totals.subtotal,
         discount_percentage: totals.discountPercentage,
         discount_amount: totals.discountAmount,
+        discount_type: statutory ? totals.discountType : 'none',
+        beneficiary_name: beneficiaryName,
+        beneficiary_id_no: beneficiaryId,
+        ...(statutory ? {
+            vatable_sales: totals.statutory.vatable_sales,
+            vat_exempt_sales: totals.statutory.vat_exempt_sales,
+            zero_rated_sales: totals.statutory.zero_rated_sales,
+            vat_amount: totals.statutory.vat_amount,
+        } : {}),
         tax_percentage: totals.taxPercentage,
-        tax_amount: totals.taxAmount,
+        tax_amount: statutory ? 0 : totals.taxAmount,
         total: totals.total,
         paid: payment.paid,
         change: payment.change,
@@ -2059,26 +2789,20 @@ async function completeSale() {
         credit_amount: payment.credit,
         payments: localPaidPayments,
         payment_method: payload.payment_method,
-        sync_status: 'queued',
         server_id: null,
         server_reference: null,
         synced_at: null,
         error: null,
-    };
+    }, { clientTempRef, now: now.getTime() });
 
     await db.transaction('rw', db.sales, db.sync_queue, db.products, db.carts, async () => {
         await db.sales.put(saleRecord);
-        await db.sync_queue.put({
-            client_uuid: clientUuid,
-            type: 'sale',
+        await db.sync_queue.put(queue.createSyncQueueEntry({
+            clientUuid,
+            clientTempRef,
             payload,
-            status: 'pending',
-            attempts: 0,
-            next_attempt_at: 0,
-            last_error: null,
-            created_at: now.toISOString(),
-            updated_at: now.toISOString(),
-        });
+            createdAt: now.toISOString(),
+        }));
 
         for (const line of lines) {
             if (line.is_misc || line.product_id === null || line.product_id === undefined) continue;
@@ -2126,17 +2850,21 @@ async function completeSale() {
 function openReceiptSheet(sale) {
     state.receipt = sale;
     state.receiptVoidReason = '';
+    state.receiptVoidExpanded = false;
     state.receiptVoidError = null;
     openSheet({ name: 'receipt', html: receiptSheetHtml(sale) });
 }
 
 function receiptSheetHtml(sale) {
     const voided = isSaleVoided(sale);
-    const syncStatus = sale.sync_status || 'queued';
-    const syncLabel = voided ? 'Voided' : syncStatus === 'synced' ? 'Synced' : syncStatus === 'needs_review' ? 'Needs Review' : 'Queued (offline)';
+    const syncStatus = sale.sync_status || 'pending';
+    const synced = queue.isSyncedSale(sale);
+    const displayRef = queue.saleDisplayReference(sale);
+    const officialReceiptUrl = queue.receiptUrlForSale(sale);
+    const syncLabel = voided ? 'Voided' : synced ? 'Synced' : syncStatus === 'needs_review' ? 'Needs Review' : 'Queued · Pending Slip';
     const syncClass = voided
         ? 'bg-red-100 text-red-700'
-        : syncStatus === 'synced'
+        : synced
             ? 'bg-emerald-100 text-emerald-700'
             : syncStatus === 'needs_review'
                 ? 'bg-red-100 text-red-700'
@@ -2146,6 +2874,7 @@ function receiptSheetHtml(sale) {
     const phone = state.settings?.company_phone || config.settings?.company_phone || '';
     const footer = state.settings?.footer_text || config.settings?.footer_text || 'Thank you!';
     const showReceiptLogo = state.settings?.receipt_show_logo ?? config.settings?.receipt_show_logo ?? true;
+    const companyLogo = posLogoSrc(state.settings?.company_logo || config.settings?.company_logo || '');
 
     const itemsHtml = (sale.items || []).map((item) => {
         if (item.is_misc) {
@@ -2170,6 +2899,11 @@ function receiptSheetHtml(sale) {
     `;
     }).join('');
 
+    const statutoryTypeRaw = String(sale.discount_type || '').toLowerCase();
+    const statutoryType = ['sc', 'pwd', 'sc_pwd'].includes(statutoryTypeRaw) ? statutoryTypeRaw : null;
+    const statutoryLabel = statutoryType === 'pwd' ? 'PWD' : statutoryType === 'sc_pwd' ? 'Senior/PWD' : 'Senior';
+    const statutoryReduction = fmt.round2(Math.max(0, Number(sale.subtotal || 0) - Number(sale.total || 0)));
+
     return `
         <div class="flex items-center justify-between gap-2 mb-3">
             <div class="text-base font-bold">Receipt</div>
@@ -2178,14 +2912,19 @@ function receiptSheetHtml(sale) {
 
         <div id="print-receipt" class="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3 font-mono text-xs text-stone-800 space-y-2" data-testid="receipt-card">
             <div class="text-center">
-                ${showReceiptLogo && (state.settings?.company_logo || config.settings?.company_logo) ? `<img src="${fmt.escapeHtml(state.settings?.company_logo || config.settings?.company_logo)}" alt="" class="mx-auto mb-1 h-12 max-w-[140px] object-contain" onerror="this.style.display='none'" />` : ''}
+                ${showReceiptLogo && companyLogo ? `<img src="${fmt.escapeHtml(companyLogo)}" alt="" class="mx-auto mb-1 h-12 max-w-[140px] object-contain" onerror="this.style.display='none'" />` : ''}
                 <div class="text-sm font-bold">${fmt.escapeHtml(company)}</div>
                 ${address ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(address)}</div>` : ''}
                 ${phone ? `<div class="text-[11px] text-stone-500">${fmt.escapeHtml(phone)}</div>` : ''}
             </div>
+            ${!synced && !voided ? `<div class="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-center text-[10px] font-bold text-amber-900" data-testid="pending-slip-banner">PENDING SLIP - NOT AN INVOICE</div>` : ''}
             <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5">
-                <div class="flex justify-between"><span>Receipt</span><span class="font-bold" data-testid="receipt-number">${fmt.escapeHtml(sale.receipt_number)}</span></div>
+                ${synced
+                    ? `<div class="flex justify-between"><span>SI #</span><span class="font-bold" data-testid="si-number">${fmt.escapeHtml(sale.server_invoice_number)}</span></div>`
+                    : `<div class="flex justify-between"><span>Receipt</span><span class="font-bold" data-testid="receipt-number">${fmt.escapeHtml(sale.receipt_number)}</span></div>
+                <div class="flex justify-between items-center gap-2"><span>Ref</span><span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900" data-testid="pending-slip-badge">Pending Slip · ${fmt.escapeHtml(displayRef.shortRef)}</span></div>`}
                 <div class="flex justify-between"><span>Date</span><span>${fmt.escapeHtml(fmt.formatDateTime(sale.created_at))}</span></div>
+                ${sale.customer_name && sale.customer_name !== 'N/A' && sale.customer_name !== 'Walk-in' ? `<div class="flex justify-between gap-2"><span>Customer</span><span class="font-semibold text-right break-words" data-testid="receipt-customer">${fmt.escapeHtml(sale.customer_name)}</span></div>` : ''}
                 <div class="flex justify-between items-center gap-2">
                     <span>Sync</span>
                     <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${syncClass}" data-testid="receipt-sync-pill" data-sync-status="${fmt.escapeHtml(syncStatus)}">${syncLabel}</span>
@@ -2195,9 +2934,13 @@ function receiptSheetHtml(sale) {
             </div>
             <div class="border-t border-dashed border-stone-300 pt-2 space-y-1.5">${itemsHtml}</div>
             <div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5 tabular-nums">
-                <div class="flex justify-between"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>
+                ${statutoryType
+                    ? `<div class="flex justify-between"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>
+                <div class="flex justify-between"><span>${statutoryLabel} discount</span><span data-testid="receipt-discount">-${money(statutoryReduction)}</span></div>
+                <div class="flex justify-between"><span>VAT</span><span>${money(sale.vat_amount ?? sale.tax_amount ?? 0)}</span></div>`
+                    : `<div class="flex justify-between"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>
                 <div class="flex justify-between"><span>Discount (${Number(sale.discount_percentage || 0)}%)</span><span>-${money(sale.discount_amount)}</span></div>
-                <div class="flex justify-between"><span>Tax (${Number(sale.tax_percentage || 0)}%)</span><span>${money(sale.tax_amount)}</span></div>
+                <div class="flex justify-between"><span>Tax (${Number(sale.tax_percentage || 0)}%)</span><span>${money(sale.tax_amount)}</span></div>`}
                 <div class="flex justify-between text-sm font-bold"><span>Total</span><span data-testid="receipt-total">${money(sale.total)}</span></div>
                 ${(sale.payments && sale.payments.length > 0)
                     ? sale.payments.map((payment) => `<div class="flex justify-between"><span>${fmt.escapeHtml(payment.label || paymentMethodLabel(payment.method))}</span><span>${money(payment.amount)}</span></div>`).join('')
@@ -2207,21 +2950,29 @@ function receiptSheetHtml(sale) {
                 ${Number(sale.due || 0) > 0 ? `<div class="flex justify-between"><span>Utang / Due</span><span data-testid="receipt-due">${money(sale.due)}</span></div>` : ''}
                 <div class="flex justify-between font-bold"><span>Change</span><span data-testid="receipt-change">${money(sale.change)}</span></div>
             </div>
+            ${statutoryType ? `<div class="border-t border-dashed border-stone-300 pt-2 space-y-0.5" data-testid="receipt-statutory-details">
+                <div class="flex justify-between gap-2"><span>${statutoryLabel} beneficiary</span><span class="font-semibold text-right break-words" data-testid="receipt-beneficiary-name">${fmt.escapeHtml(sale.beneficiary_name || '')}</span></div>
+                <div class="flex justify-between gap-2"><span>OSCA/PWD ID</span><span class="font-semibold text-right break-all" data-testid="receipt-beneficiary-id">${fmt.escapeHtml(sale.beneficiary_id_no || '')}</span></div>
+                <div class="flex justify-between gap-2"><span>Signature</span><span>______________</span></div>
+            </div>` : ''}
             <div class="border-t border-dashed border-stone-300 pt-2 text-center text-[11px] text-stone-500">${fmt.escapeHtml(footer)}</div>
         </div>
 
         ${voided
             ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700" data-testid="receipt-voided">Sale voided${sale.void_reason ? ` · ${fmt.escapeHtml(sale.void_reason)}` : ''}</div>`
             : state.canVoidSales
-                ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
+                ? state.receiptVoidExpanded
+                    ? `<div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2" data-testid="receipt-void-section">
                     <div class="text-[11px] font-semibold text-red-700">Void this sale? Stock, payments, and utang reverse.</div>
                     <input type="text" data-input="receipt-void-reason" data-testid="receipt-void-reason" class="pos-input" maxlength="1000" placeholder="Reason for void" value="${fmt.escapeHtml(state.receiptVoidReason || '')}">
                     ${state.receiptVoidError ? `<div class="text-xs font-semibold text-red-700" data-testid="receipt-void-error">${fmt.escapeHtml(state.receiptVoidError)}</div>` : ''}
                     <button type="button" data-action="receipt-void" data-testid="receipt-void" class="pos-btn-secondary h-12 w-full text-sm text-red-700">Void Sale</button>
                 </div>`
+                    : `<button type="button" data-action="receipt-void-open" data-testid="receipt-void-open" class="pos-btn-secondary mt-3 h-12 w-full text-sm text-red-700">Void sale</button>`
                 : `<div class="mt-3 text-[11px] text-stone-500" data-testid="receipt-void-restricted">Void requires delete sales permission.</div>`}
 
         <div class="mt-3 grid grid-cols-2 gap-2">
+            ${officialReceiptUrl ? `<a href="${fmt.escapeHtml(officialReceiptUrl)}" target="_blank" rel="noopener" data-testid="official-receipt-link" class="pos-btn-secondary col-span-2 h-12 text-sm flex items-center justify-center">Official Receipt / Reprint</a>` : ''}
             <button type="button" data-action="receipt-print-browser" data-testid="receipt-print-browser" class="pos-btn-primary h-14 text-sm">Print</button>
             <button type="button" data-action="receipt-print" data-testid="receipt-print" class="pos-btn-secondary h-14 text-sm">Share / Copy</button>
             <button type="button" data-action="receipt-new-sale" data-testid="receipt-new-sale" class="pos-btn-primary col-span-2 h-14 text-sm">New Sale</button>
@@ -2250,7 +3001,7 @@ function fitReceiptPrintPage() {
 
     const clone = receipt.cloneNode(true);
     clone.removeAttribute('id');
-    clone.style.cssText = 'position:fixed;left:-10000px;top:0;width:72mm;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:#fff;color:#000;box-shadow:none;font-family:"DejaVu Sans Mono",ui-monospace,monospace;font-size:11px;line-height:1.35;visibility:hidden;';
+    clone.style.cssText = 'display:block!important;position:fixed!important;left:-10000px!important;top:0!important;width:72mm!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;color:#000!important;box-shadow:none!important;font-family:"DejaVu Sans Mono",ui-monospace,monospace!important;font-size:11px!important;line-height:1.35!important;visibility:hidden!important;';
     clone.querySelectorAll('.truncate').forEach((el) => {
         el.style.overflow = 'visible';
         el.style.whiteSpace = 'normal';
@@ -2269,17 +3020,59 @@ function fitReceiptPrintPage() {
     pageStyle.textContent = `@media print { @page { size: 80mm ${pageHeightMm}mm; margin: 4mm; } }`;
 }
 
+function fitShiftReadingPrintPage() {
+    const reading = document.getElementById('print-shift-reading');
+    const style = document.getElementById('shift-reading-print-page-size');
+
+    if (!reading) {
+        if (style) style.textContent = '';
+        return;
+    }
+
+    const clone = reading.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.style.cssText = 'display:block!important;position:fixed!important;left:-10000px!important;top:0!important;width:72mm!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;color:#000!important;box-shadow:none!important;font-family:"DejaVu Sans Mono",ui-monospace,monospace!important;font-size:11px!important;line-height:1.35!important;visibility:hidden!important;';
+    clone.querySelectorAll('.truncate').forEach((el) => {
+        el.style.overflow = 'visible';
+        el.style.whiteSpace = 'normal';
+        el.style.textOverflow = 'clip';
+    });
+    document.body.appendChild(clone);
+    const heightPx = clone.getBoundingClientRect().height;
+    clone.remove();
+
+    const pageHeightMm = Math.max(50, Math.ceil((heightPx * 25.4 / 96) + 10));
+    const pageStyle = style || document.createElement('style');
+    if (!style) {
+        pageStyle.id = 'shift-reading-print-page-size';
+        document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = `@media print { @page { size: 80mm ${pageHeightMm}mm; margin: 4mm; } }`;
+}
+
 function receiptText(sale) {
+    const statutoryTypeRaw = String(sale.discount_type || '').toLowerCase();
+    const statutoryType = ['sc', 'pwd', 'sc_pwd'].includes(statutoryTypeRaw) ? statutoryTypeRaw : null;
+    const statutoryLabel = statutoryType === 'pwd' ? 'PWD' : statutoryType === 'sc_pwd' ? 'Senior/PWD' : 'Senior';
+    const statutoryReduction = fmt.round2(Math.max(0, Number(sale.subtotal || 0) - Number(sale.total || 0)));
     const lines = [
         state.settings?.company_name || 'Jade POS',
         `Receipt: ${sale.receipt_number}`,
         `Date: ${fmt.formatDateTime(sale.created_at)}`,
+        ...(sale.customer_name && sale.customer_name !== 'N/A' && sale.customer_name !== 'Walk-in' ? [`Customer: ${sale.customer_name}`] : []),
         `UUID: ${sale.client_uuid}`,
         '---',
         ...(sale.items || []).map((i) => (i.is_misc
             ? `${i.name || i.note || 'Open Price Item'} [Open Price / Misc] = ${money(i.sub_total ?? i.price)}`
             : `${i.name} ${fmt.formatQty(i.quantity)}${i.unit_short_name || ''} x ${money(i.price)} = ${money(i.sub_total)}`)),
         '---',
+        ...(statutoryType ? [
+            `Subtotal: ${money(sale.subtotal)}`,
+            `${statutoryLabel} discount: -${money(statutoryReduction)}`,
+            ...(Number(sale.vat_amount || 0) > 0 ? [`VAT: ${money(sale.vat_amount)}`] : []),
+            `${statutoryLabel} beneficiary: ${sale.beneficiary_name || ''}`,
+            `OSCA/PWD ID: ${sale.beneficiary_id_no || ''}`,
+        ] : []),
         `Total: ${money(sale.total)}`,
         ...((sale.payments && sale.payments.length > 0)
             ? sale.payments.map((p) => `${p.label || paymentMethodLabel(p.method)}: ${money(p.amount)}`)
@@ -2517,17 +3310,28 @@ function queueSheetHtml() {
         : entries.map((entry) => {
             const sale = salesByUuid[entry.client_uuid];
             const review = entry.status === 'needs_review';
-            return `<div class="pos-card p-3" data-testid="queue-item" data-uuid="${fmt.escapeHtml(entry.client_uuid)}">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="text-sm font-semibold tabular-nums">${fmt.escapeHtml(sale?.receipt_number || entry.client_uuid.slice(0, 8))}</div>
-                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${review ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}" data-testid="queue-status">${review ? 'Needs Review' : 'Queued'}</span>
+            const displayRef = queue.saleDisplayReference(sale || entry);
+            const pending = displayRef.pending;
+            const shortRef = displayRef.shortRef;
+            const statusLabel = pending ? displayRef.label : 'Synced';
+            return `<div class="pos-card p-3" data-testid="queue-item" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-client-temp-ref="${fmt.escapeHtml(entry.client_temp_ref || sale?.client_temp_ref || '')}">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${pending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}" data-testid="pending-slip-badge">${fmt.escapeHtml(statusLabel)}${shortRef ? ` · ${fmt.escapeHtml(shortRef)}` : ''}</span>
+                            <span class="text-sm font-semibold tabular-nums" data-testid="queue-reference">${fmt.escapeHtml(shortRef || sale?.server_invoice_number || entry.client_uuid.slice(0, 8))}</span>
+                        </div>
+                        ${sale?.receipt_number ? `<div class="mt-0.5 text-[11px] text-stone-500 tabular-nums">${fmt.escapeHtml(sale.receipt_number)}</div>` : ''}
+                    </div>
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${review ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}" data-testid="queue-status">${review ? 'Needs Review' : 'Queued'}</span>
                 </div>
-                <div class="mt-1 text-xs text-stone-500 tabular-nums">${sale ? money(sale.total) : ''} · attempts ${entry.attempts || 0}</div>
+                <div class="mt-1 text-xs text-stone-500 tabular-nums">${sale ? money(sale.total) : ''} · attempts ${entry.attempts || 0} · retries ${sale?.retry_count || 0}</div>
                 ${entry.last_error ? `<div class="mt-1 text-xs text-red-600">${fmt.escapeHtml(entry.last_error)}</div>` : ''}
                 ${review ? `<div class="mt-2 grid grid-cols-2 gap-2">
                     <button type="button" data-action="queue-retry" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-retry" class="pos-btn-secondary text-xs">Retry</button>
                     <button type="button" data-action="queue-dismiss" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-dismiss" class="pos-btn-secondary text-xs text-red-600">Dismiss</button>
                 </div>` : ''}
+                ${sale ? `<button type="button" data-action="queue-preview" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-preview" class="pos-btn-secondary w-full mt-2 text-xs">Preview Draft Slip</button>` : ''}
             </div>`;
         }).join('');
 
@@ -2570,7 +3374,7 @@ async function retryQueueEntry(clientUuid) {
             last_error: null,
             updated_at: new Date().toISOString(),
         });
-        await db.sales.update(clientUuid, { sync_status: 'queued', error: null });
+        await db.sales.update(clientUuid, { sync_status: 'pending', error: null });
     });
 
     await reloadLocal();
@@ -2794,6 +3598,47 @@ async function handleAction(target) {
             await scanner.toggleFacing(video);
             break;
         }
+        case 'open-shift':
+            await openShiftSheet();
+            break;
+        case 'shift-retry':
+            await loadShiftPreview();
+            break;
+        case 'shift-open-queue':
+            sheets.close();
+            state.shift = null;
+            await openQueueSheet();
+            break;
+        case 'shift-clear-counts':
+            if (state.shift) {
+                state.shift.counts = {};
+                state.shift.error = null;
+                updateShiftSheet();
+            }
+            break;
+        case 'shift-generate-x':
+            await submitShiftReading('x');
+            break;
+        case 'shift-close-z':
+            requestShiftCloseConfirm();
+            break;
+        case 'shift-cancel-z':
+            if (state.shift) {
+                state.shift.confirmZ = false;
+                state.shift.error = null;
+                updateShiftSheet();
+            }
+            break;
+        case 'shift-confirm-z':
+            await submitShiftReading('z');
+            break;
+        case 'shift-new-count':
+            await shiftNewCount();
+            break;
+        case 'shift-print':
+            fitShiftReadingPrintPage();
+            window.print();
+            break;
         case 'open-search':
             openSearchSheet();
             break;
@@ -2835,6 +3680,36 @@ async function handleAction(target) {
         case 'open-checkout':
             openCheckoutSheet();
             break;
+        case 'customer-open':
+            await refreshCustomersFromDb();
+            state.checkout.customerPickerOpen = true;
+            state.checkout.customerQuery = '';
+            state.checkout.customerError = null;
+            sheets.update(checkoutSheetHtml());
+            break;
+        case 'customer-close':
+            state.checkout.customerPickerOpen = false;
+            state.checkout.customerQuery = '';
+            sheets.update(checkoutSheetHtml());
+            break;
+        case 'customer-clear':
+            state.checkout.customerId = null;
+            state.checkout.customerName = '';
+            state.checkout.customerPickerOpen = false;
+            state.checkout.customerQuery = '';
+            sheets.update(checkoutSheetHtml());
+            break;
+        case 'customer-select': {
+            const customer = state.customers.find((row) => String(row.id) === String(target.dataset.id));
+            if (!customer) break;
+            state.checkout.customerId = String(customer.id);
+            state.checkout.customerName = customer.customer_name || '';
+            state.checkout.customerPickerOpen = false;
+            state.checkout.customerQuery = '';
+            state.checkout.customerError = null;
+            sheets.update(checkoutSheetHtml());
+            break;
+        }
         case 'line-inc':
         case 'line-dec': {
             if (!tab) break;
@@ -2928,13 +3803,29 @@ async function handleAction(target) {
             await updateItemFromDraft();
             break;
         case 'tax-pill': {
+            if (currentDiscountTemplate()) break;
             state.checkout.taxPercentage = Number(target.dataset.value);
             state.checkout.reviewing = false;
             sheets.update(checkoutSheetHtml());
             break;
         }
         case 'discount-pill': {
+            state.checkout.discountTemplate = null;
+            state.checkout.beneficiaryError = null;
             state.checkout.discountPercentage = Number(target.dataset.value);
+            state.checkout.reviewing = false;
+            sheets.update(checkoutSheetHtml());
+            break;
+        }
+        case 'discount-template': {
+            const nextTemplate = target.dataset.template === 'pwd' ? 'pwd' : 'sc';
+            if (state.checkout.discountTemplate === nextTemplate) {
+                state.checkout.discountTemplate = null;
+            } else {
+                state.checkout.discountTemplate = nextTemplate;
+                state.checkout.discountPercentage = 0;
+            }
+            state.checkout.beneficiaryError = null;
             state.checkout.reviewing = false;
             sheets.update(checkoutSheetHtml());
             break;
@@ -3004,6 +3895,8 @@ async function handleAction(target) {
                 const issues = computeStockIssues(lines, state.products, state.tabs, state.activeTabId);
                 const ready = lines.length > 0 && issues.length === 0 && payment.canCover;
                 if (!ready) break;
+                if (!validateStatutoryCheckout()) break;
+                if (!validateCheckoutCustomer(payment)) break;
                 state.checkout.reviewing = true;
                 sheets.update(checkoutSheetHtml());
                 break;
@@ -3015,8 +3908,16 @@ async function handleAction(target) {
             sheets.close();
             state.receipt = null;
             state.receiptVoidReason = '';
+            state.receiptVoidExpanded = false;
             state.receiptVoidError = null;
             renderAll();
+            break;
+        }
+        case 'receipt-void-open': {
+            state.receiptVoidExpanded = true;
+            if (sheets.getActiveName() === 'receipt' && state.receipt) {
+                sheets.update(receiptSheetHtml(state.receipt));
+            }
             break;
         }
         case 'receipt-void': {
@@ -3082,6 +3983,11 @@ async function handleAction(target) {
         case 'queue-dismiss':
             await dismissQueueEntry(target.dataset.uuid);
             break;
+        case 'queue-preview': {
+            const sale = await db.sales.get(target.dataset.uuid);
+            if (sale) openReceiptSheet(sale);
+            break;
+        }
         case 'queue-export-csv': {
             const salesByUuid = Object.fromEntries(state.sales.map((s) => [s.client_uuid, s]));
             fmt.downloadBlob('jade-pos-sync-queue.csv', backup.queueCsv(state.queue, salesByUuid), 'text/csv');
@@ -3273,6 +4179,18 @@ function bindEvents() {
             updateCheckoutLive();
             return;
         }
+        if (el.dataset.input === 'shift-count' && state.shift) {
+            state.shift.counts[el.dataset.denom] = el.value;
+            state.shift.error = null;
+            updateShiftLive();
+            return;
+        }
+        if (el.dataset.input === 'shift-ewallet' && state.shift) {
+            state.shift.ewalletStr = el.value;
+            state.shift.error = null;
+            updateShiftLive();
+            return;
+        }
         if (el.dataset.input === 'misc-amount' && state.miscDraft) {
             state.miscDraft.amountStr = el.value;
             state.miscDraft.error = null;
@@ -3299,6 +4217,29 @@ function bindEvents() {
         if (el.dataset.input === 'receipt-void-reason') {
             state.receiptVoidReason = el.value;
             state.receiptVoidError = null;
+            return;
+        }
+        if (el.dataset.input === 'checkout-customer-search') {
+            state.checkout.customerQuery = el.value;
+            state.checkout.customerError = null;
+            const options = document.querySelector('[data-testid="checkout-customer-options"]');
+            if (options) options.innerHTML = checkoutCustomerOptionsHtml();
+            return;
+        }
+        if (el.dataset.input === 'beneficiary-name') {
+            state.checkout.beneficiaryName = el.value;
+            if (state.checkout.beneficiaryError) {
+                state.checkout.beneficiaryError = null;
+                document.querySelector('[data-testid="beneficiary-error"]')?.remove();
+            }
+            return;
+        }
+        if (el.dataset.input === 'beneficiary-id') {
+            state.checkout.beneficiaryId = el.value;
+            if (state.checkout.beneficiaryError) {
+                state.checkout.beneficiaryError = null;
+                document.querySelector('[data-testid="beneficiary-error"]')?.remove();
+            }
             return;
         }
         if (el.dataset.input === 'item-discount' && state.itemDraft) {
@@ -3337,7 +4278,10 @@ function bindEvents() {
         }
     });
 
-    window.addEventListener('beforeprint', fitReceiptPrintPage);
+    window.addEventListener('beforeprint', () => {
+        fitReceiptPrintPage();
+        fitShiftReadingPrintPage();
+    });
 
     document.addEventListener('submit', (event) => {
         const form = event.target.closest('[data-action="scanner-manual-form"]');
@@ -3441,6 +4385,7 @@ window.__JADE_POS__ = {
         importBackup: (data, mode) => backup.importBackup(db, data, mode),
     },
     getProducts: () => db.products.toArray(),
+    getCustomers: () => db.customers.toArray(),
     getSales: () => db.sales.toArray(),
     getQueue: () => db.sync_queue.toArray(),
     getTabs: () => db.carts.toArray(),

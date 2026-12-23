@@ -1,5 +1,17 @@
 @php use Carbon\Carbon; @endphp
 @php use Milon\Barcode\Facades\DNS1DFacade; @endphp
+@php
+    $discountTypeKey = strtolower(trim((string) $sale->discount_type));
+    $isScPwd = in_array($discountTypeKey, ['sc', 'pwd', 'sc_pwd', 'senior'], true)
+        || trim((string) $sale->beneficiary_name) !== ''
+        || trim((string) $sale->beneficiary_id_no) !== '';
+    $showBirBreakdown = $isScPwd
+        || (float) $sale->vatable_sales > 0
+        || (float) $sale->vat_exempt_sales > 0
+        || (float) $sale->zero_rated_sales > 0
+        || (float) $sale->vat_amount > 0;
+    $grossSales = (float) $sale->total_amount + ($isScPwd ? (float) $sale->discount_amount : 0.0);
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -57,6 +69,9 @@
     <p style="margin:8px 0 4px">
         Date: {{ Carbon::parse($sale->date)->format('d M, Y') }}<br>
         Reference: {{ $sale->reference }}<br>
+        @if($sale->quotation_reference)
+            Quotation: {{ $sale->quotation_reference }}<br>
+        @endif
         Name: {{ $sale->customer_name }}
     </p>
 
@@ -91,6 +106,16 @@
             <th colspan="2">VAT ({{ config('cart.product_tax') }}%)</th>
             <th class="num">{{ format_currency($total_product_tax_amount) }}</th>
         </tr>
+        @if($isScPwd)
+            <tr>
+                <th colspan="2">Gross Sales</th>
+                <th class="num">{{ format_currency($grossSales) }}</th>
+            </tr>
+            <tr>
+                <th colspan="2">SC/PWD Discount</th>
+                <th class="num">{{ format_currency($sale->discount_amount) }}</th>
+            </tr>
+        @endif
         @if($sale->tax_percentage)
             <tr>
                 <th colspan="2">Checkout VAT ({{ $sale->tax_percentage }}%)</th>
@@ -113,6 +138,27 @@
             <th colspan="2">Grand Total</th>
             <th class="num">{{ format_currency($sale->total_amount) }}</th>
         </tr>
+        @if($showBirBreakdown)
+            <tr>
+                <th colspan="3" style="text-align: left;">BIR VAT Breakdown</th>
+            </tr>
+            <tr>
+                <td colspan="2">VATable Sales</td>
+                <td class="num">{{ format_currency($sale->vatable_sales) }}</td>
+            </tr>
+            <tr>
+                <td colspan="2">VAT-Exempt Sales</td>
+                <td class="num">{{ format_currency($sale->vat_exempt_sales) }}</td>
+            </tr>
+            <tr>
+                <td colspan="2">Zero-Rated Sales</td>
+                <td class="num">{{ format_currency($sale->zero_rated_sales) }}</td>
+            </tr>
+            <tr>
+                <td colspan="2">VAT Amount (12%)</td>
+                <td class="num">{{ format_currency($sale->vat_amount) }}</td>
+            </tr>
+        @endif
         </tbody>
     </table>
 
@@ -141,6 +187,15 @@
         </tbody>
     </table>
 
+    @if($isScPwd)
+        <div style="margin-top: 8px; padding-top: 4px; border-top: 1px dashed #b8b8b8; page-break-inside: avoid;">
+            <div style="font-weight: bold; margin-bottom: 2px;">SC/PWD Beneficiary</div>
+            <div>Name: {{ $sale->beneficiary_name ?: '-' }}</div>
+            <div>OSCA/PWD ID: {{ $sale->beneficiary_id_no ?: '-' }}</div>
+            <div style="margin-top: 6px;">Signature: ____________________</div>
+        </div>
+    @endif
+
     @if(settings()->footer_text)
         <p class="footer">{{ settings()->footer_text }}</p>
     @endif
@@ -154,7 +209,7 @@
             }
 
             var clone = receipt.cloneNode(true);
-            clone.style.cssText = 'position:fixed;left:-10000px;top:0;width:70mm;max-width:none;margin:0;padding:0;visibility:hidden;';
+            clone.style.cssText = 'display:block!important;position:fixed!important;left:-10000px!important;top:0!important;width:70mm!important;max-width:none!important;margin:0!important;padding:0!important;visibility:hidden!important;';
             document.body.appendChild(clone);
             var heightPx = clone.getBoundingClientRect().height;
             clone.remove();

@@ -25,6 +25,17 @@ db.version(2).stores({
     meta: 'key',
 });
 
+db.version(3).stores({
+    products: 'id, product_code, updated_at',
+    units: 'id, short_name',
+    settings: 'id',
+    customers: 'id, customer_name, customer_type, updated_at',
+    carts: 'id, created_at, updated_at',
+    sales: 'client_uuid, created_at, sync_status, client_temp_ref',
+    sync_queue: 'client_uuid, status, next_attempt_at, created_at, client_temp_ref',
+    meta: 'key',
+});
+
 export async function getMeta(key, fallback = null) {
     const row = await db.meta.get(key);
     return row ? row.value : fallback;
@@ -66,6 +77,13 @@ export function mapProduct(item) {
         stock_alert: a.product_stock_alert ?? null,
         tax_rate: Number(a.product_order_tax ?? 0),
         tax_type: Number(a.product_tax_type ?? 0),
+        tax_class: ['vatable', 'vat_exempt', 'zero_rated'].includes(String(a.tax_class || '').toLowerCase())
+            ? String(a.tax_class).toLowerCase()
+            : 'vatable',
+        is_basic_necessity: Boolean(a.is_basic_necessity),
+        is_20pct_sc_pwd_eligible: a.is_20pct_sc_pwd_eligible === null || a.is_20pct_sc_pwd_eligible === undefined
+            ? !Boolean(a.is_basic_necessity)
+            : Boolean(a.is_20pct_sc_pwd_eligible),
         note: a.product_note || '',
         image: a.product_image || '/images/fallback_product_image.png',
         units: (a.product_units || []).map((u) => ({
@@ -114,6 +132,7 @@ export function mapSetting(item) {
         enable_shipping: Boolean(a.enable_shipping),
         enable_b2b: a.enable_b2b !== false,
         default_sale_channel: (a.default_sale_channel || 'b2c').toLowerCase() === 'b2b' ? 'b2b' : 'b2c',
+        tax_type: ['vat', 'non_vat'].includes(String(a.tax_type || '').toLowerCase()) ? String(a.tax_type).toLowerCase() : 'vat',
         currency: a.currency || null,
         updated_at: a.updated_at || null,
     };

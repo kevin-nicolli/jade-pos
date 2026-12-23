@@ -33,4 +33,11 @@ Route::group(['middleware' => 'auth'], function () {
     //Purchases Return Report
     Route::get('/purchases-return-report', 'ReportsController@purchasesReturnReport')
         ->name('purchases-return-report.index');
+    //BIR X/Z Readings
+    Route::get('/x-reading', 'BirReportController@xReading')
+        ->name('x-reading.index');
+    Route::get('/z-reading', 'BirReportController@zReading')
+        ->name('z-reading.index');
+    Route::post('/z-reading/close', 'BirReportController@closeZReading')
+        ->name('z-reading.close');
 });

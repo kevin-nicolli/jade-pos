@@ -93,6 +93,11 @@ class QuotationController extends Controller
     public function edit(Quotation $quotation) {
         abort_if(Gate::denies('edit_quotations'), 403);
 
+        if ($quotation->isConverted()) {
+            toast('Converted quotations cannot be edited.', 'error');
+            return redirect()->route('quotations.show', $quotation);
+        }
+
         $quotation_details = $quotation->quotationDetails;
 
         Cart::instance('quotation')->destroy();
@@ -125,6 +130,11 @@ class QuotationController extends Controller
 
 
     public function update(UpdateQuotationRequest $request, Quotation $quotation) {
+        if ($quotation->isConverted()) {
+            toast('Converted quotations cannot be edited.', 'error');
+            return redirect()->route('quotations.show', $quotation);
+        }
+
         DB::transaction(function () use ($request, $quotation) {
             foreach ($quotation->quotationDetails as $quotation_detail) {
                 $quotation_detail->delete();

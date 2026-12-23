@@ -2,7 +2,8 @@
     "private": true,
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "test:js": "node --test tests/js/pos-queue.test.js tests/js/pos-pricing.test.js tests/js/pos-shift.test.js"
     },
     "devDependencies": {
         "@coreui/coreui": "^3.2.2",

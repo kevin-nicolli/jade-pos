@@ -712,7 +712,7 @@ body .pos-sheet .pos-input {
         background: #fff !important;
     }
 
-    body > *:not(.pos-sheet):not(#print-receipt) {
+    body > *:not(.pos-sheet):not(#print-receipt):not(#print-shift-reading) {
         display: none !important;
     }
 
@@ -745,11 +745,13 @@ body .pos-sheet .pos-input {
         overflow: visible !important;
     }
 
-    .pos-sheet [data-sheet-body] > :not(#print-receipt) {
+    .pos-sheet [data-sheet-body] > :not(#print-receipt):not(#print-shift-reading) {
         display: none !important;
     }
 
-    #print-receipt {
+    #print-receipt,
+    #print-shift-reading {
+        box-sizing: border-box !important;
         position: static !important;
         display: block !important;
         width: auto !important;
@@ -767,20 +769,69 @@ body .pos-sheet .pos-input {
         font-variant-numeric: tabular-nums;
     }
 
-    #print-receipt * {
+    #print-receipt *,
+    #print-shift-reading * {
         color: #000 !important;
         background: transparent !important;
         box-shadow: none !important;
     }
 
-    #print-receipt .truncate {
+    #print-receipt .truncate,
+    #print-shift-reading .truncate {
         overflow: visible !important;
         white-space: normal !important;
         text-overflow: clip !important;
     }
 
-    #print-receipt > div {
+    #print-receipt > div,
+    #print-shift-reading > div {
         break-inside: avoid;
         page-break-inside: avoid;
     }
+
+    #print-shift-reading,
+    #print-shift-reading * {
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
+    }
+
+    #print-shift-reading .flex > * {
+        min-width: 0 !important;
+    }
+
+    #print-shift-reading .flex > :first-child {
+        flex: 0 0 auto !important;
+    }
+
+    #print-shift-reading .flex > :last-child {
+        flex: 1 1 auto !important;
+        text-align: right !important;
+    }
+
+    #print-shift-reading .border-t {
+        border-color: #000 !important;
+    }
+
+    #print-shift-reading > div {
+        margin-top: 0 !important;
+    }
+}
+
+.shift-print-card,
+.shift-print-card * {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.shift-print-card .flex > * {
+    min-width: 0;
+}
+
+.shift-print-card .flex > :first-child {
+    flex: 0 0 auto;
+}
+
+.shift-print-card .flex > :last-child {
+    flex: 1 1 auto;
+    text-align: right;
 }

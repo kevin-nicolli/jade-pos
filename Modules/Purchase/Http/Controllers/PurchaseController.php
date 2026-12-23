@@ -162,6 +162,7 @@ class PurchaseController extends Controller
     public function update(UpdatePurchaseRequest $request, Purchase $purchase)
     {
         DB::transaction(function () use ($request, $purchase) {
+            $purchase = Purchase::whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
@@ -246,6 +247,7 @@ class PurchaseController extends Controller
         abort_if(Gate::denies('delete_purchases'), 403);
 
         DB::transaction(function () use ($purchase) {
+            $purchase = Purchase::whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
             if ($purchase->status == 'Completed') {
                 app(StockService::class)->applyDetailLines(
                     $purchase->purchaseDetails()->get(),

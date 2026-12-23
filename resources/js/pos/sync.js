@@ -1,5 +1,11 @@
 import { db, getMeta, setMeta, mapProduct, mapUnit, mapSetting, mapCustomer } from './db.js';
 import { round3 } from './format.js';
+import {
+    buildSyncFailureUpdate,
+    buildSyncPayload,
+    buildSyncSuccessUpdate,
+    isNeedsReviewStatus,
+} from './queue.js';
 
 const PAGE_LIMIT = 200;
 const MAX_BACKOFF_MS = 60000;
@@ -149,23 +155,27 @@ export function createSyncEngine({ api, onChange }) {
             if (entry.status === 'needs_review') continue;
             if (entry.next_attempt_at && entry.next_attempt_at > now) continue;
 
+            const localSale = await db.sales.get(entry.client_uuid);
+            const { clientTempRef, payload } = buildSyncPayload(entry, localSale);
+            const syncHeaders = clientTempRef ? { 'Idempotency-Key': clientTempRef } : null;
+
             try {
-                const json = await api.post('/sales', entry.payload);
+                const json = await api.post('/sales', payload, { headers: syncHeaders });
                 const sale = json?.data || {};
+                const successUpdate = buildSyncSuccessUpdate(localSale, sale);
                 await db.transaction('rw', db.sales, db.sync_queue, async () => {
-                    await db.sales.update(entry.client_uuid, {
-                        sync_status: 'synced',
-                        server_id: sale.id ? String(sale.id) : null,
-                        server_reference: sale.attributes?.reference || null,
-                        synced_at: new Date().toISOString(),
-                        error: null,
-                    });
+                    await db.sales.update(entry.client_uuid, successUpdate);
                     await db.sync_queue.delete(entry.client_uuid);
                 });
             } catch (err) {
                 const attempts = (entry.attempts || 0) + 1;
                 const status = err?.status || 0;
-                const rejected = status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+                const rejected = isNeedsReviewStatus(status);
+                const failureUpdate = buildSyncFailureUpdate(localSale, {
+                    message: err?.message || 'Sync failed',
+                    clientTempRef,
+                    needsReview: rejected,
+                });
 
                 if (rejected) {
                     await db.transaction('rw', db.sales, db.sync_queue, async () => {
@@ -175,21 +185,21 @@ export function createSyncEngine({ api, onChange }) {
                             last_error: err.message,
                             updated_at: new Date().toISOString(),
                         });
-                        await db.sales.update(entry.client_uuid, {
-                            sync_status: 'needs_review',
-                            error: err.message,
-                        });
+                        await db.sales.update(entry.client_uuid, failureUpdate);
                     });
                     state.lastError = `Sale rejected: ${err.message}`;
                     continue;
                 }
 
                 const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(attempts, 6));
-                await db.sync_queue.update(entry.client_uuid, {
-                    attempts,
-                    next_attempt_at: Date.now() + delay,
-                    last_error: err.message,
-                    updated_at: new Date().toISOString(),
+                await db.transaction('rw', db.sales, db.sync_queue, async () => {
+                    await db.sync_queue.update(entry.client_uuid, {
+                        attempts,
+                        next_attempt_at: Date.now() + delay,
+                        last_error: err.message,
+                        updated_at: new Date().toISOString(),
+                    });
+                    await db.sales.update(entry.client_uuid, failureUpdate);
                 });
                 state.lastError = status === 401
                     ? 'Session expired. Sign in again to sync.'

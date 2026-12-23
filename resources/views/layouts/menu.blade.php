@@ -84,6 +84,9 @@
             <a href="{{ route('customers.index') }}" class="{{ $navClass(request()->routeIs('customers.*')) }}" @if(request()->routeIs('customers.*')) aria-current="page" @endif>
                 <x-ui.icon name="users" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Customers</span>
             </a>
+            <a href="{{ route('utang.index') }}" class="{{ $navClass(request()->routeIs('utang.*')) }}" @if(request()->routeIs('utang.*')) aria-current="page" @endif>
+                <x-ui.icon name="coins" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Utang</span>
+            </a>
         @endcan
         @can('access_suppliers')
             <a href="{{ route('suppliers.index') }}" class="{{ $navClass(request()->routeIs('suppliers.*')) }}" @if(request()->routeIs('suppliers.*')) aria-current="page" @endif>

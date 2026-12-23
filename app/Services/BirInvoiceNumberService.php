@@ -82,20 +82,30 @@ class BirInvoiceNumberService
 
             $lockedSale->forceFill($attributes)->save();
 
+            $salePayload = [
+                'sale_id' => $lockedSale->id,
+                'reference' => $lockedSale->reference,
+                'client_temp_ref' => $clientTempRef,
+                'invoice_number' => $invoiceNumber,
+                'sequence' => $sequence,
+                'terminal_id' => $resolvedTerminalId,
+                'terminal_code' => $terminal?->terminal_code,
+            ];
+
+            if ($lockedSale->payment_channel !== null) {
+                $salePayload['payment_channel'] = $lockedSale->payment_channel;
+            }
+
+            if ($lockedSale->payment_reference_no !== null) {
+                $salePayload['payment_reference_no'] = $lockedSale->payment_reference_no;
+            }
+
             EJournalLog::create([
                 'terminal_id' => $resolvedTerminalId,
                 'event_type' => 'sale',
                 'reference_type' => Sale::class,
                 'reference_id' => $lockedSale->id,
-                'payload_json' => [
-                    'sale_id' => $lockedSale->id,
-                    'reference' => $lockedSale->reference,
-                    'client_temp_ref' => $clientTempRef,
-                    'invoice_number' => $invoiceNumber,
-                    'sequence' => $sequence,
-                    'terminal_id' => $resolvedTerminalId,
-                    'terminal_code' => $terminal?->terminal_code,
-                ],
+                'payload_json' => $salePayload,
                 'user_id' => auth()->id() ?? $lockedSale->created_by,
             ]);
 

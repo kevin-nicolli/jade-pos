@@ -21,6 +21,8 @@ use Modules\Setting\Entities\Setting;
     'terminal_id',
     'client_temp_ref',
     'customer_id',
+    'quotation_id',
+    'quotation_reference',
     'customer_name',
     'tax_percentage',
     'tax_amount',
@@ -41,6 +43,8 @@ use Modules\Setting\Entities\Setting;
     'status',
     'payment_status',
     'payment_method',
+    'payment_channel',
+    'payment_reference_no',
     'note',
     'held_at',
     'resumed_at',
@@ -124,6 +128,16 @@ class Sale extends Model
         return $this->hasMany(SaleDetails::class, 'sale_id', 'id');
     }
 
+    public function quotation()
+    {
+        return $this->belongsTo(\Modules\Quotation\Entities\Quotation::class, 'quotation_id', 'id');
+    }
+
+    public function getQuotationNumberAttribute(): ?string
+    {
+        return $this->quotation_reference ?: $this->quotation?->reference;
+    }
+
     /**
      * Guard sale edits, deletes, and voids when linked or legacy returns exist.
      */
@@ -149,6 +163,11 @@ class Sale extends Model
     public function terminal()
     {
         return $this->belongsTo(Setting::class, 'terminal_id', 'id');
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by', 'id');
     }
 
     public function salePayments()
