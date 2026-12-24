@@ -36,7 +36,7 @@ class RuleBasedInsightGenerator
             $deltaText = $revenueDelta === null
                 ? ''
                 : ($revenueDelta >= 0 ? ' (up ' : ' (down ') . number_format(abs((float) $revenueDelta), 1) . '% vs previous period)';
-            $summary = "For {$periodLabel}, the {$reportLabel} view shows net revenue of " . $this->peso($revenue) . $deltaText
+            $summary = "For {$periodLabel}, the {$reportLabel} view shows net sales of " . $this->peso($revenue) . $deltaText
                 . ' from ' . number_format($transactions) . ' completed transactions (average basket ' . $this->peso($basket) . '). '
                 . 'Gross profit reached ' . $this->peso($gross) . ' and expenses were ' . $this->peso($expenses)
                 . ', leaving net profit of ' . $this->peso($net) . " ({$margin}% net margin).";
@@ -62,7 +62,7 @@ class RuleBasedInsightGenerator
         }
 
         if ($expenses > 0 && $revenue > 0 && $expenses > ($revenue * 0.4)) {
-            $recommendations[] = 'Expenses are ' . number_format(($expenses / $revenue) * 100, 1) . '% of revenue. Review the largest recurring costs.';
+            $recommendations[] = 'Expenses are ' . number_format(($expenses / $revenue) * 100, 1) . '% of sales. Review the largest recurring costs.';
         }
 
         if (($peak['peak_hour_revenue'] ?? 0) > 0 && !empty($peak['peak_hour'])) {
@@ -92,7 +92,7 @@ class RuleBasedInsightGenerator
 
         $discountTotal = (float) ($exceptions['discounts']['total_amount'] ?? 0);
         if ($discountTotal > 0 && $revenue > 0 && $discountTotal > ($revenue * 0.15)) {
-            $recommendations[] = 'Discounts equal ' . number_format(($discountTotal / $revenue) * 100, 1) . '% of revenue. Tighten promo approvals.';
+            $recommendations[] = 'Discounts equal ' . number_format(($discountTotal / $revenue) * 100, 1) . '% of sales. Tighten promo approvals.';
         }
 
         $netCash = (float) ($cash['net_cash'] ?? 0);

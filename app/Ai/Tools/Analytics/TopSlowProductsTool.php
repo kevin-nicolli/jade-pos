@@ -10,7 +10,7 @@ class TopSlowProductsTool extends AnalyticsTool
 {
     public function description(): Stringable|string
     {
-        return 'Read-only aggregated top-selling or slow-moving product metrics for the selected date range. Mode top ranks by revenue, profit or quantity; mode slow lists in-stock products with no completed sales. Never returns customer data.';
+        return 'Read-only aggregated top-selling or slow-moving product metrics for the selected date range. Mode top ranks by sales, profit or quantity; mode slow lists in-stock products with no completed sales. Never returns customer data.';
     }
 
     public function handle(Request $request): Stringable|string

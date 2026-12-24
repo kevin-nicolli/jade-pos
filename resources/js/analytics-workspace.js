@@ -684,13 +684,11 @@ function renderSparkline(root, state, timeseries) {
     const canvas = root.querySelector('#workspaceRevenueSparkline');
     if (!canvas) return;
     const datasets = timeseries?.datasets || [];
-    const revenue = datasets.find((dataset) => dataset.key === 'revenue')
-        || datasets.find((dataset) => String(dataset.label || '').toLowerCase() === 'revenue')
-        || { data: [] };
+    const revenue = datasets.find((dataset) => dataset.key === 'revenue') || { data: [] };
     const values = (revenue.data || []).map(num);
 
     const hasData = values.length > 0 && values.some((value) => value !== 0);
-    canvas.setAttribute('aria-label', hasData ? 'Revenue trend sparkline' : 'No revenue trend data for this period.');
+    canvas.setAttribute('aria-label', hasData ? 'Sales trend sparkline' : 'No sales trend data for this period.');
     if (!hasData) {
         destroyChart(canvas);
         return;
@@ -785,7 +783,7 @@ function renderTrend(root, state) {
             line('Net profit', net, COLORS.ink),
         ]
         : [
-            bar('Revenue', revenue, COLORS.emeraldSoft),
+            bar('Sales', revenue, COLORS.emeraldSoft),
             line('Net profit', net, COLORS.ink),
             line('Expenses', expenses, COLORS.amber, true),
         ];
@@ -802,7 +800,7 @@ function renderTrend(root, state) {
 
     if (canvas) {
         canvas.setAttribute('aria-label', hasActivity
-            ? (view === 'spending' ? 'Purchases, expenses and net profit trend chart' : 'Revenue, net profit and expenses trend chart')
+            ? (view === 'spending' ? 'Purchases, expenses and net profit trend chart' : 'Sales, net profit and expenses trend chart')
             : 'No completed activity in this period for the trend chart.');
         if (!labels.length || !hasActivity) {
             destroyChart(canvas);
@@ -850,7 +848,7 @@ function renderTrend(root, state) {
         money(net[index]),
         money(purchases[index]),
     ]);
-    renderTable(root.querySelector('[data-chart-table="trend"]'), ['Period', 'Revenue', 'Gross profit', 'Expenses', 'Net profit', 'Purchases'], tableRows);
+    renderTable(root.querySelector('[data-chart-table="trend"]'), ['Period', 'Sales', 'Gross profit', 'Expenses', 'Net profit', 'Purchases'], tableRows);
 }
 
 function renderPayments(root, state) {
@@ -946,7 +944,7 @@ function renderPayments(root, state) {
         formatNumber(method.transactions, 0),
         `${num(method.percent).toFixed(1)}%`,
     ]);
-    renderTable(root.querySelector('[data-chart-table="payment"]'), ['Method', 'Revenue', 'Sales', 'Share'], tableRows);
+    renderTable(root.querySelector('[data-chart-table="payment"]'), ['Method', 'Sales', 'Transactions', 'Share'], tableRows);
 }
 
 function renderPeak(root, state) {
@@ -954,7 +952,7 @@ function renderPeak(root, state) {
     const peak = state.overview?.peak || {};
     const mode = state.peakMode || 'hours';
     const hourDatasets = peak.datasets || [];
-    const revenueDataset = hourDatasets.find((dataset) => String(dataset.label || '').toLowerCase() === 'revenue') || { data: [] };
+    const revenueDataset = hourDatasets.find((dataset) => String(dataset.label || '').toLowerCase() === 'sales') || { data: [] };
     const transactionDataset = hourDatasets.find((dataset) => String(dataset.label || '').toLowerCase() === 'transactions') || { data: [] };
 
     const labels = mode === 'hours' ? (peak.labels || []) : (peak.weekday_labels || []);
@@ -971,7 +969,7 @@ function renderPeak(root, state) {
 
     if (canvas) {
         canvas.setAttribute('aria-label', hasData
-            ? `Revenue by ${mode === 'hours' ? 'hour of day' : 'weekday'} chart`
+            ? `Sales by ${mode === 'hours' ? 'hour of day' : 'weekday'} chart`
             : 'No completed sales in this period.');
         if (!labels.length || !hasData) {
             destroyChart(canvas);
@@ -982,7 +980,7 @@ function renderPeak(root, state) {
                 data: {
                     labels,
                     datasets: [{
-                        label: 'Revenue',
+                        label: 'Sales',
                         data: values,
                         backgroundColor: colors,
                         hoverBackgroundColor: colors,
@@ -998,7 +996,7 @@ function renderPeak(root, state) {
                         tooltip: {
                             callbacks: {
                                 title: (items) => String(labels[items[0]?.dataIndex] ?? ''),
-                                label: (context) => ` Revenue: ${money(context.parsed?.y ?? 0)}`,
+                                label: (context) => ` Sales: ${money(context.parsed?.y ?? 0)}`,
                                 afterLabel: (context) => `Transactions: ${formatNumber(transactions[context.dataIndex] ?? 0, 0)}`,
                             },
                         },
@@ -1034,7 +1032,7 @@ function renderPeak(root, state) {
         money(values[index]),
         formatNumber(transactions[index], 0),
     ]) : [];
-    renderTable(root.querySelector('[data-chart-table="peak"]'), [mode === 'hours' ? 'Hour' : 'Weekday', 'Revenue', 'Transactions'], tableRows);
+    renderTable(root.querySelector('[data-chart-table="peak"]'), [mode === 'hours' ? 'Hour' : 'Weekday', 'Sales', 'Transactions'], tableRows);
 }
 
 function mixRows(data, mode) {
@@ -1082,7 +1080,7 @@ function renderMix(root, state) {
                 data: {
                     labels: rows.map((row) => row.label),
                     datasets: [{
-                        label: 'Revenue',
+                        label: 'Sales',
                         data: rows.map((row) => row.revenue),
                         backgroundColor: rows.map((_, index) => PALETTE[index % PALETTE.length]),
                         hoverBackgroundColor: rows.map((_, index) => PALETTE[index % PALETTE.length]),
@@ -1098,7 +1096,7 @@ function renderMix(root, state) {
                         legend: { display: false },
                         tooltip: {
                             callbacks: {
-                                label: (context) => ` Revenue: ${money(context.parsed?.x ?? 0)}`,
+                                label: (context) => ` Sales: ${money(context.parsed?.x ?? 0)}`,
                                 afterLabel: (context) => {
                                     const row = rows[context.dataIndex];
                                     return row ? [`Profit: ${money(row.profit)}`, `Margin: ${row.margin.toFixed(1)}%`] : '';
@@ -1153,7 +1151,7 @@ function renderMix(root, state) {
         `${row.margin.toFixed(1)}%`,
         formatNumber(row.quantity),
     ]) : [];
-    renderTable(root.querySelector('[data-chart-table="mix"]'), ['Mix', 'Revenue', 'Profit', 'Margin', 'Units'], tableRows);
+    renderTable(root.querySelector('[data-chart-table="mix"]'), ['Mix', 'Sales', 'Profit', 'Margin', 'Units'], tableRows);
 }
 
 function renderProducts(root, state) {
@@ -1161,7 +1159,7 @@ function renderProducts(root, state) {
     const metric = state.productMetric || 'revenue';
     const sourceRows = state.productsPayload?.rows ?? (metric === 'revenue' ? state.overview?.products?.top?.rows ?? [] : []);
     const rows = Array.isArray(sourceRows) ? sourceRows.slice() : [];
-    const metricLabel = { revenue: 'Revenue', profit: 'Profit', quantity: 'Units' }[metric] || 'Revenue';
+    const metricLabel = { revenue: 'Sales', profit: 'Profit', quantity: 'Units' }[metric] || 'Sales';
     const money = (value) => formatMoney(value, state.currency);
     const sorted = rows.sort((a, b) => num(b[metric]) - num(a[metric]));
     const chartRows = sorted.slice(0, 7);
@@ -1203,7 +1201,7 @@ function renderProducts(root, state) {
                                     const row = chartRows[context.dataIndex];
                                     if (!row) return '';
                                     return [
-                                        `Revenue: ${money(row.revenue)}`,
+                                        `Sales: ${money(row.revenue)}`,
                                         `Profit: ${money(row.profit)}`,
                                         `Units: ${formatNumber(row.quantity, 2)}`,
                                     ];
@@ -1242,7 +1240,7 @@ function renderProducts(root, state) {
         money(row.profit),
         `${formatNumber(row.quantity, 2)} ${row.unit || ''}`.trim(),
     ]) : [];
-    renderTable(root.querySelector('[data-chart-table="products"]'), ['Product', 'Revenue', 'Profit', 'Units'], tableRows);
+    renderTable(root.querySelector('[data-chart-table="products"]'), ['Product', 'Sales', 'Profit', 'Units'], tableRows);
 }
 
 function renderStock(root, state) {

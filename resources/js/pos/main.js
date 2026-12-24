@@ -100,6 +100,10 @@ let saleSubmissionInFlight = false;
 let lastLineDeletion = null;
 let checkoutGuardTimer = null;
 let activeHold = null;
+let wedgeBuffer = '';
+let wedgeTypedAt = 0;
+let wedgeLastCode = '';
+let wedgeLastCodeAt = 0;
 let cartSwipe = null;
 let suppressCartClickUntil = 0;
 let resolveReady;
@@ -385,6 +389,135 @@ function defaultUnitOption(product) {
         || options.find((u) => String(u.unit_id) === String(product.base_unit_id))
         || options.find((u) => u.short_name === product.unit)
         || options[0];
+}
+
+function lineUnitControlHtml(line) {
+    const options = productUnitOptions(line.product);
+    const currentUnitId = line.unitInfo.unit_id ?? line.unit_id;
+    if (options.length <= 1) {
+        return `<span class="inline-flex items-center rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 shrink-0" data-testid="line-unit">${fmt.escapeHtml(line.unitInfo.unit_short_name)}</span>`;
+    }
+
+    const selected = options.find((u) => String(u.unit_id) === String(currentUnitId))
+        || options.find((u) => u.short_name === line.unitInfo.unit_short_name)
+        || options[0];
+    const base = options.find((u) => u.is_default)
+        || options.find((u) => String(u.unit_id) === String(line.product.base_unit_id))
+        || options.find((u) => u.short_name === line.product.unit)
+        || options[0];
+    const selectedInfo = pricing.resolveProductUnit(line.product, state.units, selected.unit_id, null);
+    const conversionNote = (unitInfo) => {
+        if (!base || unitInfo.is_base_unit || !(unitInfo.conversion_factor > 0)) return null;
+        return `1 ${unitInfo.unit_short_name} = ${fmt.formatQty(unitInfo.conversion_factor)} ${base.short_name}`;
+    };
+    let note = null;
+    if (!selectedInfo.is_base_unit) {
+        note = conversionNote(selectedInfo);
+    } else if (base) {
+        const notes = options
+            .map((u) => pricing.resolveProductUnit(line.product, state.units, u.unit_id, null))
+            .filter((info) => !info.is_base_unit && info.conversion_factor > 0)
+            .sort((a, b) => a.conversion_factor - b.conversion_factor || a.unit_short_name.localeCompare(b.unit_short_name))
+            .map(conversionNote)
+            .filter(Boolean);
+        if (notes.length) note = notes.join(' · ');
+    }
+    const title = note || 'Change unit';
+    const optionsHtml = options.map((u) => `<option value="${fmt.escapeHtml(u.unit_id)}" ${String(u.unit_id) === String(selected.unit_id) ? 'selected' : ''}>${fmt.escapeHtml(u.short_name)}</option>`).join('');
+    const noteHtml = note ? `<span data-testid="line-unit-note" class="max-w-[76px] text-[9px] font-medium leading-tight text-stone-500">${fmt.escapeHtml(note)}</span>` : '';
+
+    return `<div class="flex flex-col items-start gap-0.5 min-w-0"><select data-input="line-unit" data-line-id="${fmt.escapeHtml(line.lineId)}" data-testid="line-unit-select" aria-label="Unit for ${fmt.escapeHtml(line.product.name)}" title="${fmt.escapeHtml(title)}" class="pos-line-unit-select shrink-0">${optionsHtml}</select>${noteHtml}</div>`;
+}
+
+async function changeLineUnit(lineId, targetUnitId) {
+    const tab = activeTab();
+    if (!tab) return false;
+    const items = [...(tab.items || [])];
+    const idx = items.findIndex((i) => i.lineId === lineId);
+    if (idx < 0) {
+        renderAll();
+        return false;
+    }
+    const item = { ...items[idx] };
+    if (item.is_misc) {
+        renderAll();
+        return false;
+    }
+    const product = productById(item.product_id);
+    if (!product) {
+        renderAll();
+        return false;
+    }
+    const options = productUnitOptions(product);
+    const target = options.find((u) => String(u.unit_id) === String(targetUnitId));
+    if (!target) {
+        showToast('Selected unit is not available for this product.', 'error');
+        renderAll();
+        return false;
+    }
+
+    const oldInfo = pricing.resolveProductUnit(product, state.units, item.unit_id, item.unit_short_name);
+    const newInfo = pricing.resolveProductUnit(product, state.units, target.unit_id, null);
+    if (String(oldInfo.unit_id) === String(newInfo.unit_id)) {
+        renderAll();
+        return false;
+    }
+
+    const oldQuantity = Number(item.quantity || 0);
+    let quantity;
+    try {
+        quantity = pricing.convertQuantity(oldQuantity, oldInfo, newInfo);
+    } catch (err) {
+        showToast(`Cannot switch to ${newInfo.unit_short_name || 'that unit'}: ${err.message}`, 'error');
+        renderAll();
+        return false;
+    }
+
+    const discountType = item.discount_type || 'fixed';
+    let discount = Number(item.discount || 0);
+    if (discountType !== 'percentage' && oldQuantity > 0 && quantity > 0) {
+        discount = Math.round(((discount * oldQuantity) / quantity) * 10000) / 10000;
+    }
+
+    const nextItem = {
+        ...item,
+        unit_id: newInfo.unit_id,
+        unit_short_name: newInfo.unit_short_name,
+        quantity,
+        discount,
+        discount_type: discountType,
+    };
+    const previewItems = [...items];
+    previewItems[idx] = nextItem;
+    const previewTab = { ...tab, items: previewItems };
+    const previewLines = getLines(previewTab);
+    const stockIssues = computeStockIssues(
+        previewLines,
+        state.products,
+        state.tabs.map((t) => (t.id === tab.id ? previewTab : t)),
+        state.activeTabId || tab.id
+    );
+    if (stockIssues.length > 0) {
+        showToast(`Not enough stock for ${stockIssues[0].product.name}.`, 'error');
+        renderAll();
+        return false;
+    }
+
+    const duplicate = previewItems.some((other, otherIdx) => {
+        if (otherIdx === idx || other.is_misc || String(other.product_id) !== String(product.id)) return false;
+        const otherInfo = pricing.resolveProductUnit(product, state.units, other.unit_id, other.unit_short_name);
+        return String(otherInfo.unit_id) === String(newInfo.unit_id);
+    });
+    if (duplicate) {
+        showToast('Product exists in the cart!', 'error');
+        renderAll();
+        return false;
+    }
+
+    items[idx] = nextItem;
+    await saveTabItems(tab.id, items);
+    renderAll();
+    return true;
 }
 
 function getLines(tab) {
@@ -681,7 +814,7 @@ function renderCart() {
             <div class="flex items-center justify-between gap-2 px-1 shrink-0" data-testid="cart-toolbar">
                 <span class="text-xs font-semibold text-stone-500 tabular-nums">${lines.length} item${lines.length === 1 ? '' : 's'}</span>
                 <div class="flex items-center gap-1.5">
-                    <button type="button" data-action="park-cart" data-testid="park-cart" class="pos-btn-secondary h-12 px-3 text-xs" aria-label="Hold cart for later"><span data-testid="hold-cart" class="contents">Hold</span></button>
+                    <button type="button" data-action="park-cart" data-testid="park-cart" class="pos-btn-secondary h-12 px-3 text-xs" aria-label="Park cart on this device"><span data-testid="hold-cart" class="contents">Park</span></button>
                     <button type="button" data-action="clear-cart" data-hold-confirm="800" data-testid="clear-cart" class="pos-btn-secondary pos-hold-btn h-12 px-3 text-xs text-red-600" aria-label="Hold for 0.8 seconds to clear cart">Hold to Clear</button>
                 </div>
             </div>
@@ -710,17 +843,17 @@ function renderCart() {
             const qty = fmt.formatQty(line.quantity);
             return `
                 <div class="pos-card pos-cart-row flex items-center" data-testid="cart-line" data-line-id="${fmt.escapeHtml(line.lineId)}" data-product-id="${fmt.escapeHtml(line.product.id)}">
-                    <button type="button" data-action="line-edit" data-line-id="${fmt.escapeHtml(line.lineId)}" class="pos-line-edit flex-1 min-w-0 text-left flex items-center gap-2" data-testid="line-edit">
+                    <div role="button" tabindex="0" data-action="line-edit" data-line-id="${fmt.escapeHtml(line.lineId)}" class="pos-line-edit flex-1 min-w-0 text-left flex items-center gap-2" data-testid="line-edit">
                         ${productImageHtml(line.product)}
                         <div class="min-w-0 flex-1 overflow-hidden">
                             <div class="font-semibold truncate pos-line-name">${fmt.escapeHtml(line.product.name)}</div>
                             <div class="mt-0.5 flex items-center gap-1.5 pos-line-meta text-stone-500 tabular-nums min-w-0 overflow-hidden">
-                                <span class="inline-flex items-center rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 shrink-0" data-testid="line-unit">${fmt.escapeHtml(line.unitInfo.unit_short_name)}</span>
+                                ${lineUnitControlHtml(line)}
                                 <span class="truncate">${qty} × ${money(line.calc.price)}</span>
                             </div>
                             <div class="font-bold tabular-nums text-stone-900 pos-line-total" data-testid="line-total">${money(line.calc.sub_total)}</div>
                         </div>
-                    </button>
+                    </div>
                     <div class="shrink-0 flex items-center gap-1.5">
                         <button type="button" data-action="line-dec" data-line-id="${fmt.escapeHtml(line.lineId)}" data-testid="line-dec" class="pos-btn-secondary w-12 px-0 text-xl" aria-label="Decrease quantity">−</button>
                         <span class="w-5 text-center text-sm font-semibold tabular-nums" data-testid="line-qty">${qty}</span>
@@ -3112,16 +3245,45 @@ async function printReceipt() {
 /* Search / Numpad sheet                                               */
 /* ------------------------------------------------------------------ */
 
+function focusSearchInput() {
+    document.querySelector('[data-input="search"]')?.focus({ preventScroll: true });
+}
+
 function openSearchSheet() {
     state.searchQuery = '';
     openSheet({ name: 'search', html: searchSheetHtml() });
+    focusSearchInput();
+}
+
+function searchResultProducts() {
+    const q = state.searchQuery.trim().toLowerCase();
+    return state.products
+        .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q))
+        .slice(0, 30);
+}
+
+function isSimpleProduct(product) {
+    return productUnitOptions(product).length === 1
+        && !pricing.resolveProductUnit(product, state.units).allow_decimal;
+}
+
+async function addSearchProduct(product) {
+    if (!product) return;
+    if (!isSimpleProduct(product)) {
+        openItemSheet({ productId: product.id });
+        return;
+    }
+    try {
+        await addProductQtyOne(product);
+        if (sheets.getActiveName() === 'search') focusSearchInput();
+    } catch (err) {
+        feedback('error');
+        showToast(err?.message || 'Could not add product.', 'error');
+    }
 }
 
 function searchResultsHtml() {
-    const q = state.searchQuery.trim().toLowerCase();
-    const results = state.products
-        .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q))
-        .slice(0, 30);
+    const results = searchResultProducts();
 
     if (results.length === 0) {
         return `<div class="py-6 text-center text-sm text-stone-500" data-testid="search-empty">No products found.</div>`;
@@ -3429,24 +3591,62 @@ async function addProductToCart(product, { unitId = null, quantity = 1 } = {}) {
     return { product, unitInfo };
 }
 
-async function handleScanCode(code) {
-    const value = String(code || '').trim();
-    if (!value) return;
-    const product = findProductByCode(value);
-    if (!product) {
-        feedback('error');
-        showToast(`No product for code ${value}`, 'error');
-        return;
-    }
+async function addProductQtyOne(product) {
     const { unitInfo } = await addProductToCart(product, { quantity: 1 });
     feedback('item_added');
     const calc = pricing.calculate(product, 1, 0, 'fixed', unitInfo, null, tabPricingMode(activeTab()));
     showToast(`${product.name} · ${unitInfo.unit_short_name} · ${money(calc.price)}`);
 }
 
+async function handleScanCode(code) {
+    const value = String(code || '').trim();
+    if (!value) return;
+    try {
+        const product = findProductByCode(value);
+        if (!product) throw new Error(`No product for code ${value}`);
+        await addProductQtyOne(product);
+    } catch (err) {
+        feedback('error');
+        showToast(err?.message || 'Scan failed.', 'error');
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Keypad                                                              */
 /* ------------------------------------------------------------------ */
+
+function isTypingTarget(target) {
+    if (!target || !(target instanceof Element)) return false;
+    if (target.isContentEditable) return true;
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+function handleKeyboardWedge(event) {
+    if (sheets.getActiveName() || state.scannerOpen || isTypingTarget(event.target)) {
+        wedgeBuffer = '';
+        return false;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    const now = Date.now();
+    const key = event.key;
+    if (key === 'Enter') {
+        const code = wedgeBuffer.trim();
+        const rapid = now - wedgeTypedAt <= 150;
+        wedgeBuffer = '';
+        if (code.length < 3 || !rapid) return false;
+        event.preventDefault();
+        if (code === wedgeLastCode && now - wedgeLastCodeAt < scanner.cooldownMs) return true;
+        wedgeLastCode = code;
+        wedgeLastCodeAt = now;
+        handleScanCode(code);
+        return true;
+    }
+    if (key.length !== 1 || event.repeat) return false;
+    if (now - wedgeTypedAt > 120) wedgeBuffer = '';
+    wedgeBuffer = (wedgeBuffer + key).slice(-64);
+    wedgeTypedAt = now;
+    return false;
+}
 
 function applyKey(current, key, allowDecimal) {
     let s = String(current ?? '');
@@ -3828,6 +4028,9 @@ async function handleAction(target) {
             state.checkout.beneficiaryError = null;
             state.checkout.reviewing = false;
             sheets.update(checkoutSheetHtml());
+            if (state.checkout.discountTemplate) {
+                document.querySelector('[data-testid="beneficiary-name"]')?.focus({ preventScroll: true });
+            }
             break;
         }
         case 'quick-bill': {
@@ -3940,9 +4143,8 @@ async function handleAction(target) {
             await printReceipt();
             break;
         case 'product-add': {
-            const productId = target.dataset.productId;
-            sheets.close();
-            openItemSheet({ productId });
+            const product = productById(target.dataset.productId);
+            await addSearchProduct(product);
             break;
         }
         case 'backup-export':
@@ -4068,6 +4270,7 @@ function endCartSwipe(event) {
 
 function bindEvents() {
     document.addEventListener('click', (event) => {
+        if (event.target.closest?.('select[data-input="line-unit"]')) return;
         if (Date.now() < suppressCartClickUntil && event.target.closest?.('.pos-cart-row')) {
             event.preventDefault();
             event.stopPropagation();
@@ -4122,6 +4325,24 @@ function bindEvents() {
         if (event.target.closest?.('[data-hold-confirm]')) event.preventDefault();
     });
     document.addEventListener('keydown', (event) => {
+        if (handleKeyboardWedge(event)) return;
+        const lineEdit = event.target?.closest?.('[data-action="line-edit"][role="button"]');
+        if (lineEdit && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            handleAction(lineEdit).catch((err) => {
+                console.error(err);
+                showToast(err?.message || 'Something went wrong.', 'error');
+            });
+            return;
+        }
+        if (event.key === 'Enter' && event.target?.dataset?.input === 'search') {
+            event.preventDefault();
+            const results = searchResultProducts();
+            const q = state.searchQuery.trim().toLowerCase();
+            const exact = results.find((p) => [p.code, p.barcode, p.name].some((value) => (value || '').toLowerCase() === q));
+            addSearchProduct(exact || results[0]);
+            return;
+        }
         if (event.key === 'Enter' && event.target?.dataset?.input === 'misc-note') {
             event.preventDefault();
             saveMiscItemFromDraft().catch((err) => showToast(err?.message || 'Could not save item.', 'error'));
@@ -4253,6 +4474,14 @@ function bindEvents() {
 
     document.addEventListener('change', (event) => {
         const el = event.target;
+        if (el?.dataset?.input === 'line-unit') {
+            changeLineUnit(el.dataset.lineId, el.value).catch((err) => {
+                console.error(err);
+                showToast(err?.message || 'Could not change unit.', 'error');
+                renderAll();
+            });
+            return;
+        }
         if (el?.dataset?.input === 'split-method') {
             if (!state.checkout.splitMode) return;
             const idx = Number(el.dataset.index);
@@ -4290,10 +4519,7 @@ function bindEvents() {
         const input = form.querySelector('[data-input="scanner-manual"]');
         const value = input?.value || '';
         if (input) input.value = '';
-        handleScanCode(value).catch((err) => {
-            feedback('error');
-            showToast(err?.message || 'Scan failed.', 'error');
-        });
+        handleScanCode(value);
     });
 }
 

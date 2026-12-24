@@ -366,6 +366,7 @@ class PosController extends Controller
                         'conversion_factor' => $unitInfo['conversion_factor'] ?? ((float) $detail->conversion_factor ?: 1),
                         'base_quantity' => (float) ($detail->base_quantity ?? ($qty * ($unitInfo['conversion_factor'] ?? 1))),
                         'allow_decimal' => (bool) ($unitInfo['allow_decimal'] ?? false),
+                        'is_base_unit' => (bool) ($unitInfo['is_base_unit'] ?? false),
                         'product_tax' => (float) $detail->product_tax_amount,
                         'unit_price' => (float) $detail->unit_price,
                         'base_price' => (float) $detail->unit_price,

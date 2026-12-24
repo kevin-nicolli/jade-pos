@@ -53,8 +53,7 @@
 <a href="{{ route('audit-history.index', ['record_type' => $sale::class, 'record_id' => $sale->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
 @endcan
 <a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.receipt', $sale->id) }}"><i class="bi bi-receipt"></i> Print Receipt</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-printer"></i> Print</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-download"></i> Save PDF</a>
+<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('sales.pdf', $sale->id) }}"><i class="bi bi-printer"></i> Print / PDF</a>
 @can('edit_sales')<a href="{{ route('sales.edit', $sale->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
 @can('access_sale_payments')<a href="{{ route('sale-payments.index', $sale->id) }}" class="btn btn-secondary"><i class="bi bi-cash-coin"></i> Payments</a>@endcan
 @can('access_sale_payments')@if($sale->due_amount > 0)<a href="{{ route('sale-payments.create', $sale->id) }}" class="btn btn-secondary"><i class="bi bi-plus-lg"></i> Add Payment</a>@endif@endcan

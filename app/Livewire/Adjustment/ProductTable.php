@@ -5,6 +5,7 @@ namespace App\Livewire\Adjustment;
 use Illuminate\Support\Collection;
 use Livewire\Component;
 use Modules\Product\Entities\Product;
+use Modules\Setting\Entities\Unit;
 
 class ProductTable extends Component
 {
@@ -26,7 +27,11 @@ class ProductTable extends Component
     }
 
     public function render() {
-        return view('livewire.adjustment.product-table');
+        $unitAllowsDecimal = Unit::query()->pluck('allow_decimal', 'short_name')->all();
+
+        return view('livewire.adjustment.product-table', [
+            'unitAllowsDecimal' => $unitAllowsDecimal,
+        ]);
     }
 
     public function productSelected($product) {

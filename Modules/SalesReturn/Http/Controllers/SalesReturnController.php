@@ -34,6 +34,7 @@ class SalesReturnController extends Controller
     public function store(StoreSaleReturnRequest $request)
     {
         DB::transaction(function () use ($request) {
+            app(UnitConversionService::class)->validateCartItems('sale_return');
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
 
@@ -139,6 +140,7 @@ class SalesReturnController extends Controller
     {
         DB::transaction(function () use ($request, $sale_return) {
             $sale_return = SaleReturn::whereKey($sale_return->getKey())->lockForUpdate()->firstOrFail();
+            app(UnitConversionService::class)->validateCartItems('sale_return');
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
             $paidCents = (int) round(((float) ($request->paid_amount)) * 100, 0, PHP_ROUND_HALF_UP);

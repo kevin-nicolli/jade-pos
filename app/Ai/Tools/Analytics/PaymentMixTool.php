@@ -10,7 +10,7 @@ class PaymentMixTool extends AnalyticsTool
 {
     public function description(): Stringable|string
     {
-        return 'Read-only aggregated payment method mix with revenue, transaction count, percentage share and open credit (utang) balance for the selected date range. Returns aggregates only and never customer identities.';
+        return 'Read-only aggregated payment method mix with sales amounts, transaction count, percentage share and open credit (utang) balance for the selected date range. Returns aggregates only and never customer identities.';
     }
 
     public function handle(Request $request): Stringable|string

@@ -1,7 +1,8 @@
 <div class="space-y-5">
 <x-ui.card title="Report Filters" subtitle="Choose a date range and optional filters." class="d-print-none">
         <form wire:submit="generateReport" class="space-y-4">
-<div class="grid gap-4 sm:grid-cols-2">
+            <x-ui.date-presets />
+            <div class="grid gap-4 sm:grid-cols-2">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-stone-700">Start Date <span class="text-red-500">*</span></label>
                     <input wire:model="start_date" type="date" name="start_date" class="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">

@@ -14,15 +14,15 @@
     <div class="space-y-5">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h1 class="text-xl font-bold tracking-tight text-stone-900">Held Sales</h1>
-                <p class="mt-0.5 text-sm text-stone-500">Resume a parked checkout or void it from the list.</p>
+                <h1 class="text-xl font-bold tracking-tight text-stone-900">Held Sales (server)</h1>
+                <p class="mt-0.5 text-sm text-stone-500">Resume a sale held on the server, or void it. Carts parked on a device stay in the POS.</p>
             </div>
             <a href="{{ route('app.pos.index') }}" class="btn btn-secondary"><x-ui.icon name="cart" class="h-4 w-4" /> Back to POS</a>
         </div>
 
-        <x-ui.card title="Parked Checkouts" subtitle="Sales currently on hold.">
+        <x-ui.card title="Held Sales (server)" subtitle="Sales saved on the server as On Hold.">
             @if($sales->isEmpty())
-                <x-ui.empty-state title="No held sales" description="Park a sale from the POS to see it here." icon="inbox">
+                <x-ui.empty-state title="No held sales" description="Put a sale on hold to see it here. Carts parked on a device stay in the POS." icon="inbox">
                     <a href="{{ route('app.pos.index') }}" class="btn btn-primary">Open POS</a>
                 </x-ui.empty-state>
             @else
@@ -50,13 +50,13 @@
                                         <div class="flex justify-end gap-2">
                                             <form action="{{ route('app.pos.resume', $sale->id) }}" method="POST">
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-primary min-h-[40px]">Resume</button>
+                                                <button type="submit" class="btn btn-sm btn-primary min-h-[48px]">Resume</button>
                                             </form>
                                             @can('delete_sales')
                                                 <form action="{{ route('app.pos.void', $sale->id) }}" method="POST">
                                                     @csrf
                                                     <input type="hidden" name="reason" value="Void from held list">
-                                                    <button type="submit" class="btn btn-sm btn-danger min-h-[40px]" data-confirm="Void this held sale? This cannot be undone.">Void</button>
+                                                    <button type="submit" class="btn btn-sm btn-danger min-h-[48px]" data-confirm="Void this held sale? This cannot be undone." data-confirm-reason="Explain why this held sale is being voided">Void</button>
                                                 </form>
                                             @endcan
                                         </div>
@@ -96,7 +96,7 @@
                                     <form action="{{ route('app.pos.void', $sale->id) }}" method="POST">
                                         @csrf
                                         <input type="hidden" name="reason" value="Void from held list">
-                                        <button type="submit" class="btn btn-danger min-h-[48px] w-full" data-confirm="Void this held sale? This cannot be undone.">Void</button>
+                                        <button type="submit" class="btn btn-danger min-h-[48px] w-full" data-confirm="Void this held sale? This cannot be undone." data-confirm-reason="Explain why this held sale is being voided">Void</button>
                                     </form>
                                 @endcan
                             </div>

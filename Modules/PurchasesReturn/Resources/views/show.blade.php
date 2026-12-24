@@ -33,8 +33,7 @@
 @can('access_reports')
 <a href="{{ route('audit-history.index', ['record_type' => $purchase_return::class, 'record_id' => $purchase_return->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
 @endcan
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchase-returns.pdf', $purchase_return->id) }}"><i class="bi bi-printer"></i> Print</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchase-returns.pdf', $purchase_return->id) }}"><i class="bi bi-download"></i> Save PDF</a>
+<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchase-returns.pdf', $purchase_return->id) }}"><i class="bi bi-printer"></i> Print / PDF</a>
 @can('edit_purchase_returns')<a href="{{ route('purchase-returns.edit', $purchase_return->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
 @can('access_purchase_return_payments')<a href="{{ route('purchase-return-payments.index', $purchase_return->id) }}" class="btn btn-secondary"><i class="bi bi-cash-coin"></i> Payments</a>@endcan
 @can('access_purchase_return_payments')@if($purchase_return->due_amount > 0)<a href="{{ route('purchase-return-payments.create', $purchase_return->id) }}" class="btn btn-secondary"><i class="bi bi-plus-lg"></i> Add Payment</a>@endif@endcan

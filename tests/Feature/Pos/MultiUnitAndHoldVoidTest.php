@@ -51,6 +51,19 @@ class MultiUnitAndHoldVoidTest extends TestCase
         ];
     }
 
+    private function assertUnitSelectReset($component, string $rowId, Unit $unit, int $version): void
+    {
+        $html = $component->html();
+        $this->assertStringNotContainsString('wire:key="cart-unit-' . $rowId . '-' . ($version - 1) . '"', $html);
+        $pattern = '/<select[^>]*wire:key="cart-unit-' . preg_quote($rowId, '/') . '-' . $version . '"[^>]*>.*?<\/select>/s';
+        $this->assertSame(1, preg_match($pattern, $html, $matches), 'Unit select was not replaced after rejection.');
+        $this->assertMatchesRegularExpression(
+            '/<option value="' . preg_quote((string) $unit->id, '/') . '"[^>]*selected[^>]*>/',
+            $matches[0],
+            'Unit select does not show the old unit after rejection.'
+        );
+    }
+
     public function test_mixed_unit_basket_prices_each_line_and_deducts_base_stock(): void
     {
         $this->actingAs($this->adminUser());
@@ -184,7 +197,10 @@ class MultiUnitAndHoldVoidTest extends TestCase
         $component->call('productSelected', $product->toArray());
 
         $rowId = Cart::instance('sale')->content()->first()->rowId;
-        $this->assertSame('10.00', Cart::instance('sale')->total());
+        $component->set('quantity.' . $product->id, 12);
+        $component->call('updateQuantity', $rowId, $product->id);
+        $this->assertSame('120.00', Cart::instance('sale')->total());
+        $rowId = Cart::instance('sale')->content()->first()->rowId;
 
         $component->call('changeUnit', $rowId, $product->id, $pack->id);
 
@@ -193,6 +209,7 @@ class MultiUnitAndHoldVoidTest extends TestCase
         $this->assertEquals(100.0, $item->price);
         $this->assertSame('pack', $item->options->unit_short_name);
         $this->assertEquals(12.0, $item->options->conversion_factor);
+        $this->assertEquals(1, (float) $item->qty);
         $this->assertEquals(12.0, $item->options->base_quantity);
         $this->assertSame('100.00', Cart::instance('sale')->total());
 
@@ -204,6 +221,144 @@ class MultiUnitAndHoldVoidTest extends TestCase
         $this->assertEquals(2, (float) $item->qty);
         $this->assertEquals(24.0, $item->options->base_quantity);
         $this->assertSame('200.00', Cart::instance('sale')->total());
+    }
+
+    public function test_switching_units_rejects_conversion_that_needs_a_fraction(): void
+    {
+        $pack = Unit::where('short_name', 'pack')->firstOrFail();
+        $product = $this->createProduct([
+            'product_unit' => 'pc',
+            'product_price' => 10,
+            'product_quantity' => 60,
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $pack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 10000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $component = $this->checkoutComponent();
+        $component->call('productSelected', $product->toArray());
+        $rowId = Cart::instance('sale')->content()->first()->rowId;
+
+        $component->call('changeUnit', $rowId, $product->id, $pack->id);
+
+        $item = Cart::instance('sale')->content()->first();
+        $this->assertSame('pc', $item->options->unit_short_name);
+        $this->assertEquals(1, (float) $item->qty);
+        $this->assertEquals(10.0, $item->price);
+        $this->assertSame('10.00', Cart::instance('sale')->total());
+        $component->assertSee('Cannot switch to pack: Fractional quantities are not allowed for this unit.');
+    }
+
+    public function test_switching_units_rejects_stock_limit_and_resets_select_without_cart_change(): void
+    {
+        $pc = Unit::where('short_name', 'pc')->firstOrFail();
+        $pack = Unit::where('short_name', 'pack')->firstOrFail();
+        $product = $this->createProduct([
+            'product_unit' => 'pc',
+            'product_price' => 10,
+            'product_quantity' => 100,
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $pack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 10000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $component = $this->checkoutComponent();
+        $component->call('productSelected', $product->toArray());
+        $rowId = Cart::instance('sale')->content()->first()->rowId;
+        $component->set('quantity.' . $product->id, 12);
+        $component->call('updateQuantity', $rowId, $product->id);
+        $rowId = Cart::instance('sale')->content()->first()->rowId;
+        $this->assertSame('120.00', Cart::instance('sale')->total());
+
+        DB::table('products')->where('id', $product->id)->update(['product_quantity' => 10]);
+
+        $component->call('changeUnit', $rowId, $product->id, $pack->id);
+
+        $component->assertSee('The requested quantity is not available in stock.');
+        $this->assertSame(1, (int) $component->get('unitSwitchVersion'));
+        $this->assertUnitSelectReset($component, $rowId, $pc, 1);
+        $this->assertSame(12, $component->get('quantity.' . $product->id));
+
+        $item = Cart::instance('sale')->content()->first();
+        $this->assertCount(1, Cart::instance('sale')->content());
+        $this->assertSame($rowId, $item->rowId);
+        $this->assertSame('pc', $item->options->unit_short_name);
+        $this->assertEquals(12, (float) $item->qty);
+        $this->assertEquals(12.0, $item->options->base_quantity);
+        $this->assertEquals(10.0, $item->price);
+        $this->assertSame('120.00', Cart::instance('sale')->total());
+    }
+
+    public function test_switching_units_rejects_duplicate_unit_line_and_resets_select_without_cart_change(): void
+    {
+        $pc = Unit::where('short_name', 'pc')->firstOrFail();
+        $pack = Unit::where('short_name', 'pack')->firstOrFail();
+        $product = $this->createProduct([
+            'product_unit' => 'pc',
+            'product_price' => 10,
+            'product_quantity' => 100,
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $pack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 10000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $component = $this->checkoutComponent();
+        $component->call('productSelected', $product->toArray(), $pack->id);
+        $component->call('productSelected', $product->toArray(), $pc->id);
+        $this->assertCount(2, Cart::instance('sale')->content());
+
+        $pcRowId = Cart::instance('sale')->content()->first(fn ($item) => $item->options->unit_short_name === 'pc')->rowId;
+        $component->set('quantity.' . $product->id, 12);
+        $component->call('updateQuantity', $pcRowId, $product->id);
+        $pcRowId = Cart::instance('sale')->content()->first(fn ($item) => $item->options->unit_short_name === 'pc')->rowId;
+        $this->assertSame('220.00', Cart::instance('sale')->total());
+
+        $component->call('changeUnit', $pcRowId, $product->id, $pack->id);
+
+        $component->assertSee('Product exists in the cart!');
+        $this->assertSame(1, (int) $component->get('unitSwitchVersion'));
+        $this->assertUnitSelectReset($component, $pcRowId, $pc, 1);
+        $this->assertSame(12, $component->get('quantity.' . $product->id));
+
+        $cart = Cart::instance('sale')->content();
+        $this->assertCount(2, $cart);
+        $pcItem = $cart->first(fn ($item) => $item->options->unit_short_name === 'pc');
+        $packItem = $cart->first(fn ($item) => $item->options->unit_short_name === 'pack');
+        $this->assertSame($pcRowId, $pcItem->rowId);
+        $this->assertEquals(12, (float) $pcItem->qty);
+        $this->assertEquals(12.0, $pcItem->options->base_quantity);
+        $this->assertEquals(10.0, $pcItem->price);
+        $this->assertEquals(1, (float) $packItem->qty);
+        $this->assertEquals(12.0, $packItem->options->base_quantity);
+        $this->assertEquals(100.0, $packItem->price);
+        $this->assertSame('220.00', Cart::instance('sale')->total());
     }
 
     public function test_hold_creates_on_hold_sale_without_stock_deduction_and_resume_restores_cart(): void

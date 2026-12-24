@@ -86,6 +86,17 @@ export function normalizeQuantity(quantity, unitInfo) {
     return qty;
 }
 
+export function convertQuantity(quantity, fromUnitInfo = {}, toUnitInfo = {}) {
+    const fromFactor = Number(fromUnitInfo?.conversion_factor ?? 1) > 0
+        ? Number(fromUnitInfo.conversion_factor ?? 1)
+        : 1;
+    const toFactor = Number(toUnitInfo?.conversion_factor ?? 1) > 0
+        ? Number(toUnitInfo.conversion_factor ?? 1)
+        : 1;
+    const baseQuantity = round3(Number(quantity) * fromFactor);
+    return normalizeQuantity(baseQuantity / toFactor, toUnitInfo);
+}
+
 function shouldUseWholesale(qty, threshold, wholesalePrice) {
     if (threshold === null || threshold === undefined || threshold === '') return false;
     if (Number(threshold) <= 0) return false;

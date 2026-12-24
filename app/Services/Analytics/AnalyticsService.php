@@ -317,7 +317,7 @@ class AnalyticsService
                 'group_by' => $resolvedGroup,
                 'labels' => $labels,
                 'datasets' => [
-                    ['key' => 'revenue', 'label' => 'Revenue', 'data' => $revenue],
+                    ['key' => 'revenue', 'label' => 'Sales', 'data' => $revenue],
                     ['key' => 'gross_profit', 'label' => 'Gross Profit', 'data' => $grossProfit],
                     ['key' => 'expenses', 'label' => 'Expenses', 'data' => $expenses],
                     ['key' => 'net_profit', 'label' => 'Net Profit', 'data' => $netProfit],
@@ -412,7 +412,7 @@ class AnalyticsService
                 'dimension' => $dimension,
                 'labels' => $rows->pluck('bucket')->all(),
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $rows->pluck('revenue')->all()],
+                    ['label' => 'Sales', 'data' => $rows->pluck('revenue')->all()],
                     ['label' => 'Profit', 'data' => $rows->pluck('profit')->all()],
                     ['label' => 'Quantity', 'data' => $rows->pluck('quantity')->all()],
                 ],
@@ -461,7 +461,7 @@ class AnalyticsService
                 'dimension' => 'channel',
                 'labels' => array_column($rows, 'bucket'),
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => array_column($rows, 'revenue')],
+                    ['label' => 'Sales', 'data' => array_column($rows, 'revenue')],
                     ['label' => 'Profit', 'data' => array_column($rows, 'profit')],
                     ['label' => 'Gross Margin %', 'data' => array_column($rows, 'margin_percent')],
                     ['label' => 'Quantity', 'data' => array_column($rows, 'quantity')],
@@ -564,7 +564,7 @@ class AnalyticsService
             return [
                 'labels' => array_column($methods, 'method'),
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => array_column($methods, 'revenue')],
+                    ['label' => 'Sales', 'data' => array_column($methods, 'revenue')],
                 ],
                 'methods' => $methods,
                 'open_credit' => $openCredit,
@@ -665,7 +665,7 @@ class AnalyticsService
             return [
                 'labels' => $hourLabels,
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $hourRevenue],
+                    ['label' => 'Sales', 'data' => $hourRevenue],
                     ['label' => 'Transactions', 'data' => $hourTransactions],
                 ],
                 'weekday_labels' => $weekdayLabels,
@@ -727,7 +727,7 @@ class AnalyticsService
                 'metric' => $metric,
                 'labels' => $rows->pluck('product_name')->all(),
                 'datasets' => [
-                    ['label' => ucfirst($metric), 'data' => $rows->pluck($metric)->all()],
+                    ['label' => $metric === 'revenue' ? 'Sales' : ucfirst($metric), 'data' => $rows->pluck($metric)->all()],
                 ],
                 'rows' => $rows->all(),
                 'value_format' => $metric === 'quantity' ? 'number' : 'currency',

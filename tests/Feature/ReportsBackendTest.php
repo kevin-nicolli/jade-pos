@@ -352,7 +352,7 @@ class ReportsBackendTest extends TestCase
         $this->assertEquals(40.0, $rows['B2B']['profit']);
         $this->assertEquals(66.7, $rows['B2B']['margin_percent']);
         $this->assertEquals(0.5, $rows['B2B']['quantity']);
-        $this->assertSame(['Revenue', 'Profit', 'Gross Margin %', 'Quantity'], array_column($channel['datasets'], 'label'));
+        $this->assertSame(['Sales', 'Profit', 'Gross Margin %', 'Quantity'], array_column($channel['datasets'], 'label'));
 
         $units = $service->categoryUnitBreakdown($range, 'unit');
         $this->assertSame(['pc', 'kg'], $units['labels']);
@@ -361,7 +361,7 @@ class ReportsBackendTest extends TestCase
         $this->assertEquals(3.0, $unitRows['pc']['base_quantity']);
         $this->assertEquals(1.0, $unitRows['kg']['quantity']);
         $this->assertEquals(0.5, $unitRows['kg']['base_quantity']);
-        $this->assertSame(['Revenue', 'Profit', 'Quantity'], array_column($units['datasets'], 'label'));
+        $this->assertSame(['Sales', 'Profit', 'Quantity'], array_column($units['datasets'], 'label'));
     }
 
     public function test_slow_stock_and_top_products_metric_sorting(): void

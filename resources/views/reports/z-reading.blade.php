@@ -10,12 +10,20 @@
 @endsection
 
 @section('content')
+@php
+    $expectedCash = (float) ($reading['expected_cash'] ?? 0);
+    $expectedEwallet = (float) ($reading['ewallet_expected_total'] ?? 0);
+    $currencySymbol = settings()->currency->symbol ?? '₱';
+@endphp
 @if(session('success'))
     <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{{ session('success') }}</div>
 @endif
 <div class="space-y-5">
     <x-ui.card title="Close Z-Reading" subtitle="Count the cash drawer and enter the merchant app e-wallet total." class="d-print-none">
-        <form method="POST" action="{{ route('z-reading.close') }}" class="space-y-4">
+        <form id="z-reading-form" method="POST" action="{{ route('z-reading.close') }}" class="space-y-4"
+              data-expected-cash="{{ $expectedCash }}"
+              data-expected-ewallet="{{ $expectedEwallet }}"
+              data-currency-symbol="{{ $currencySymbol }}">
             @csrf
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="space-y-1.5">
@@ -72,40 +80,77 @@
     </div>
 
     <x-ui.card title="Historical Z-Readings" subtitle="Finalized Z-readings stay append-only. Shows the selected terminal only.">
-        <div class="admin-table-wrap">
-            <table>
-                <thead>
-                <tr>
-                    <th>Z</th>
-                    <th>Terminal</th>
-                    <th>Date</th>
-                    <th class="text-right">Expected Cash</th>
-                    <th class="text-right">Actual Cash</th>
-                    <th class="text-right">Cash Variance</th>
-                    <th class="text-right">E-Wallet Expected</th>
-                    <th class="text-right">E-Wallet Actual</th>
-                    <th class="text-right">E-Wallet Variance</th>
-                </tr>
-                </thead>
-                <tbody>
-                @forelse($zReadings as $zReading)
+        @if($zReadings->isEmpty())
+            <x-ui.empty-state title="No Z-readings yet" description="Closed Z-readings for this terminal will appear here." />
+        @else
+            <div class="admin-table-wrap">
+                <table>
+                    <thead>
                     <tr>
-                        <td class="font-semibold text-stone-900">#{{ $zReading->z_counter }}</td>
-                        <td>{{ $zReading->terminal?->terminal_code ?: ($zReading->terminal_id ?: 'Default terminal') }}</td>
-                        <td class="whitespace-nowrap tabular-nums">{{ $zReading->reading_date?->format('d M, Y') }}</td>
-                        <td class="text-right tabular-nums">{{ format_currency((float) $zReading->expected_cash) }}</td>
-                        <td class="text-right tabular-nums">{{ format_currency((float) $zReading->actual_cash) }}</td>
-                        <td class="text-right tabular-nums">{{ format_currency((float) $zReading->cash_variance) }}</td>
-                        <td class="text-right tabular-nums">{{ format_currency((float) $zReading->ewallet_expected_total) }}</td>
-                        <td class="text-right tabular-nums">{{ format_currency((float) $zReading->ewallet_actual_total) }}</td>
-                        <td class="text-right font-semibold tabular-nums">{{ format_currency((float) $zReading->ewallet_variance) }}</td>
+                        <th>Z</th>
+                        <th>Terminal</th>
+                        <th>Date</th>
+                        <th class="text-right">Expected Cash</th>
+                        <th class="text-right">Actual Cash</th>
+                        <th class="text-right">Cash Variance</th>
+                        <th class="text-right">E-Wallet Expected</th>
+                        <th class="text-right">E-Wallet Actual</th>
+                        <th class="text-right">E-Wallet Variance</th>
                     </tr>
-                @empty
-                    <tr><td colspan="9">No Z-readings for this terminal yet.</td></tr>
-                @endforelse
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                    @foreach($zReadings as $zReading)
+                        <tr>
+                            <td class="font-semibold text-stone-900">#{{ $zReading->z_counter }}</td>
+                            <td>{{ $zReading->terminal?->terminal_code ?: ($zReading->terminal_id ?: 'Default terminal') }}</td>
+                            <td class="whitespace-nowrap tabular-nums">{{ $zReading->reading_date?->format('d M, Y') }}</td>
+                            <td class="text-right tabular-nums">{{ format_currency((float) $zReading->expected_cash) }}</td>
+                            <td class="text-right tabular-nums">{{ format_currency((float) $zReading->actual_cash) }}</td>
+                            <td class="text-right tabular-nums">{{ format_currency((float) $zReading->cash_variance) }}</td>
+                            <td class="text-right tabular-nums">{{ format_currency((float) $zReading->ewallet_expected_total) }}</td>
+                            <td class="text-right tabular-nums">{{ format_currency((float) $zReading->ewallet_actual_total) }}</td>
+                            <td class="text-right font-semibold tabular-nums">{{ format_currency((float) $zReading->ewallet_variance) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </x-ui.card>
 </div>
 @endsection
+
+@push('page_scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var form = document.getElementById('z-reading-form');
+            if (!form) return;
+            var cashInput = form.querySelector('input[name="actual_cash"]');
+            var ewalletInput = form.querySelector('input[name="actual_ewallet"]');
+            var expectedCashCents = Math.round(parseFloat(form.dataset.expectedCash || '0') * 100);
+            var expectedEwalletCents = Math.round(parseFloat(form.dataset.expectedEwallet || '0') * 100);
+            var symbol = form.dataset.currencySymbol || '₱';
+            var cents = function (input) {
+                return Math.round((parseFloat(input && input.value) || 0) * 100);
+            };
+            var label = function (value) {
+                var sign = value > 0 ? '+' : (value < 0 ? '-' : '');
+                return sign + symbol + (Math.abs(value) / 100).toFixed(2);
+            };
+            var sync = function () {
+                var cashVariance = cents(cashInput) - expectedCashCents;
+                var ewalletVariance = cents(ewalletInput) - expectedEwalletCents;
+                if (cashVariance === 0 && ewalletVariance === 0) {
+                    delete form.dataset.confirm;
+                    return;
+                }
+                form.dataset.confirm = 'Cash variance: ' + label(cashVariance)
+                    + '. E-wallet variance: ' + label(ewalletVariance)
+                    + '. Close this Z-Reading anyway?';
+            };
+            form.addEventListener('input', sync);
+            form.addEventListener('change', sync);
+            sync();
+        });
+    </script>
+@endpush

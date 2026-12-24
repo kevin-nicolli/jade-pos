@@ -320,7 +320,7 @@ test('offline multi-unit checkouts sync on reconnect without duplicates', async 
     await expect(page.locator('[data-testid="item-qty-display"]')).toHaveText('2');
     await page.click('[data-testid="item-update"]');
     await expect(page.locator('[data-testid="sheet-item"]')).toHaveCount(0);
-    await expect(page.locator('[data-testid="line-unit"]')).toHaveText('pack');
+    await expect(page.locator('[data-testid="line-unit-select"] option:checked')).toHaveText('pack');
     await expect(page.locator('[data-testid="line-total"]')).toHaveText('₱1,680.00');
 
     await page.click('[data-testid="open-checkout"]');
@@ -610,9 +610,10 @@ test('B2B toggle applies wholesale pricing to cart, checkout total, payload and 
     await page.fill('[data-testid="search-input"]', 'Instant Noodles');
     await expect(page.locator('[data-testid="product-option-DEMO-004"]')).toContainText('₱12.00');
     await page.click('[data-testid="product-option-DEMO-004"]');
-    await expect(page.locator('[data-testid="sheet-item"]')).toBeVisible();
-    await page.click('[data-testid="item-update"]');
-    await expect(page.locator('[data-testid="sheet-item"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="sheet-search"]')).toBeVisible();
+    await expect(page.locator('[data-testid="cart-line"]')).toHaveCount(1);
+    await page.click('[data-testid="sheet-search"] [data-testid="sheet-close"]');
+    await expect(page.locator('[data-testid="sheet-search"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="line-total"]')).toHaveText('₱12.00');
     await expect(page.locator('[data-testid="open-checkout"]')).toContainText('₱12.00');
 

@@ -8,6 +8,8 @@ use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
+use Modules\Product\Entities\ProductUnit;
+use Modules\Setting\Entities\Unit;
 use Tests\Support\InteractsWithPos;
 use Tests\TestCase;
 
@@ -732,5 +734,210 @@ class PricingAndCartTest extends TestCase
         $component->call('removeItem', $rowId);
 
         $this->assertCount(0, Cart::instance('sale')->content());
+    }
+
+    public function test_purchase_quotation_and_return_carts_apply_unit_decimal_rules_and_reset_rejected_input(): void
+    {
+        $pcProduct = $this->createProduct(['product_unit' => 'pc', 'product_quantity' => 10]);
+        $kgProduct = $this->createProduct(['product_unit' => 'kg', 'product_quantity' => 10]);
+
+        foreach (['purchase', 'quotation', 'sale_return', 'purchase_return'] as $instance) {
+            Cart::instance($instance)->destroy();
+
+            $pcComponent = $this->productCartComponent($instance);
+            $pcComponent->call('productSelected', $pcProduct->toArray());
+            $pcRow = Cart::instance($instance)->content()->first();
+            $this->assertFalse((bool) $pcRow->options->allow_decimal);
+            $this->assertTrue((bool) $pcRow->options->is_base_unit);
+
+            $pcComponent->set('quantity.' . $pcProduct->id, 1.5);
+            $pcComponent->call('updateQuantity', $pcRow->rowId, $pcProduct->id);
+
+            $this->assertSame(1, Cart::instance($instance)->content()->first()->qty);
+            $this->assertSame(1, $pcComponent->get('quantity.' . $pcProduct->id));
+            $pcComponent->assertSee('Fractional quantities are not allowed for this unit.');
+
+            Cart::instance($instance)->destroy();
+
+            $kgComponent = $this->productCartComponent($instance);
+            $kgComponent->call('productSelected', $kgProduct->toArray());
+            $kgRow = Cart::instance($instance)->content()->first();
+            $this->assertTrue((bool) $kgRow->options->allow_decimal);
+
+            $kgComponent->set('quantity.' . $kgProduct->id, 0.5);
+            $kgComponent->call('updateQuantity', $kgRow->rowId, $kgProduct->id);
+
+            $this->assertEquals(0.5, Cart::instance($instance)->content()->first()->qty);
+        }
+    }
+
+    public function test_non_base_unit_with_factor_one_keeps_its_own_cart_quantity_key(): void
+    {
+        $product = $this->createProduct(['product_unit' => 'pc', 'product_quantity' => 10]);
+        $box = Unit::where('short_name', 'box')->firstOrFail();
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $box->id,
+            'conversion_factor' => 1,
+            'b2c_price' => 1000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        Cart::instance('purchase_return')->destroy();
+        $component = $this->productCartComponent('purchase_return');
+        $component->call('productSelected', $product->toArray(), $box->id);
+
+        $item = Cart::instance('purchase_return')->content()->first();
+        $lineKey = $product->id . ':' . $box->id;
+
+        $this->assertFalse((bool) $item->options->is_base_unit);
+        $this->assertSame(1, $component->get('quantity.' . $lineKey));
+
+        $component->set('quantity.' . $lineKey, 2);
+        $component->call('updateQuantity', $item->rowId, $product->id);
+
+        $this->assertSame(2, Cart::instance('purchase_return')->content()->first()->qty);
+        $this->assertSame(2, $component->get('quantity.' . $lineKey));
+    }
+
+    public function test_edit_cart_mount_adds_decimal_rule_to_loaded_items(): void
+    {
+        $kgProduct = $this->createProduct(['product_unit' => 'kg', 'product_quantity' => 10]);
+
+        Cart::instance('purchase')->destroy();
+        $this->addCartItem('purchase', $kgProduct, 0.5);
+
+        $component = Livewire::test(ProductCart::class, [
+            'cartInstance' => 'purchase',
+            'data' => (object) ['discount_percentage' => 0, 'tax_percentage' => 0, 'shipping_amount' => 0],
+        ]);
+
+        $item = Cart::instance('purchase')->content()->first();
+
+        $this->assertTrue((bool) $item->options->allow_decimal);
+        $this->assertTrue((bool) $item->options->is_base_unit);
+        $component->assertSeeHtml('step="any"');
+    }
+
+    public function test_product_cart_unit_switch_converts_quantity_and_reprices_across_modules(): void
+    {
+        $pack = Unit::where('short_name', 'pack')->firstOrFail();
+        $kg = Unit::where('short_name', 'kg')->firstOrFail();
+        $product = $this->createProduct([
+            'product_unit' => 'pc',
+            'product_cost' => 5,
+            'product_price' => 10,
+            'product_quantity' => 100,
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $pack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 10000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $kg->id,
+            'conversion_factor' => 2,
+            'b2c_price' => 2000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        foreach (['purchase', 'quotation', 'sale_return', 'purchase_return'] as $instance) {
+            $isPurchase = in_array($instance, ['purchase', 'purchase_return'], true);
+            $packPrice = $isPurchase ? 60.0 : 100.0;
+            $kgPrice = $isPurchase ? 10.0 : 20.0;
+
+            Cart::instance($instance)->destroy();
+            $component = $this->productCartComponent($instance);
+            $component->call('productSelected', $product->toArray());
+            $component->assertSeeHtml('data-cart-unit');
+            $component->assertSeeHtml('wire:change="changeUnit');
+            $component->assertSee('1 pack = 12 pc');
+
+            $rowId = Cart::instance($instance)->content()->first()->rowId;
+            $component->set('quantity.' . $product->id, 12);
+            $component->call('updateQuantity', $rowId, $product->id);
+            $rowId = Cart::instance($instance)->content()->first()->rowId;
+            $component->call('changeUnit', $rowId, $product->id, $pack->id);
+            $component->assertSee('1 pack = 12 pc');
+
+            $item = Cart::instance($instance)->content()->first();
+            $this->assertEquals(1, (float) $item->qty);
+            $this->assertSame('pack', $item->options->unit_short_name);
+            $this->assertEquals(12.0, $item->options->conversion_factor);
+            $this->assertEquals(12.0, $item->options->base_quantity);
+            $this->assertEquals($packPrice, $item->price);
+            $this->assertSame(number_format($packPrice, 2, '.', ''), Cart::instance($instance)->total());
+
+            Cart::instance($instance)->destroy();
+            $component = $this->productCartComponent($instance);
+            $component->call('productSelected', $product->toArray());
+            $rowId = Cart::instance($instance)->content()->first()->rowId;
+            $component->call('changeUnit', $rowId, $product->id, $kg->id);
+
+            $item = Cart::instance($instance)->content()->first();
+            $this->assertEquals(0.5, (float) $item->qty);
+            $this->assertSame('kg', $item->options->unit_short_name);
+            $this->assertEquals(2.0, $item->options->conversion_factor);
+            $this->assertEquals(1.0, $item->options->base_quantity);
+            $this->assertTrue((bool) $item->options->allow_decimal);
+            $this->assertEquals($kgPrice, $item->price);
+            $this->assertSame(number_format($kgPrice * 0.5, 2, '.', ''), Cart::instance($instance)->total());
+        }
+    }
+
+    public function test_product_cart_unit_switch_preserves_fixed_discount_total(): void
+    {
+        $pack = Unit::where('short_name', 'pack')->firstOrFail();
+        $product = $this->createProduct([
+            'product_unit' => 'pc',
+            'product_price' => 10,
+            'product_quantity' => 100,
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $pack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 10000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $component = $this->productCartComponent('quotation');
+        $component->call('productSelected', $product->toArray());
+        $rowId = Cart::instance('quotation')->content()->first()->rowId;
+        $component->set('quantity.' . $product->id, 12);
+        $component->call('updateQuantity', $rowId, $product->id);
+        $rowId = Cart::instance('quotation')->content()->first()->rowId;
+        $component->set('discount_type.' . $product->id, 'fixed');
+        $component->set('item_discount.' . $product->id, 1);
+        $component->call('setProductDiscount', $rowId, $product->id);
+        $this->assertEquals(12.0, Cart::instance('quotation')->content()->first()->options->product_discount);
+        $rowId = Cart::instance('quotation')->content()->first()->rowId;
+
+        $component->call('changeUnit', $rowId, $product->id, $pack->id);
+
+        $item = Cart::instance('quotation')->content()->first();
+        $this->assertEquals(1, (float) $item->qty);
+        $this->assertEquals(12.0, $item->options->product_discount);
+        $this->assertEquals(12.0, $component->get('item_discount.' . $product->id . ':' . $pack->id));
+        $this->assertEquals(88.0, $item->price);
+        $this->assertSame('88.00', Cart::instance('quotation')->total());
     }
 }

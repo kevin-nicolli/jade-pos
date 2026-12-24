@@ -133,7 +133,7 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">
-                            <x-ui.icon name="coins" class="h-3.5 w-3.5" /> Revenue
+                            <x-ui.icon name="coins" class="h-3.5 w-3.5" /> Sales
                         </div>
                         <div data-kpi="revenue" class="mt-2 text-3xl font-black tracking-tight text-white tabular-nums sm:text-4xl">—</div>
                     </div>
@@ -141,7 +141,7 @@
                 </div>
                 <p class="mt-1 text-[11px] text-stone-400">Net of completed sale returns, compared with the previous period.</p>
                 <div class="analytics-chart-surface relative mt-3 h-16">
-                    <canvas id="workspaceRevenueSparkline" role="img" aria-label="Revenue trend sparkline"></canvas>
+                    <canvas id="workspaceRevenueSparkline" role="img" aria-label="Sales trend sparkline"></canvas>
                 </div>
                 <div class="mt-3 grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
                     <div class="min-w-0">
@@ -222,7 +222,7 @@
             <article class="analytics-reveal min-w-0 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm lg:col-span-2" style="animation-delay: 260ms">
                 <div class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
                     <div class="min-w-0">
-                        <h3 class="text-sm font-bold text-stone-900 sm:text-base">Revenue &amp; profit trend</h3>
+                        <h3 class="text-sm font-bold text-stone-900 sm:text-base">Sales &amp; profit trend</h3>
                         <p data-trend-subtitle class="mt-0.5 text-xs text-stone-500">Loading trend…</p>
                     </div>
                     <div class="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-1" role="group" aria-label="Trend view">
@@ -233,7 +233,7 @@
                 <div class="px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
                     <div data-trend-summary class="grid grid-cols-3 gap-2 rounded-xl border border-stone-100 bg-stone-50/80 p-2.5">
                         <div class="min-w-0">
-                            <div class="text-[9px] font-bold uppercase tracking-wide text-stone-400">Revenue</div>
+                            <div class="text-[9px] font-bold uppercase tracking-wide text-stone-400">Sales</div>
                             <div data-summary="revenue" class="mt-0.5 truncate text-xs font-bold text-stone-900 tabular-nums sm:text-sm">—</div>
                         </div>
                         <div class="min-w-0">
@@ -246,7 +246,7 @@
                         </div>
                     </div>
                     <div class="analytics-chart-surface relative mt-3 h-64 sm:h-72">
-                        <canvas id="workspaceTrendChart" role="img" aria-label="Revenue, net profit and expenses trend chart"></canvas>
+                        <canvas id="workspaceTrendChart" role="img" aria-label="Sales, net profit and expenses trend chart"></canvas>
                         <div data-chart-overlay="trend" role="status" class="absolute inset-0 grid place-items-center rounded-xl bg-white/85 px-4 text-center text-xs font-medium text-stone-500">Loading chart…</div>
                     </div>
                     <details class="mt-2">
@@ -297,7 +297,7 @@
                 </div>
                 <div class="px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
                     <div class="analytics-chart-surface relative h-60 sm:h-64">
-                        <canvas id="workspacePeakChart" role="img" aria-label="Revenue by hour of day and weekday"></canvas>
+                        <canvas id="workspacePeakChart" role="img" aria-label="Sales by hour of day and weekday"></canvas>
                         <div data-chart-overlay="peak" role="status" class="absolute inset-0 grid place-items-center rounded-xl bg-white/85 px-4 text-center text-xs font-medium text-stone-500">Loading chart…</div>
                     </div>
                     <details class="mt-2">
@@ -311,7 +311,7 @@
                 <div class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
                     <div class="min-w-0">
                         <h3 class="text-sm font-bold text-stone-900 sm:text-base">Sales mix</h3>
-                        <p class="mt-0.5 text-xs text-stone-500">Revenue share and margin.</p>
+                        <p class="mt-0.5 text-xs text-stone-500">Sales share and margin.</p>
                     </div>
                     <div class="analytics-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-stone-200 bg-stone-50 p-1" role="group" aria-label="Sales mix view">
                         <button type="button" data-mix-mode="channel" aria-pressed="true" class="min-h-[44px] shrink-0 rounded-lg bg-white px-2.5 text-[11px] font-bold text-stone-900 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Channel</button>
@@ -344,7 +344,7 @@
                         <p data-products-subtitle class="mt-0.5 text-xs text-stone-500">Loading product performance…</p>
                     </div>
                     <div class="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-1" role="group" aria-label="Product ranking metric">
-                        <button type="button" data-product-metric="revenue" aria-pressed="true" class="min-h-[44px] rounded-lg bg-white px-2.5 text-[11px] font-bold text-stone-900 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Revenue</button>
+                        <button type="button" data-product-metric="revenue" aria-pressed="true" class="min-h-[44px] rounded-lg bg-white px-2.5 text-[11px] font-bold text-stone-900 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Sales</button>
                         <button type="button" data-product-metric="profit" aria-pressed="false" class="min-h-[44px] rounded-lg px-2.5 text-[11px] font-bold text-stone-500 transition hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Profit</button>
                         <button type="button" data-product-metric="quantity" aria-pressed="false" class="min-h-[44px] rounded-lg px-2.5 text-[11px] font-bold text-stone-500 transition hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Units</button>
                     </div>

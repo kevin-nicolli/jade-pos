@@ -76,7 +76,7 @@
                         <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Sample amount</p>
                         <p class="mt-0.5 text-lg font-bold text-stone-900 tabular-nums" data-currency-preview>{{ $currencyPreview }}</p>
                     </div>
-                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Changes</button>
+                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save General</button>
                 </form>
             </x-ui.card>
 
@@ -102,7 +102,7 @@
                         <option value="sale_invoice_full" @selected(old('pos_redirect_route', $settings->pos_redirect_route) === 'sale_invoice_full')>Full-page receipt</option>
                         <option value="pos_index" @selected(old('pos_redirect_route', $settings->pos_redirect_route) === 'pos_index')>Back to POS</option>
                     </x-ui.select>
-                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Changes</button>
+                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save POS</button>
                 </form>
             </x-ui.card>
 
@@ -168,7 +168,7 @@
                             <p><span data-company-preview="company_phone">{{ $settings->company_phone }}</span> · <span data-company-preview="company_email">{{ $settings->company_email }}</span></p>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Changes</button>
+                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Company</button>
                 </form>
             </x-ui.card>
 
@@ -218,7 +218,7 @@
                             <x-ui.input label="From Name" name="mail_from_name" required :value="old('mail_from_name', env('MAIL_FROM_NAME'))" placeholder="Jade Store" hint="MAIL_FROM_NAME" />
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Changes</button>
+                    <button type="submit" class="btn btn-primary w-full sm:w-auto"><x-ui.icon name="check" class="h-4 w-4" /> Save Mail</button>
                 </form>
                 <div class="border-t border-stone-200 pt-4">
                     <form action="{{ route('settings.mail.test') }}" method="POST" class="flex flex-col gap-2 sm:flex-row sm:items-start">

@@ -33,6 +33,7 @@
                             $item = $product['product'] ?? $product;
                             $currentStock = (float) ($item['product_quantity'] ?? 0);
                             $unit = $item['product_unit'] ?? '';
+                            $allowDecimal = (bool) ($unitAllowsDecimal[$unit] ?? false);
                             $quantity = $product['quantity'] ?? 1;
                             $type = $product['type'] ?? 'add';
                             $resulting = $type === 'sub' ? $currentStock - (float) $quantity : $currentStock + (float) $quantity;
@@ -48,7 +49,7 @@
                                 <x-ui.badge variant="sky"><span data-adjustment-stock>{{ $currentStock }}</span> {{ $unit }}</x-ui.badge>
                             </td>
                             <td data-adjustment-cell="quantity" data-label="Quantity" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
-                                <input type="number" name="quantities[]" data-adjustment-qty step="any" inputmode="decimal" required aria-label="Quantity for {{ $item['product_name'] ?? 'product' }}" class="min-h-[48px] w-full min-w-[90px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $quantity }}" min="0">
+                                <input type="number" name="quantities[]" data-adjustment-qty step="{{ $allowDecimal ? 'any' : '1' }}" inputmode="{{ $allowDecimal ? 'decimal' : 'numeric' }}" required aria-label="Quantity for {{ $item['product_name'] ?? 'product' }}" class="min-h-[48px] w-full min-w-[90px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" value="{{ $quantity }}" min="{{ $allowDecimal ? '0.001' : '1' }}">
                             </td>
                             <td data-adjustment-cell="type" data-label="Type" class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
                                 <select name="types[]" data-adjustment-type aria-label="Adjustment type for {{ $item['product_name'] ?? 'product' }}" class="min-h-[48px] w-full min-w-[130px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">

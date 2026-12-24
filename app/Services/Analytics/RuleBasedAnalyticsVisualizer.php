@@ -64,7 +64,7 @@ class RuleBasedAnalyticsVisualizer
         $byKey = collect($trend['datasets'] ?? [])->keyBy('key');
 
         $summary = sprintf(
-            'For %s, revenue was %s with gross profit of %s. Expenses were %s, leaving net profit of %s.',
+            'For %s, sales were %s with gross profit of %s. Expenses were %s, leaving net profit of %s.',
             $rangeLabel,
             $this->peso($totals['revenue']),
             $this->peso($totals['gross_profit']),
@@ -80,7 +80,7 @@ class RuleBasedAnalyticsVisualizer
         }
         if ($totals['expenses'] > 0 && $totals['revenue'] > 0) {
             $ratio = round(($totals['expenses'] / $totals['revenue']) * 100, 1);
-            $recommendations[] = 'Operating expenses are ' . $ratio . '% of revenue; set a monthly expense cap to keep net profit predictable.';
+            $recommendations[] = 'Operating expenses are ' . $ratio . '% of sales; set a monthly expense cap to keep net profit predictable.';
         } else {
             $recommendations[] = 'Record all store expenses to make the profit-versus-expenses comparison reliable.';
         }
@@ -94,7 +94,7 @@ class RuleBasedAnalyticsVisualizer
                 'type' => 'line',
                 'labels' => $trend['labels'],
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $byKey->get('revenue')['data'] ?? []],
+                    ['label' => 'Sales', 'data' => $byKey->get('revenue')['data'] ?? []],
                     ['label' => 'Expenses', 'data' => $byKey->get('expenses')['data'] ?? []],
                     ['label' => 'Net Profit', 'data' => $byKey->get('net_profit')['data'] ?? []],
                 ],
@@ -132,7 +132,7 @@ class RuleBasedAnalyticsVisualizer
                 'type' => 'bar',
                 'labels' => $labels,
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $revenue],
+                    ['label' => 'Sales', 'data' => $revenue],
                 ],
                 'value_format' => 'currency',
             ],
@@ -179,6 +179,7 @@ class RuleBasedAnalyticsVisualizer
     private function topProducts(string $question, string $q, array $range, string $rangeLabel, ?string $reason): array
     {
         $metric = str_contains($q, 'profit') ? 'profit' : (str_contains($q, 'quantity') || str_contains($q, 'unit') ? 'quantity' : 'revenue');
+        $metricLabel = $metric === 'revenue' ? 'sales' : $metric;
         $limit = preg_match('/\btop\s+(\d{1,2})\b/', $q, $matches) ? max(1, min(20, (int) $matches[1])) : 10;
         $data = $this->analytics->topProducts($range, $metric, $limit);
         $rows = $data['rows'];
@@ -198,7 +199,7 @@ class RuleBasedAnalyticsVisualizer
                 [
                     'type' => 'bar',
                     'labels' => ['No sales'],
-                    'datasets' => [['label' => ucfirst($metric), 'data' => [0]]],
+                    'datasets' => [['label' => ucfirst($metricLabel), 'data' => [0]]],
                     'value_format' => $metric === 'quantity' ? 'number' : 'currency',
                 ],
                 $reason
@@ -209,7 +210,7 @@ class RuleBasedAnalyticsVisualizer
         $summary = sprintf(
             'For %s, the top product by %s is %s at %s. The chart shows the top %d items.',
             $rangeLabel,
-            $metric,
+            $metricLabel,
             $top['product_name'],
             $metric === 'quantity' ? number_format((float) $top['quantity'], 2) . ' ' . $top['unit'] : $this->peso($top[$metric]),
             count($rows)
@@ -222,14 +223,14 @@ class RuleBasedAnalyticsVisualizer
         ];
 
         return $this->result(
-            'Top ' . strtoupper(substr($metric, 0, 1)) . substr($metric, 1) . ' Items — ' . $rangeLabel,
+            'Top ' . ucfirst($metricLabel) . ' Items — ' . $rangeLabel,
             $summary,
             $recommendations,
             [
                 'type' => 'bar',
                 'labels' => $data['labels'],
                 'datasets' => [
-                    ['label' => ucfirst($metric), 'data' => $data['datasets'][0]['data']],
+                    ['label' => ucfirst($metricLabel), 'data' => $data['datasets'][0]['data']],
                 ],
                 'value_format' => $metric === 'quantity' ? 'number' : 'currency',
             ],
@@ -290,7 +291,7 @@ class RuleBasedAnalyticsVisualizer
         } else {
             $topMethod = collect($data['methods'] ?? [])->sortByDesc('revenue')->first() ?? ['method' => $labels[0], 'percent' => 0];
             $summary = sprintf(
-                'For %s, %s leads the payment mix at %s%% of collected revenue. Open credit (utang) on completed sales is %s.',
+                'For %s, %s leads the payment mix at %s%% of collected payments. Open credit (utang) on completed sales is %s.',
                 $rangeLabel,
                 $topMethod['method'],
                 number_format((float) $topMethod['percent'], 1),
@@ -312,7 +313,7 @@ class RuleBasedAnalyticsVisualizer
                 'type' => 'doughnut',
                 'labels' => $labels,
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $revenue],
+                    ['label' => 'Sales', 'data' => $revenue],
                 ],
                 'value_format' => 'currency',
             ],
@@ -333,24 +334,24 @@ class RuleBasedAnalyticsVisualizer
             $profit = [0];
             $summary = 'No completed category sales were recorded for ' . $rangeLabel . '.';
         } else {
-            $summary = 'For ' . $rangeLabel . ', ' . $labels[0] . ' is the top category by revenue.';
+            $summary = 'For ' . $rangeLabel . ', ' . $labels[0] . ' is the top category by sales.';
         }
 
         $recommendations = [
-            'Allocate more shelf space and stock to the top revenue category.',
-            'Review categories with high revenue but low profit for supplier cost savings.',
+            'Allocate more shelf space and stock to the top sales category.',
+            'Review categories with high sales but low profit for supplier cost savings.',
             'Bundle slow categories with top-selling items to improve turnover.',
         ];
 
         return $this->result(
-            'Category Revenue & Profit — ' . $rangeLabel,
+            'Category Sales & Profit — ' . $rangeLabel,
             $summary,
             $recommendations,
             [
                 'type' => 'bar',
                 'labels' => $labels,
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $revenue],
+                    ['label' => 'Sales', 'data' => $revenue],
                     ['label' => 'Profit', 'data' => $profit],
                 ],
                 'value_format' => 'currency',
@@ -372,7 +373,7 @@ class RuleBasedAnalyticsVisualizer
             $profit = [0];
             $summary = 'No completed unit sales were recorded for ' . $rangeLabel . '.';
         } else {
-            $summary = 'For ' . $rangeLabel . ', sales in ' . $labels[0] . ' generated the most revenue.';
+            $summary = 'For ' . $rangeLabel . ', ' . $labels[0] . ' generated the most sales.';
         }
 
         $recommendations = [
@@ -382,14 +383,14 @@ class RuleBasedAnalyticsVisualizer
         ];
 
         return $this->result(
-            'Revenue & Profit by Unit — ' . $rangeLabel,
+            'Sales & Profit by Unit — ' . $rangeLabel,
             $summary,
             $recommendations,
             [
                 'type' => 'bar',
                 'labels' => $labels,
                 'datasets' => [
-                    ['label' => 'Revenue', 'data' => $revenue],
+                    ['label' => 'Sales', 'data' => $revenue],
                     ['label' => 'Profit', 'data' => $profit],
                 ],
                 'value_format' => 'currency',

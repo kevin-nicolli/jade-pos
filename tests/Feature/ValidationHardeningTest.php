@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,7 @@ use Modules\Expense\Entities\ExpenseCategory;
 use Modules\Product\Entities\Category;
 use Modules\Product\Entities\Product;
 use Modules\Product\Entities\ProductUnit;
+use Modules\PurchasesReturn\Entities\PurchaseReturn;
 use Modules\Sale\Entities\Sale;
 use Modules\Sale\Entities\SalePayment;
 use Modules\Setting\Entities\Unit;
@@ -189,6 +191,314 @@ class ValidationHardeningTest extends TestCase
             'product_code' => 'BAD-WHOLESALE',
             'product_minimum_purchase_as_wholesale' => 'abc',
         ]))->assertSessionHasErrors('product_minimum_purchase_as_wholesale');
+    }
+
+    public function test_cart_saves_reject_fractional_quantities_for_whole_number_units(): void
+    {
+        $product = $this->createProduct(['product_unit' => 'pc', 'product_quantity' => 10]);
+        $supplier = $this->createSupplier();
+        $customer = $this->createCustomer();
+        $staleOptions = [
+            'allow_decimal' => true,
+            'unit_short_name' => 'pc',
+            'conversion_factor' => 1,
+            'base_quantity' => 1.5,
+            'product_discount_type' => 'fixed',
+        ];
+
+        $modules = [
+            [
+                'instance' => 'purchase',
+                'route' => 'purchases.store',
+                'table' => 'purchases',
+                'payload' => [
+                    'supplier_id' => $supplier->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'PUR-FRAC',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 15,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'quotation',
+                'route' => 'quotations.store',
+                'table' => 'quotations',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'QT-FRAC',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 15,
+                    'status' => 'Pending',
+                    'sale_channel' => 'b2c',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'sale',
+                'route' => 'sales.store',
+                'table' => 'sales',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'SALE-FRAC',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 15,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'sale_channel' => 'b2c',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'sale_return',
+                'route' => 'sale-returns.store',
+                'table' => 'sale_returns',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'SR-FRAC',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 15,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'return_condition' => 'resellable',
+                    'restock' => '1',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'purchase_return',
+                'route' => 'purchase-returns.store',
+                'table' => 'purchase_returns',
+                'payload' => [
+                    'supplier_id' => $supplier->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'PR-FRAC',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 15,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'note' => null,
+                ],
+            ],
+        ];
+
+        foreach ($modules as $module) {
+            Cart::instance($module['instance'])->destroy();
+            $this->addCartItem($module['instance'], $product, 1.5, 10.0, $staleOptions);
+            $before = DB::table($module['table'])->count();
+
+            $this->post(route($module['route']), $module['payload'])
+                ->assertSessionHasErrors('quantities');
+
+            $this->assertSame($before, DB::table($module['table'])->count(), $module['instance'] . ' saved a fractional quantity.');
+        }
+    }
+
+    public function test_cart_saves_accept_decimal_kg_quantities(): void
+    {
+        $kg = Unit::where('short_name', 'kg')->firstOrFail();
+        $product = $this->createProduct(['product_unit' => 'kg', 'product_quantity' => 10]);
+        $supplier = $this->createSupplier();
+        $customer = $this->createCustomer();
+        $cartOptions = [
+            'allow_decimal' => false,
+            'unit_id' => $kg->id,
+            'unit_short_name' => 'kg',
+            'conversion_factor' => 1,
+            'base_quantity' => 0.5,
+            'product_discount_type' => 'fixed',
+        ];
+
+        $modules = [
+            [
+                'instance' => 'purchase',
+                'route' => 'purchases.store',
+                'redirect' => 'purchases.index',
+                'table' => 'purchases',
+                'detail_table' => 'purchase_details',
+                'payload' => [
+                    'supplier_id' => $supplier->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'PUR-KG',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 5,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'quotation',
+                'route' => 'quotations.store',
+                'redirect' => 'quotations.index',
+                'table' => 'quotations',
+                'detail_table' => 'quotation_details',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'QT-KG',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 5,
+                    'status' => 'Pending',
+                    'sale_channel' => 'b2c',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'sale',
+                'route' => 'sales.store',
+                'redirect' => 'sales.index',
+                'table' => 'sales',
+                'detail_table' => 'sale_details',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'SALE-KG',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 5,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'sale_channel' => 'b2c',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'sale_return',
+                'route' => 'sale-returns.store',
+                'redirect' => 'sale-returns.index',
+                'table' => 'sale_returns',
+                'detail_table' => 'sale_return_details',
+                'payload' => [
+                    'customer_id' => $customer->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'SR-KG',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 5,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'return_condition' => 'resellable',
+                    'restock' => '1',
+                    'note' => null,
+                ],
+            ],
+            [
+                'instance' => 'purchase_return',
+                'route' => 'purchase-returns.store',
+                'redirect' => 'purchase-returns.index',
+                'table' => 'purchase_returns',
+                'detail_table' => 'purchase_return_details',
+                'payload' => [
+                    'supplier_id' => $supplier->id,
+                    'date' => '2026-12-20',
+                    'reference' => 'PR-KG',
+                    'tax_percentage' => 0,
+                    'discount_percentage' => 0,
+                    'shipping_amount' => 0,
+                    'total_amount' => 5,
+                    'paid_amount' => 0,
+                    'status' => 'Pending',
+                    'payment_method' => 'Cash',
+                    'note' => null,
+                ],
+            ],
+        ];
+
+        foreach ($modules as $module) {
+            Cart::instance($module['instance'])->destroy();
+            $this->addCartItem($module['instance'], $product, 0.5, 10.0, $cartOptions);
+            $before = DB::table($module['table'])->count();
+
+            $this->post(route($module['route']), $module['payload'])
+                ->assertSessionHasNoErrors()
+                ->assertRedirect(route($module['redirect']));
+
+            $this->assertSame($before + 1, DB::table($module['table'])->count(), $module['instance'] . ' did not save decimal kg quantity.');
+            $this->assertEquals(0.5, (float) DB::table($module['detail_table'])->orderByDesc('id')->value('quantity'), $module['instance'] . ' saved wrong quantity.');
+        }
+    }
+
+    public function test_purchase_return_save_rejects_out_of_stock_and_update_rolls_back(): void
+    {
+        $product = $this->createProduct(['product_unit' => 'pc', 'product_quantity' => 2]);
+        $supplier = $this->createSupplier();
+
+        $payload = [
+            'supplier_id' => $supplier->id,
+            'date' => '2026-12-20',
+            'reference' => 'PR-STOCK',
+            'tax_percentage' => 0,
+            'discount_percentage' => 0,
+            'shipping_amount' => 0,
+            'total_amount' => 12,
+            'paid_amount' => 0,
+            'status' => 'Completed',
+            'payment_method' => 'Cash',
+            'note' => null,
+        ];
+
+        Cart::instance('purchase_return')->destroy();
+        $this->addCartItem('purchase_return', $product, 3, 4.0);
+        $this->post(route('purchase-returns.store'), $payload)
+            ->assertSessionHasErrors('quantities');
+        $this->assertSame(0, PurchaseReturn::count());
+        $this->assertEquals(2.0, (float) $product->fresh()->product_quantity);
+        $this->assertSame(0, DB::table('stock_movements')->where('product_id', $product->id)->where('source_type', 'purchase_return')->count());
+
+        Cart::instance('purchase_return')->destroy();
+        $this->addCartItem('purchase_return', $product, 2, 4.0);
+        $this->post(route('purchase-returns.store'), $payload)
+            ->assertRedirect(route('purchase-returns.index'));
+        $purchaseReturn = PurchaseReturn::firstOrFail();
+        $this->assertEquals(0.0, (float) $product->fresh()->product_quantity);
+
+        Cart::instance('purchase_return')->destroy();
+        $this->addCartItem('purchase_return', $product, 3, 4.0);
+        $this->patch(route('purchase-returns.update', $purchaseReturn), array_merge($payload, [
+            'reference' => $purchaseReturn->reference,
+        ]))->assertSessionHasErrors('quantities');
+
+        $this->assertEquals(0.0, (float) $product->fresh()->product_quantity);
+        $this->assertSame('Completed', $purchaseReturn->fresh()->status);
+        $this->assertSame(1, DB::table('purchase_return_details')->where('purchase_return_id', $purchaseReturn->id)->count());
+
+        Cart::instance('purchase_return')->destroy();
+        $this->addCartItem('purchase_return', $product->fresh(), 2, 4.0);
+        $this->patch(route('purchase-returns.update', $purchaseReturn), array_merge($payload, [
+            'reference' => $purchaseReturn->reference,
+        ]))->assertRedirect(route('purchase-returns.index'));
+
+        $this->assertEquals(0.0, (float) $product->fresh()->product_quantity);
+        $this->assertSame(1, DB::table('purchase_return_details')->where('purchase_return_id', $purchaseReturn->id)->count());
     }
 
     public function test_sale_payment_overpayment_is_rejected_and_ledger_updates_and_delete_are_recalculated(): void

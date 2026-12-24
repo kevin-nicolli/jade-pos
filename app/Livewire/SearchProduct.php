@@ -59,5 +59,6 @@ class SearchProduct extends Component
     {
         $this->dispatch('productSelected', $product, $unitId);
         $this->resetQuery();
+        $this->dispatch('focus-product-search');
     }
 }

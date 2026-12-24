@@ -33,8 +33,7 @@
 @can('access_reports')
 <a href="{{ route('audit-history.index', ['record_type' => $purchase::class, 'record_id' => $purchase->getKey()]) }}" class="btn btn-secondary"><i class="bi bi-clock-history"></i> Audit History</a>
 @endcan
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchases.pdf', $purchase->id) }}"><i class="bi bi-printer"></i> Print</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchases.pdf', $purchase->id) }}"><i class="bi bi-download"></i> Save PDF</a>
+<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('purchases.pdf', $purchase->id) }}"><i class="bi bi-printer"></i> Print / PDF</a>
 @can('edit_purchases')<a href="{{ route('purchases.edit', $purchase->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
 @can('access_purchase_payments')<a href="{{ route('purchase-payments.index', $purchase->id) }}" class="btn btn-secondary"><i class="bi bi-cash-coin"></i> Payments</a>@endcan
 @can('access_purchase_payments')@if($purchase->due_amount > 0)<a href="{{ route('purchase-payments.create', $purchase->id) }}" class="btn btn-secondary"><i class="bi bi-plus-lg"></i> Add Payment</a>@endif@endcan

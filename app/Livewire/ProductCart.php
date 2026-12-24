@@ -27,6 +27,7 @@ class ProductCart extends Component
     public $unit_price;
     public $total_amount;
     public $data;
+    public $unitSwitchVersion = 0;
 
     private $product;
     public $item_vat;
@@ -201,7 +202,9 @@ class ProductCart extends Component
             'unit_short_name' => $options->unit_short_name ?? ($options->unit ?? null),
             'conversion_factor' => (float) ($options->conversion_factor ?? 1),
             'allow_decimal' => (bool) ($options->allow_decimal ?? false),
-            'is_base_unit' => (float) ($options->conversion_factor ?? 1) === 1.0,
+            'is_base_unit' => isset($options->is_base_unit)
+                ? (bool) $options->is_base_unit
+                : ((float) ($options->conversion_factor ?? 1) === 1.0),
             'b2c_price' => null,
             'b2b_price' => null,
             'b2b_min_qty' => null,
@@ -219,7 +222,9 @@ class ProductCart extends Component
 
         if (isset($options->conversion_factor) && $options->conversion_factor !== null) {
             $unitInfo['conversion_factor'] = (float) $options->conversion_factor;
-            $unitInfo['is_base_unit'] = (float) $options->conversion_factor === 1.0;
+        }
+        if (isset($options->is_base_unit)) {
+            $unitInfo['is_base_unit'] = (bool) $options->is_base_unit;
         }
 
         return $unitInfo;
@@ -243,7 +248,8 @@ class ProductCart extends Component
         $cart_items = Cart::instance($this->cart_instance)->content();
 
         return view('livewire.product-cart', [
-            'cart_items' => $cart_items
+            'cart_items' => $cart_items,
+            'unitOptions' => $this->units()->unitOptionsForCartItems($cart_items),
         ]);
     }
 
@@ -387,12 +393,14 @@ class ProductCart extends Component
         try {
             $quantity = $this->units()->normalizeQuantity($this->quantity[$lineKey] ?? $cart_item->qty, $unitInfo);
         } catch (InvalidArgumentException $e) {
+            $this->quantity[$lineKey] = $cart_item->qty;
             session()->flash('message', $e->getMessage());
             return;
         }
 
         if ($this->cart_instance == 'sale' || $this->cart_instance == 'purchase_return') {
             if ($stockLimit < $quantity) {
+                $this->quantity[$lineKey] = $cart_item->qty;
                 session()->flash('message', 'The requested quantity is not available in stock.');
                 return;
             }
@@ -431,20 +439,30 @@ class ProductCart extends Component
             return;
         }
 
+        $this->unitSwitchVersion = (int) $this->unitSwitchVersion + 1;
         $product = Product::findOrFail($product_id);
+        $unitId = (int) $unitId;
+        $availableUnits = collect($this->units()->availableUnits($product));
+        if (!$availableUnits->contains(fn ($unit) => (int) $unit['unit_id'] === $unitId)) {
+            session()->flash('message', 'Selected unit is not available for this product.');
+            return;
+        }
+
         $oldUnitInfo = $this->unitInfoForCartItem($cart_item, $product);
+        if ((int) ($oldUnitInfo['unit_id'] ?? 0) === $unitId) {
+            return;
+        }
+
         $newUnitInfo = $this->units()->resolveProductUnit($product, $unitId);
         $oldKey = $this->lineKey($product_id, $oldUnitInfo);
         $newKey = $this->lineKey($product_id, $newUnitInfo);
 
-        $quantity = $this->quantity[$oldKey] ?? $cart_item->qty;
-        $discountType = $this->discount_type[$oldKey] ?? 'fixed';
-        $discount = $this->item_discount[$oldKey] ?? 0;
+        $oldQuantity = (float) ($this->quantity[$oldKey] ?? $cart_item->qty);
 
         try {
-            $quantity = $this->units()->normalizeQuantity($quantity, $newUnitInfo);
+            $quantity = $this->units()->convertQuantity($oldQuantity, $oldUnitInfo, $newUnitInfo);
         } catch (InvalidArgumentException $e) {
-            session()->flash('message', $e->getMessage());
+            session()->flash('message', 'Cannot switch to ' . ($newUnitInfo['unit_short_name'] ?? 'that unit') . ': ' . $e->getMessage());
             return;
         }
 
@@ -459,12 +477,23 @@ class ProductCart extends Component
                 return false;
             }
             $itemUnitId = $item->options->unit_id ?? null;
-            return $itemUnitId !== null && (int) $itemUnitId === (int) ($newUnitInfo['unit_id'] ?? 0);
+            $itemUnitShort = $item->options->unit_short_name ?? ($item->options->unit ?? null);
+            if ($itemUnitId !== null && ($newUnitInfo['unit_id'] ?? null) !== null) {
+                return (int) $itemUnitId === (int) $newUnitInfo['unit_id'];
+            }
+
+            return $itemUnitShort === ($newUnitInfo['unit_short_name'] ?? null);
         });
 
         if ($other->isNotEmpty()) {
             session()->flash('message', 'Product exists in the cart!');
             return;
+        }
+
+        $discountType = $this->discount_type[$oldKey] ?? 'fixed';
+        $discount = (float) ($this->item_discount[$oldKey] ?? 0);
+        if ($discountType !== 'percentage' && $oldQuantity > 0 && $quantity > 0) {
+            $discount = round(($discount * $oldQuantity) / $quantity, 4);
         }
 
         $calc = $this->pricing()->calculate(
@@ -479,6 +508,7 @@ class ProductCart extends Component
         );
 
         $cart->update($row_id, [
+            'qty' => $quantity,
             'price' => $calc['price'],
             'options' => $this->optionsFromCartItem($cart_item, $product, $calc, $discountType, $newUnitInfo),
         ]);
@@ -488,9 +518,13 @@ class ProductCart extends Component
             $this->discount_type[$newKey] = $discountType;
             $this->item_discount[$newKey] = $discount;
             $this->item_vat[$newKey] = $calc['product_tax'];
-            unset($this->quantity[$oldKey], $this->discount_type[$oldKey], $this->item_discount[$oldKey], $this->item_vat[$oldKey], $this->check_quantity[$oldKey]);
+            $this->unit_price[$newKey] = $calc['unit_price'];
+            unset($this->quantity[$oldKey], $this->discount_type[$oldKey], $this->item_discount[$oldKey], $this->item_vat[$oldKey], $this->unit_price[$oldKey], $this->check_quantity[$oldKey]);
         } else {
+            $this->quantity[$newKey] = $quantity;
+            $this->item_discount[$newKey] = $discount;
             $this->item_vat[$newKey] = $calc['product_tax'];
+            $this->unit_price[$newKey] = $calc['unit_price'];
         }
 
         $this->check_quantity[$newKey] = $stockLimit;
@@ -626,6 +660,7 @@ class ProductCart extends Component
             'unit_id' => $unitInfo['unit_id'] ?? null,
             'unit_short_name' => $unitInfo['unit_short_name'] ?? ($product['product_unit'] ?? null),
             'conversion_factor' => $unitInfo['conversion_factor'] ?? 1,
+            'is_base_unit' => (bool) ($unitInfo['is_base_unit'] ?? false),
             'base_quantity' => $calc['base_quantity'] ?? 1,
             'allow_decimal' => $unitInfo['allow_decimal'] ?? false,
             'product_tax' => $calc['product_tax'],
@@ -653,6 +688,7 @@ class ProductCart extends Component
             'unit_id' => $unitInfo['unit_id'] ?? ($existing->unit_id ?? null),
             'unit_short_name' => $unitInfo['unit_short_name'] ?? ($existing->unit_short_name ?? null),
             'conversion_factor' => $unitInfo['conversion_factor'] ?? 1,
+            'is_base_unit' => (bool) ($unitInfo['is_base_unit'] ?? ($existing->is_base_unit ?? false)),
             'base_quantity' => $calc['base_quantity'] ?? ($existing->base_quantity ?? 0),
             'allow_decimal' => $unitInfo['allow_decimal'] ?? ($existing->allow_decimal ?? false),
             'product_tax' => $calc['product_tax'],

@@ -25,7 +25,7 @@
                         <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">{{ $product->product_name }}</td>
                         <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">{{ $product->product_code }}</td>
                         <td class="border-b border-stone-100 px-3 py-2.5 align-middle text-stone-700">
-                            <input wire:model.live="quantity" class="min-h-[48px] w-full max-w-[200px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" type="number" min="1" max="100" value="{{ $quantity }}">
+                            <input wire:model.live="quantity" class="min-h-[48px] w-full max-w-[200px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" type="number" min="1" max="100" step="1" inputmode="numeric" value="{{ $quantity }}">
                         </td>
                     @else
                         <td colspan="3" class="px-3 py-8 text-center text-sm text-stone-500">

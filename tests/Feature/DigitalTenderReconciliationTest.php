@@ -232,17 +232,27 @@ class DigitalTenderReconciliationTest extends TestCase
     public function test_x_and_z_reading_views_render_digital_tender_fields(): void
     {
         $terminalId = (int) $this->settings()->id;
+        $query = ['terminal_id' => $terminalId, 'date' => '2026-12-23'];
 
-        $this->get(route('x-reading.index', ['terminal_id' => $terminalId, 'date' => '2026-12-23']))
+        $this->get(route('x-reading.index', $query))
             ->assertOk()
             ->assertSee('Digital Tenders Breakdown')
             ->assertSee('GCash')
             ->assertSee('Maya')
             ->assertSee('QR Ph');
 
-        $this->get(route('z-reading.index', ['terminal_id' => $terminalId, 'date' => '2026-12-23']))
+        $zReadingUrl = route('z-reading.index', $query);
+
+        $this->get($zReadingUrl)
             ->assertOk()
             ->assertSee('Actual E-Wallet Total (Merchant App)')
+            ->assertSee('No Z-readings yet')
+            ->assertSee('Closed Z-readings for this terminal will appear here.');
+
+        app(BirZReadingService::class)->closeZReading($terminalId, '2026-12-23');
+
+        $this->get($zReadingUrl)
+            ->assertOk()
             ->assertSee('E-Wallet Variance');
     }
 

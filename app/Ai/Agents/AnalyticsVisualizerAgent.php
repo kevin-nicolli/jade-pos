@@ -33,7 +33,7 @@ class AnalyticsVisualizerAgent implements Agent, HasStructuredOutput, HasTools
             . 'Return a structured answer with a concise title, a 2-3 sentence summary grounded in the tool results, 3-5 short actionable recommendations, and a chart_spec. '
             . 'The chart_spec must use type bar, line, or doughnut only. Keep labels short (3-40 labels), use 1-4 datasets, and make every dataset data array the same length as labels with finite numbers only. '
             . 'Use value_format currency for peso amounts, percent for margins/percentages, and number for counts or quantities. '
-            . 'Use Philippine peso (₱) context in summaries. If data is empty, still return a valid chart_spec with a single zero-value label such as "No sales".';
+            . 'Use Philippine peso (₱) context in summaries. Call sales amounts "Sales" (not "Revenue") in all text and chart labels. If data is empty, still return a valid chart_spec with a single zero-value label such as "No sales".';
     }
 
     public function tools(): iterable

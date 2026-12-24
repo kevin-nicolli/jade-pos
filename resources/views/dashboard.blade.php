@@ -38,7 +38,7 @@
         @else
             @can('show_total_stats')
                 <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <x-ui.stat label="Revenue" :value="format_currency($revenue)" icon="coins" tone="emerald"
+                    <x-ui.stat label="Sales" :value="format_currency($revenue)" icon="coins" tone="emerald"
                         :hint="($revenue >= $prev_revenue ? '+' : '') . format_currency($revenue - $prev_revenue) . ' vs last month'" />
                     <x-ui.stat label="Sales Return" :value="format_currency($sale_returns)" icon="return" tone="amber" hint="Completed sale returns" />
                     <x-ui.stat label="Purchases Return" :value="format_currency($purchase_returns)" icon="truck" tone="sky" hint="Completed purchase returns" />

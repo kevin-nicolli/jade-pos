@@ -38,6 +38,7 @@ class QuotationController extends Controller
 
     public function store(StoreQuotationRequest $request) {
         DB::transaction(function () use ($request) {
+            app(UnitConversionService::class)->validateCartItems('quotation');
             $customer = $request->customer_id ? Customer::findOrFail($request->customer_id) : null;
             $channel = app(SaleChannelService::class)->resolve($request->input('sale_channel'), $customer);
             $quotation = Quotation::create([
@@ -136,6 +137,7 @@ class QuotationController extends Controller
         }
 
         DB::transaction(function () use ($request, $quotation) {
+            app(UnitConversionService::class)->validateCartItems('quotation');
             foreach ($quotation->quotationDetails as $quotation_detail) {
                 $quotation_detail->delete();
             }

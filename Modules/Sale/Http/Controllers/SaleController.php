@@ -50,6 +50,7 @@ class SaleController extends Controller
         $paymentReferenceNo = $paymentReferenceNo !== '' ? $paymentReferenceNo : null;
 
         DB::transaction(function () use ($request, $paymentChannel, $paymentReferenceNo) {
+            app(UnitConversionService::class)->validateCartItems('sale');
             $payments = app(SalePaymentService::class);
             $checkout = app(SaleCheckoutService::class);
             $quotation = null;
@@ -208,6 +209,7 @@ class SaleController extends Controller
                 ]);
             }
 
+            app(UnitConversionService::class)->validateCartItems('sale');
             $previousStatus = $sale->status;
             $before = $this->auditTotals($sale);
             $bir = $checkout->calculateSaleBir('sale', $checkout->birContext($request, $sale));

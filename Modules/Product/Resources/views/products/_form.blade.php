@@ -37,123 +37,111 @@
             'allow_decimal' => (bool) $unit->allow_decimal,
         ],
     ])->all();
+    $quantityAllowsDecimal = (bool) ($unitMap[$unitSelected]['allow_decimal'] ?? false);
 @endphp
 
-<form id="product-form" action="{{ $isEdit ? route('products.update', $product) : route('products.store') }}" method="POST" enctype="multipart/form-data" class="space-y-5" data-guard-unsaved data-stepper data-product-form>
+<form id="product-form" action="{{ $isEdit ? route('products.update', $product) : route('products.store') }}" method="POST" enctype="multipart/form-data" class="space-y-5" data-guard-unsaved data-product-form>
     @csrf
     @if($isEdit)
         @method('patch')
     @endif
 
-    <x-ui.step-bar :steps="[
-        ['number' => 1, 'label' => 'Basics'],
-        ['number' => 2, 'label' => 'Pricing'],
-        ['number' => 3, 'label' => 'Stock & Tax'],
-        ['number' => 4, 'label' => 'Review'],
-    ]" :active="old('product_name') || old('product_cost') || old('product_unit') || old('product_quantity') ? 1 : 1" />
-
-    <section data-step="1" class="space-y-5">
-        <x-ui.card title="Basic Information" subtitle="Name, code, category and barcode symbology.">
-            <div class="admin-form-grid">
-                <x-ui.input label="Product Name" name="product_name" required :value="$isEdit ? $product->product_name : null" placeholder="e.g. Jade Rice 25kg" autocomplete="off" enterkeyhint="next" />
-                <x-ui.input label="Code" name="product_code" required :value="$isEdit ? $product->product_code : null" placeholder="e.g. DEMO-001" autocomplete="off" enterkeyhint="next" hint="Must be unique. Letters, numbers and dashes work best." />
-            </div>
-            <div class="admin-form-grid">
-                <div class="flex items-start gap-2">
-                    <x-ui.combobox class="min-w-0 flex-1" label="Category" name="category_id" required placeholder="Select category" search-placeholder="Search categories…" empty-text="No categories found" :options="$categoryOptions" :selected="$categorySelected" />
-                    <button type="button" class="btn btn-secondary mt-[26px] shrink-0" data-toggle="drawer" data-target="#categoryCreateDrawer" title="Add category" aria-label="Add category">
-                        <x-ui.icon name="plus" class="h-4 w-4" /><span class="hidden sm:inline">Add</span>
-                    </button>
-                </div>
-                <x-ui.select label="Barcode Symbology" name="product_barcode_symbology" id="barcode_symbology" required>
-                    <option value="C128" @selected($symbology === 'C128')>Code 128</option>
-                    <option value="C39" @selected($symbology === 'C39')>Code 39</option>
-                    <option value="UPCA" @selected($symbology === 'UPCA')>UPC-A</option>
-                    <option value="UPCE" @selected($symbology === 'UPCE')>UPC-E</option>
-                    <option value="EAN13" @selected($symbology === 'EAN13')>EAN-13</option>
-                    <option value="EAN8" @selected($symbology === 'EAN8')>EAN-8</option>
-                </x-ui.select>
-            </div>
-        </x-ui.card>
-        <div class="flex justify-end">
-            <button type="button" class="btn btn-primary" data-step-next>Next: Pricing <x-ui.icon name="chevron-right" class="h-4 w-4" /></button>
+    <x-ui.card title="Basic Information" subtitle="Name, code, category and barcode symbology.">
+        <div class="admin-form-grid">
+            <x-ui.input label="Product Name" name="product_name" required :value="$isEdit ? $product->product_name : null" placeholder="e.g. Jade Rice 25kg" autocomplete="off" enterkeyhint="next" />
+            <x-ui.input label="Code" name="product_code" required :value="$isEdit ? $product->product_code : null" placeholder="e.g. DEMO-001" autocomplete="off" enterkeyhint="next" hint="Must be unique. Letters, numbers and dashes work best." />
         </div>
-    </section>
+        <div class="admin-form-grid">
+            <div class="flex items-start gap-2">
+                <x-ui.combobox class="min-w-0 flex-1" label="Category" name="category_id" required placeholder="Select category" search-placeholder="Search categories…" empty-text="No categories found" :options="$categoryOptions" :selected="$categorySelected" />
+                <button type="button" class="btn btn-secondary mt-[26px] shrink-0" data-toggle="drawer" data-target="#categoryCreateDrawer" title="Add category" aria-label="Add category">
+                    <x-ui.icon name="plus" class="h-4 w-4" /><span class="hidden sm:inline">Add</span>
+                </button>
+            </div>
+            <x-ui.select label="Barcode Symbology" name="product_barcode_symbology" id="barcode_symbology" required>
+                <option value="C128" @selected($symbology === 'C128')>Code 128</option>
+                <option value="C39" @selected($symbology === 'C39')>Code 39</option>
+                <option value="UPCA" @selected($symbology === 'UPCA')>UPC-A</option>
+                <option value="UPCE" @selected($symbology === 'UPCE')>UPC-E</option>
+                <option value="EAN13" @selected($symbology === 'EAN13')>EAN-13</option>
+                <option value="EAN8" @selected($symbology === 'EAN8')>EAN-8</option>
+            </x-ui.select>
+        </div>
+    </x-ui.card>
 
-    <section data-step="2" class="hidden space-y-5">
-        <x-ui.card title="Pricing" subtitle="B2C retail and optional B2B wholesale pricing.">
-            <div class="admin-form-grid-3">
-                <x-ui.currency-input label="Cost" id="product_cost" name="product_cost" required :value="$cost" hint="What you pay per unit." />
-                <x-ui.currency-input label="B2C Retail Price" id="product_price" name="product_price" required :value="$price" hint="Regular retail selling price." />
+    <x-ui.card title="Pricing" subtitle="B2C retail and optional B2B wholesale pricing.">
+        <div class="admin-form-grid">
+            <x-ui.currency-input label="Cost" id="product_cost" name="product_cost" required :value="$cost" hint="What you pay per unit." />
+            <x-ui.currency-input label="B2C Retail Price" id="product_price" name="product_price" required :value="$price" hint="Regular retail selling price." />
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+                <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2C Retail Margin</p>
+                <p class="mt-1">Margin: <strong data-product-margin>—</strong></p>
+            </div>
+            <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+                <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2B Wholesale Margin</p>
+                <p class="mt-1">Margin: <strong data-wholesale-margin>—</strong></p>
+                <p class="mt-1 hidden text-xs font-medium text-red-600" data-wholesale-warning>Wholesale price is below cost.</p>
+            </div>
+        </div>
+    </x-ui.card>
+
+    <x-ui.card title="Stock & Unit" subtitle="Inventory levels and unit of measure.">
+        <div class="admin-form-grid-3">
+            <x-ui.input label="Quantity" name="product_quantity" type="number" min="0" step="{{ $quantityAllowsDecimal ? 'any' : '1' }}" inputmode="{{ $quantityAllowsDecimal ? 'decimal' : 'numeric' }}" required :value="$quantity" placeholder="0" hint="Whole numbers unless the selected unit allows decimals." />
+            <x-ui.input label="Alert Quantity" name="product_stock_alert" type="number" min="0" step="1" inputmode="numeric" required :value="$alert" hint="Whole number low-stock threshold." />
+            <x-ui.combobox label="Unit" name="product_unit" required placeholder="Select unit" search-placeholder="Search units…" empty-text="No units found" :options="$unitOptions" :selected="$unitSelected" hint="Short name is shown after product quantity." />
+        </div>
+        <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+            <p class="mt-1 text-xs text-stone-500" data-unit-conversion>Select a unit to see its conversion.</p>
+        </div>
+    </x-ui.card>
+
+    <details class="group rounded-2xl border border-stone-200 bg-white shadow-sm" data-product-more-options>
+        <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
+            <span class="min-w-0">
+                <span class="block text-sm font-bold text-stone-900">More options</span>
+                <span class="block text-xs text-stone-500">B2B wholesale, tax, note and images (optional)</span>
+            </span>
+            <x-ui.icon name="chevron-down" class="h-4 w-4 shrink-0 text-stone-500 group-open:rotate-180" />
+        </summary>
+        <div class="space-y-4 border-t border-stone-100 p-5">
+            <div class="admin-form-grid">
                 <x-ui.currency-input label="B2B Wholesale Price (optional)" id="product_wholesale_price" name="product_wholesale_price" :value="$wholesale" placeholder="Same as retail" hint="Leave blank to fall back to the B2C retail price." />
-            </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2C Retail Margin</p>
-                    <p class="mt-1">Margin: <strong data-product-margin>—</strong></p>
-                </div>
-                <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">B2B Wholesale Margin</p>
-                    <p class="mt-1">Margin: <strong data-wholesale-margin>—</strong></p>
-                    <p class="mt-1 hidden text-xs font-medium text-red-600" data-wholesale-warning>Wholesale price is below cost.</p>
-                </div>
-            </div>
-            <x-ui.input label="Minimum Purchase As Wholesale" name="product_minimum_purchase_as_wholesale" type="number" min="0" step="any" inputmode="decimal" :value="$minWholesale" hint="Optional quantity threshold for automatic wholesale pricing. Leave blank to disable it." />
-            <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
-                <p class="mt-1 text-xs text-stone-500" data-unit-conversion>Select a unit to see its conversion.</p>
-            </div>
-        </x-ui.card>
-        <div class="flex flex-wrap justify-between gap-2">
-            <button type="button" class="btn btn-secondary" data-step-prev><x-ui.icon name="chevron-left" class="h-4 w-4" /> Back</button>
-            <button type="button" class="btn btn-primary" data-step-next>Next: Stock &amp; Tax <x-ui.icon name="chevron-right" class="h-4 w-4" /></button>
-        </div>
-    </section>
-
-    <section data-step="3" class="hidden space-y-5">
-        <x-ui.card title="Stock, Unit & Tax" subtitle="Inventory levels, unit of measure and tax settings.">
-            <div class="admin-form-grid-3">
-                <x-ui.input label="Quantity" name="product_quantity" type="number" min="0" step="any" inputmode="decimal" required :value="$quantity" placeholder="0" hint="Whole numbers unless the selected unit allows decimals." />
-                <x-ui.input label="Alert Quantity" name="product_stock_alert" type="number" min="0" step="1" inputmode="numeric" required :value="$alert" hint="Whole number low-stock threshold." />
-                <x-ui.input label="Tax (%)" name="product_order_tax" type="number" min="0" max="100" step="1" inputmode="numeric" :value="$tax" hint="Whole percent from 0 to 100." />
+                <x-ui.input label="Minimum Purchase As Wholesale" name="product_minimum_purchase_as_wholesale" type="number" min="0" step="1" inputmode="numeric" :value="$minWholesale" hint="Optional whole-number quantity threshold for automatic wholesale pricing. Leave blank to disable it." />
             </div>
             <div class="admin-form-grid">
+                <x-ui.input label="Tax (%)" name="product_order_tax" type="number" min="0" max="100" step="1" inputmode="numeric" :value="$tax" hint="Whole percent from 0 to 100." />
                 <x-ui.select label="Tax Type" name="product_tax_type" id="product_tax_type">
                     <option value="" @selected($taxType === '' || $taxType === null)>None</option>
                     <option value="1" @selected((string) $taxType === '1')>Exclusive</option>
                     <option value="2" @selected((string) $taxType === '2')>Inclusive</option>
                 </x-ui.select>
-                <x-ui.combobox label="Unit" name="product_unit" required placeholder="Select unit" search-placeholder="Search units…" empty-text="No units found" :options="$unitOptions" :selected="$unitSelected" hint="Short name is shown after product quantity." />
             </div>
-        </x-ui.card>
-        <div class="flex flex-wrap justify-between gap-2">
-            <button type="button" class="btn btn-secondary" data-step-prev><x-ui.icon name="chevron-left" class="h-4 w-4" /> Back</button>
-            <button type="button" class="btn btn-primary" data-step-next>Next: Review <x-ui.icon name="chevron-right" class="h-4 w-4" /></button>
+            <x-ui.textarea label="Product Note" name="product_note" rows="3" :value="$isEdit ? $product->product_note : null" placeholder="Optional notes shown on product details." />
+            <div>
+                <div class="mb-2 text-sm font-semibold text-stone-700">Product Images</div>
+                <x-ui.dropzone variant="gallery" name="document[]" :existing="$existingImages" :max-files="3" :max-size="1024" hint="Up to 3 images, max 1 MB each, 400x400 recommended. First image is used as the thumbnail." />
+            </div>
         </div>
-    </section>
+    </details>
 
-    <section data-step="4" class="hidden space-y-5">
-        <x-ui.card title="Note" subtitle="Optional details shown on product pages.">
-            <x-ui.textarea label="Product Note" name="product_note" rows="4" :value="$isEdit ? $product->product_note : null" placeholder="Optional notes shown on product details." />
+    @if($isEdit)
+        <x-ui.card title="Audit Reason" subtitle="Explain why this product is changing.">
+            <x-ui.audit-reason label="Reason for product change" hint="Stored in the audit history. Include price, cost, or stock edits." />
         </x-ui.card>
-        <x-ui.card title="Product Images" subtitle="Up to 3 images, max 1 MB each, 400x400 recommended.">
-            <x-ui.dropzone variant="gallery" name="document[]" :existing="$existingImages" :max-files="3" :max-size="1024" hint="First image is used as the thumbnail." />
-        </x-ui.card>
+    @endif
+
+    <div class="admin-sticky-actions">
+        <a href="{{ route('products.index') }}" class="btn btn-secondary">Cancel</a>
         @if($isEdit)
-            <x-ui.card title="Audit Reason" subtitle="Explain why this product is changing.">
-                <x-ui.audit-reason label="Reason for product change" hint="Stored in the audit history. Include price, cost, or stock edits." />
-            </x-ui.card>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Product</button>
+        @else
+            <button type="submit" name="save_action" value="add_another" class="btn btn-secondary">Save &amp; Add Another</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Product</button>
         @endif
-        <div class="admin-sticky-actions">
-            <a href="{{ route('products.index') }}" class="btn btn-secondary">Cancel</a>
-            <button type="button" class="btn btn-secondary" data-step-prev><x-ui.icon name="chevron-left" class="h-4 w-4" /> Back</button>
-            @if($isEdit)
-                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Update Product</button>
-            @else
-                <button type="submit" name="save_action" value="add_another" class="btn btn-secondary">Save &amp; Add Another</button>
-                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Create Product</button>
-            @endif
-        </div>
-    </section>
+    </div>
 </form>
 
 @push('page_scripts')
@@ -166,10 +154,12 @@
             var priceEl = form.querySelector('[name="product_price"]');
             var wholesaleEl = form.querySelector('[name="product_wholesale_price"]');
             var unitEl = form.querySelector('[name="product_unit"]');
+            var quantityEl = form.querySelector('[name="product_quantity"]');
             var marginEl = form.querySelector('[data-product-margin]');
             var wholesaleMarginEl = form.querySelector('[data-wholesale-margin]');
             var wholesaleWarningEl = form.querySelector('[data-wholesale-warning]');
             var unitHintEl = form.querySelector('[data-unit-conversion]');
+            var moreOptions = form.querySelector('[data-product-more-options]');
             var number = function (el) {
                 if (!el) return 0;
                 if (window.jadeGetCurrencyNumber) return window.jadeGetCurrencyNumber(el);
@@ -208,8 +198,16 @@
                 }
             };
             var updateUnit = function () {
-                if (!unitHintEl) return;
                 var unit = unitMap[unitEl ? unitEl.value : ''] || null;
+                var allowDecimal = !!(unit && unit.allow_decimal);
+                if (quantityEl) {
+                    quantityEl.step = allowDecimal ? 'any' : '1';
+                    quantityEl.setAttribute('inputmode', allowDecimal ? 'decimal' : 'numeric');
+                    if (!allowDecimal && !Number.isInteger(Number(quantityEl.value))) {
+                        quantityEl.value = '';
+                    }
+                }
+                if (!unitHintEl) return;
                 if (!unit) {
                     unitHintEl.textContent = 'Select a unit to see its conversion.';
                     return;
@@ -233,6 +231,10 @@
             unitEl?.addEventListener('change', updateUnit);
             updateMargin();
             updateUnit();
+
+            if (moreOptions && moreOptions.querySelector('[aria-invalid="true"], .text-red-600')) {
+                moreOptions.open = true;
+            }
 
             if (window.matchMedia && window.matchMedia('(min-width: 768px)').matches && !document.querySelector('[data-drawer-root].is-open')) {
                 var nameInput = form.querySelector('[name="product_name"]');

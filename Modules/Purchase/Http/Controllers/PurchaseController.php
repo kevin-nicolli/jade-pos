@@ -43,6 +43,7 @@ class PurchaseController extends Controller
     public function store(StorePurchaseRequest $request)
     {
         DB::transaction(function () use ($request) {
+            app(UnitConversionService::class)->validateCartItems('purchase');
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
@@ -163,6 +164,7 @@ class PurchaseController extends Controller
     {
         DB::transaction(function () use ($request, $purchase) {
             $purchase = Purchase::whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+            app(UnitConversionService::class)->validateCartItems('purchase');
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;

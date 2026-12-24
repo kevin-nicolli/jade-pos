@@ -31,8 +31,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('quotations.index') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Back to list</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('quotations.pdf', $quotation->id) }}"><i class="bi bi-printer"></i> Print</a>
-<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('quotations.pdf', $quotation->id) }}"><i class="bi bi-download"></i> Save PDF</a>
+<a target="_blank" rel="noopener" class="btn btn-secondary" href="{{ route('quotations.pdf', $quotation->id) }}"><i class="bi bi-printer"></i> Print / PDF</a>
 @if(! $quotation->isConverted())
 @can('edit_quotations')<a href="{{ route('quotations.edit', $quotation->id) }}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>@endcan
 @endif

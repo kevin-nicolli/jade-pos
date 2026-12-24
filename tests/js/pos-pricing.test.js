@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    convertQuantity,
     calculateStatutoryDiscount,
     normalizeStatutoryDiscountType,
 } from '../../resources/js/pos/pricing.js';
@@ -81,4 +82,16 @@ test('normalizeStatutoryDiscountType maps aliases and dual status', () => {
     assert.equal(normalizeStatutoryDiscountType('PWD'), 'pwd');
     assert.equal(normalizeStatutoryDiscountType('sc_pwd'), 'sc_pwd');
     assert.equal(normalizeStatutoryDiscountType('none'), 'none');
+});
+
+test('convertQuantity preserves base stock and rejects fractional discrete units', () => {
+    const pc = { conversion_factor: 1, allow_decimal: false };
+    const pack = { conversion_factor: 12, allow_decimal: false };
+    const kg = { conversion_factor: 2, allow_decimal: true };
+
+    assert.equal(convertQuantity(12, pc, pack), 1);
+    assert.equal(convertQuantity(1, pack, pc), 12);
+    assert.equal(convertQuantity(1, pc, kg), 0.5);
+    assert.equal(convertQuantity(0.5, kg, pc), 1);
+    assert.throws(() => convertQuantity(1, pc, pack), /Fractional quantities are not allowed/);
 });

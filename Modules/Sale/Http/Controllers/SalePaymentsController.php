@@ -2,6 +2,7 @@
 
 namespace Modules\Sale\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RemembersReturnUrl;
 use App\Http\Requests\Concerns\NormalizesFormInput;
 use App\Services\Payments\PaymentLedgerService;
 use App\Support\Validation\ValidationOptions;
@@ -15,7 +16,9 @@ use Modules\Sale\Entities\SalePayment;
 
 class SalePaymentsController extends Controller
 {
-    use NormalizesFormInput;
+    use NormalizesFormInput, RemembersReturnUrl;
+
+    private const RETURN_URL_KEY = 'sale_payments.return_url';
 
     public function index($sale_id, SalePaymentsDataTable $dataTable)
     {
@@ -26,11 +29,12 @@ class SalePaymentsController extends Controller
         return $dataTable->render('sale::payments.index', compact('sale'));
     }
 
-    public function create($sale_id)
+    public function create($sale_id, Request $request)
     {
         abort_if(Gate::denies('access_sale_payments'), 403);
 
         $sale = Sale::findOrFail($sale_id);
+        $this->rememberReturnUrl($request, self::RETURN_URL_KEY);
 
         return view('sale::payments.create', compact('sale'));
     }
@@ -54,14 +58,15 @@ class SalePaymentsController extends Controller
 
         toast('Sale Payment Created!', 'success');
 
-        return redirect()->route('sales.index');
+        return $this->redirectToReturnUrl($request, self::RETURN_URL_KEY, 'sales.index');
     }
 
-    public function edit($sale_id, SalePayment $salePayment)
+    public function edit($sale_id, SalePayment $salePayment, Request $request)
     {
         abort_if(Gate::denies('access_sale_payments'), 403);
 
         $sale = Sale::findOrFail($sale_id);
+        $this->rememberReturnUrl($request, self::RETURN_URL_KEY);
 
         return view('sale::payments.edit', compact('salePayment', 'sale'));
     }
@@ -85,7 +90,7 @@ class SalePaymentsController extends Controller
 
         toast('Sale Payment Updated!', 'info');
 
-        return redirect()->route('sales.index');
+        return $this->redirectToReturnUrl($request, self::RETURN_URL_KEY, 'sales.index');
     }
 
     public function destroy(SalePayment $salePayment, PaymentLedgerService $ledger)

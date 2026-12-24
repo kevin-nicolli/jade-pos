@@ -66,7 +66,7 @@
     .admin-datatable-shell table.admin-datatable td .btn,
     .admin-datatable-shell table.admin-datatable td .admin-row-actions a,
     .admin-datatable-shell table.admin-datatable td .admin-row-actions button {
-        @apply min-h-[40px] min-w-[40px] px-2.5 text-xs;
+        @apply min-h-[44px] min-w-[44px] px-2.5 text-xs;
     }
     .admin-datatable-shell table.admin-datatable td img { @apply h-10 w-10 rounded-lg border border-stone-200 object-cover; }
     .admin-datatable-shell .admin-mobile-list { display: none; }
@@ -97,7 +97,6 @@
     }
     [data-drawer-root].is-open [data-drawer-panel] { transform: translate(0, 0) !important; }
     [data-drawer-root].is-open [data-drawer-backdrop] { opacity: 1; }
-    [data-drawer-root] [data-drawer-panel] { max-width: 100vw; }
     [data-client-error]:not(.hidden) { @apply mt-1; }
     .admin-form-grid { @apply grid gap-4 sm:grid-cols-2; }
     .admin-form-grid-3 { @apply grid gap-4 sm:grid-cols-3; }
@@ -324,7 +323,7 @@
     .admin-sidebar-collapsed .admin-sidebar > div:last-child .flex { justify-content: center; }
     .admin-sidebar-collapsed .admin-collapse-icon { transform: rotate(180deg); }
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
     .admin-datatable-shell.admin-enhanced .admin-table-desktop { display: none; }
     .admin-datatable-shell.admin-enhanced .admin-mobile-list { display: block; }
     .admin-table-desktop { overflow-x: auto; }

@@ -1,9 +1,9 @@
-<div class="relative" data-product-search>
+<div class="relative" data-product-search x-data x-on:focus-product-search.window="setTimeout(() => { if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return; const active = document.activeElement; const typingElsewhere = active && active.id !== 'product-search' && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable); if (typingElsewhere) return; $root.querySelector('#product-search')?.focus({ preventScroll: true }); }, 120)">
     <div class="relative">
         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-stone-400">
             <i class="bi bi-search"></i>
         </span>
-        <input wire:keydown.escape="resetQuery" id="product-search" data-autofocus wire:model.live.debounce.500ms="query"
+        <input wire:keydown.escape="resetQuery" id="product-search" data-autofocus wire:model.live.debounce.200ms="query"
                type="text" enterkeyhint="search" class="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-10 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                placeholder="Type product name or code..." autocomplete="off">
         @if(!empty($query))
@@ -52,7 +52,7 @@
                                     <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-400">Other units</span>
                                     @foreach($extraUnits as $pu)
                                         <button type="button" wire:click.prevent="selectProduct({{ $result }}, {{ $pu->unit_id }})"
-                                                class="product-unit-link inline-flex min-h-[40px] items-center rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800">
+                                                class="product-unit-link inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800">
                                             {{ $pu->unit->short_name }}
                                         </button>
                                     @endforeach

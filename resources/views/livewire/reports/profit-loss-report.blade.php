@@ -1,6 +1,7 @@
 <div class="space-y-5">
     <x-ui.card title="Profit / Loss Filters" subtitle="Select a date range to calculate sales, returns, purchases, expenses and payments." class="d-print-none">
         <form wire:submit="generateReport" class="space-y-4">
+            <x-ui.date-presets />
             <div class="grid gap-4 sm:grid-cols-3">
                 <div class="space-y-1.5">
                     <label class="block text-sm font-semibold text-stone-700">Start Date <span class="text-red-500">*</span></label>
@@ -35,8 +36,8 @@
     </x-ui.card>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-ui.stat label="Revenue" :value="format_currency($revenue_amount)" icon="cart" tone="emerald" :hint="($transactions_count ?? $total_sales) . ' completed sales · net of ' . format_currency($sale_returns_amount) . ' returns'" />
-        <x-ui.stat label="Gross Profit" :value="format_currency($gross_profit_amount)" icon="chart" tone="violet" hint="Revenue minus cost of goods sold" />
+        <x-ui.stat label="Net Sales" :value="format_currency($revenue_amount)" icon="cart" tone="emerald" :hint="($transactions_count ?? $total_sales) . ' completed sales · net of ' . format_currency($sale_returns_amount) . ' returns'" />
+        <x-ui.stat label="Gross Profit" :value="format_currency($gross_profit_amount)" icon="chart" tone="violet" hint="Net sales minus cost of goods sold" />
         <x-ui.stat label="Net Profit" :value="format_currency($net_profit_amount)" icon="chart" tone="violet" hint="Gross profit minus operating expenses" />
         <x-ui.stat label="Expenses" :value="format_currency($expenses_amount)" icon="wallet" tone="red" hint="Total expenses" />
         <x-ui.stat label="Transactions" :value="number_format((int) $transactions_count)" icon="cart" tone="sky" :hint="'Average basket ' . format_currency($average_basket)" />
@@ -61,7 +62,7 @@
                 <tbody>
                 <tr><td>Completed Sales</td><td class="text-right tabular-nums">{{ format_currency($sales_amount) }}</td></tr>
                 <tr><td>Sale Returns</td><td class="text-right tabular-nums">{{ format_currency($sale_returns_amount) }}</td></tr>
-                <tr><td class="font-semibold">Revenue</td><td class="text-right font-semibold tabular-nums">{{ format_currency($revenue_amount) }}</td></tr>
+                <tr><td class="font-semibold">Net Sales</td><td class="text-right font-semibold tabular-nums">{{ format_currency($revenue_amount) }}</td></tr>
                 <tr><td>Cost of Goods Sold</td><td class="text-right tabular-nums">{{ format_currency($cogs_amount) }}</td></tr>
                 <tr><td class="font-semibold">Gross Profit</td><td class="text-right font-semibold tabular-nums">{{ format_currency($gross_profit_amount) }}</td></tr>
                 <tr><td>Operating Expenses</td><td class="text-right tabular-nums">{{ format_currency($expenses_amount) }}</td></tr>

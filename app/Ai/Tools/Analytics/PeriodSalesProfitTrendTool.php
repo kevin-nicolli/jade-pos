@@ -10,7 +10,7 @@ class PeriodSalesProfitTrendTool extends AnalyticsTool
 {
     public function description(): Stringable|string
     {
-        return 'Read-only aggregated revenue, gross profit, expenses and net profit trend for the selected date range. Optionally group by auto, daily, weekly, or monthly. Never returns customer records or raw SQL.';
+        return 'Read-only aggregated sales, gross profit, expenses and net profit trend for the selected date range. Optionally group by auto, daily, weekly, or monthly. Never returns customer records or raw SQL.';
     }
 
     public function handle(Request $request): Stringable|string

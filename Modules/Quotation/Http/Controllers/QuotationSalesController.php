@@ -73,6 +73,7 @@ class QuotationSalesController extends Controller
                         ? ($wholesalePrice ?? $quotation_detail->price)
                         : $wholesalePrice,
                     'allow_decimal' => (bool) ($unitInfo['allow_decimal'] ?? false),
+                    'is_base_unit' => (bool) ($unitInfo['is_base_unit'] ?? false),
                 ], $unit)
             ]);
         }

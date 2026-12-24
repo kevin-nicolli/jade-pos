@@ -10,7 +10,7 @@ class CategoryUnitBreakdownTool extends AnalyticsTool
 {
     public function description(): Stringable|string
     {
-        return 'Read-only aggregated revenue and profit breakdown by product category, selling unit, or B2C/B2B (retail/wholesale) channel for the selected date range. Returns aggregates only and never customer data.';
+        return 'Read-only aggregated sales and profit breakdown by product category, selling unit, or B2C/B2B (retail/wholesale) channel for the selected date range. Returns aggregates only and never customer data.';
     }
 
     public function handle(Request $request): Stringable|string

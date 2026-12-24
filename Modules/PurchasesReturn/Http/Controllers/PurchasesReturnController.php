@@ -40,6 +40,7 @@ class PurchasesReturnController extends Controller
 
     public function store(StorePurchaseReturnRequest $request) {
         DB::transaction(function () use ($request) {
+            app(UnitConversionService::class)->validateCartItems('purchase_return', true);
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
             $due_amount = $request->total_amount - $request->paid_amount;
@@ -175,6 +176,7 @@ class PurchasesReturnController extends Controller
             if ($purchase_return->status == 'Shipped' || $purchase_return->status == 'Completed') {
                 $stock->applyDetailLines($oldDetails, 1, 'purchase_return', (int) $purchase_return->id, ['reason' => 'Purchase return updated']);
             }
+            app(UnitConversionService::class)->validateCartItems('purchase_return', true);
             foreach ($oldDetails as $purchase_return_detail) {
                 $purchase_return_detail->delete();
             }

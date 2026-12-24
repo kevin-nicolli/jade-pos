@@ -266,6 +266,21 @@
         box-shadow: 0 0 0 2px color-mix(in srgb, var(--pos-focus) 25%, transparent);
     }
 
+    .pos-line-unit-select {
+        @apply rounded-lg border px-1.5 font-semibold outline-none;
+        background-color: var(--pos-input-bg);
+        border-color: var(--pos-border);
+        color: var(--pos-text);
+        font-size: 11px;
+        min-height: 44px;
+        max-width: 72px;
+    }
+
+    .pos-line-unit-select:focus {
+        border-color: var(--pos-focus);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--pos-focus) 25%, transparent);
+    }
+
     .pos-sheet {
         background-color: var(--pos-surface);
         color: var(--pos-text);

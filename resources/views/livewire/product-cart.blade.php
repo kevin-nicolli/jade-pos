@@ -20,6 +20,7 @@
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-stone-500">Product</th>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Net Unit Price</th>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Stock</th>
+                    <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Unit</th>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Quantity</th>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Discount</th>
                     <th class="border-b border-stone-200 bg-stone-50 px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Tax</th>
@@ -76,6 +77,10 @@
                             </td>
 
                             <td class="border-b border-stone-100 px-3 py-2.5 text-center align-middle text-stone-700">
+                                @include('livewire.includes.product-cart-unit')
+                            </td>
+
+                            <td class="border-b border-stone-100 px-3 py-2.5 text-center align-middle text-stone-700">
                                 @include('livewire.includes.product-cart-quantity')
                             </td>
 
@@ -100,7 +105,7 @@
                     @endforeach
                 @else
                     <tr>
-                        <td colspan="8" class="px-3 py-8 text-center text-sm text-stone-500">
+                        <td colspan="9" class="px-3 py-8 text-center text-sm text-stone-500">
                             Please search &amp; select products!
                         </td>
                     </tr>
