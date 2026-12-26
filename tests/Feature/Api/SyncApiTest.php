@@ -341,6 +341,111 @@ class SyncApiTest extends TestCase
         $this->assertSame(12000, (int) DB::table('sale_details')->where('id', $detail->id)->value('sub_total'));
     }
 
+    public function test_sync_sale_accepts_product_unit_when_duplicate_short_name_exists(): void
+    {
+        $existingPack = Unit::where('short_name', 'pack')->firstOrFail();
+        $duplicatePack = Unit::create([
+            'name' => 'Pack Duplicate',
+            'short_name' => 'pack',
+            'conversion_factor' => 12,
+            'allow_decimal' => false,
+            'is_active' => true,
+            'created_by' => 1,
+        ]);
+        $this->assertGreaterThan((int) $existingPack->id, (int) $duplicatePack->id);
+
+        $product = $this->createProduct([
+            'product_price' => 10,
+            'product_quantity' => 24,
+            'product_unit' => 'pc',
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $duplicatePack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 12000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $response = $this->withHeaders($this->apiHeaders())
+            ->postJson(route('api.sync.sales.store'), $this->salePayload(
+                '77777777-7777-4777-8777-777777777777',
+                [[
+                    'product_id' => $product->id,
+                    'unit_id' => $duplicatePack->id,
+                    'unit_short_name' => 'pack',
+                    'quantity' => 1,
+                ]],
+                ['paid_amount' => 120]
+            ));
+
+        $response->assertStatus(201);
+        $sale = Sale::firstOrFail();
+        $this->assertEquals(120.0, $sale->total_amount);
+        $detail = SaleDetails::where('sale_id', $sale->id)->firstOrFail();
+        $this->assertSame((int) $duplicatePack->id, (int) $detail->unit_id);
+        $this->assertSame('pack', $detail->unit_short_name);
+        $this->assertEquals(12.0, (float) $detail->base_quantity);
+        $this->assertEquals(12.0, (float) $product->fresh()->product_quantity);
+    }
+
+    public function test_sync_sale_accepts_unit_short_name_only_with_duplicate_short_name_rows(): void
+    {
+        $existingPack = Unit::where('short_name', 'pack')->firstOrFail();
+        $duplicatePack = Unit::create([
+            'name' => 'Pack Duplicate Short Only',
+            'short_name' => 'pack',
+            'conversion_factor' => 12,
+            'allow_decimal' => false,
+            'is_active' => true,
+            'created_by' => 1,
+        ]);
+        $this->assertGreaterThan((int) $existingPack->id, (int) $duplicatePack->id);
+
+        $product = $this->createProduct([
+            'product_price' => 10,
+            'product_quantity' => 24,
+            'product_unit' => 'pc',
+            'product_minimum_purchase_as_wholesale' => null,
+            'product_wholesale_price' => null,
+        ]);
+
+        ProductUnit::create([
+            'product_id' => $product->id,
+            'unit_id' => $duplicatePack->id,
+            'conversion_factor' => 12,
+            'b2c_price' => 12000,
+            'b2b_price' => null,
+            'b2b_min_qty' => null,
+            'is_default' => false,
+        ]);
+
+        $response = $this->withHeaders($this->apiHeaders())
+            ->postJson(route('api.sync.sales.store'), $this->salePayload(
+                '88888888-8888-4888-8888-888888888888',
+                [[
+                    'product_id' => $product->id,
+                    'unit_short_name' => 'pack',
+                    'quantity' => 1,
+                ]],
+                ['paid_amount' => 120]
+            ));
+
+        $response->assertStatus(201);
+        $sale = Sale::firstOrFail();
+        $this->assertEquals(120.0, $sale->total_amount);
+        $detail = SaleDetails::where('sale_id', $sale->id)->firstOrFail();
+        $this->assertSame((int) $duplicatePack->id, (int) $detail->unit_id);
+        $this->assertSame('pack', $detail->unit_short_name);
+        $this->assertEquals(12.0, (float) $detail->base_quantity);
+        $this->assertEquals(12.0, (float) $product->fresh()->product_quantity);
+    }
+
     public function test_sync_sale_b2b_pricing_mode_forces_wholesale_price_below_threshold(): void
     {
         $product = $this->createProduct([

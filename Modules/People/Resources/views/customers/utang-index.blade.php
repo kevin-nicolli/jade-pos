@@ -12,9 +12,13 @@
 
 @section('content')
     @php
+        $inboxLink = fn ($customerId) => route('utang.show', $inboxId ? ['customer' => $customerId, 'inbox_id' => $inboxId] : $customerId);
         $tabs = ['open' => 'With utang', 'settled' => 'Settled', 'all' => 'All customers'];
     @endphp
     <div class="space-y-5">
+        @if(!empty($inboxId))
+            <x-inbox-draft-banner :inbox-id="$inboxId" note="Choose a customer to continue to the pre-filled utang payment form." />
+        @endif
         <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
@@ -88,7 +92,7 @@
                                     <td class="whitespace-nowrap tabular-nums">{{ $row['last_sale_date'] ? \Carbon\Carbon::parse($row['last_sale_date'])->format('d M, Y') : '—' }}</td>
                                     <td class="text-center">
                                         @can('show_customers')
-                                            <a href="{{ route('utang.show', $row['id']) }}" class="btn btn-sm btn-secondary" title="View utang" aria-label="View utang for {{ $row['customer_name'] }}"><i class="bi bi-cash-coin"></i> <span class="action-label">View utang</span></a>
+                                            <a href="{{ $inboxLink($row['id']) }}" class="btn btn-sm btn-secondary" title="View utang" aria-label="View utang for {{ $row['customer_name'] }}"><i class="bi bi-cash-coin"></i> <span class="action-label">View utang</span></a>
                                         @else
                                             <span class="text-xs text-stone-400">—</span>
                                         @endcan
@@ -118,7 +122,7 @@
                                     <div><dt class="text-[10px] uppercase text-stone-400">Last sale</dt><dd class="font-medium tabular-nums">{{ $row['last_sale_date'] ? \Carbon\Carbon::parse($row['last_sale_date'])->format('d M, Y') : '—' }}</dd></div>
                                 </dl>
                                 @can('show_customers')
-                                    <a href="{{ route('utang.show', $row['id']) }}" class="btn btn-secondary mt-3 min-h-[48px] w-full">View utang <i class="bi bi-arrow-right"></i></a>
+                                    <a href="{{ $inboxLink($row['id']) }}" class="btn btn-secondary mt-3 min-h-[48px] w-full">View utang <i class="bi bi-arrow-right"></i></a>
                                 @endcan
                             </div>
                         @endforeach

@@ -121,9 +121,7 @@ class SyncSalesController extends Controller
 
                     $unitId = $item['unit_id'] ?? null;
                     $unitShortName = $item['unit_short_name'] ?? null;
-
-                    $unitById = null;
-                    $unitByShort = null;
+                    $resolvedUnitId = null;
 
                     if ($unitId !== null) {
                         $unitById = Unit::whereKey($unitId)->whereNull('deleted_at')->first();
@@ -131,19 +129,17 @@ class SyncSalesController extends Controller
                             throw new SyncApiException('Unit not found', "Item {$index} references an unknown unit.");
                         }
                         $this->assertUnitBelongsToProduct($product, $unitById, $index);
-                    }
-                    if ($unitShortName !== null) {
-                        $unitByShort = Unit::where('short_name', $unitShortName)->whereNull('deleted_at')->first();
-                        if (!$unitByShort) {
-                            throw new SyncApiException('Unit not found', "Item {$index} references an unknown unit.");
+                        if ($unitShortName !== null && $unitShortName !== ''
+                            && strcasecmp((string) $unitShortName, (string) $unitById->short_name) !== 0) {
+                            throw new SyncApiException('Invalid unit', "Item {$index} has a unit_id and unit_short_name that do not match.");
                         }
-                        $this->assertUnitBelongsToProduct($product, $unitByShort, $index);
-                    }
-                    if ($unitById && $unitByShort && (int) $unitById->id !== (int) $unitByShort->id) {
-                        throw new SyncApiException('Invalid unit', "Item {$index} has a unit_id and unit_short_name that do not match.");
+                        $resolvedUnitId = $unitById->id;
+                    } elseif ($unitShortName !== null && $unitShortName !== '') {
+                        $unitByShort = $this->findProductUnitByShortName($product, (string) $unitShortName, $index);
+                        $resolvedUnitId = $unitByShort->id;
                     }
 
-                    $unitInfo = $units->resolveProductUnit($product, $unitId, $unitShortName);
+                    $unitInfo = $units->resolveProductUnit($product, $resolvedUnitId, null);
 
                     try {
                         $quantity = $units->normalizeQuantity($item['quantity'], $unitInfo);
@@ -541,16 +537,40 @@ class SyncSalesController extends Controller
 
     private function assertUnitBelongsToProduct(Product $product, Unit $unit, int $index): void
     {
-        $isBaseUnit = ($product->base_unit_id !== null && (int) $product->base_unit_id === (int) $unit->id)
-            || ($product->base_unit_id === null && $product->product_unit === $unit->short_name);
-        $isAssigned = ProductUnit::where('product_id', $product->id)->where('unit_id', $unit->id)->exists();
-
-        if (!$isBaseUnit && !$isAssigned) {
+        if (!$this->unitBelongsToProduct($product, $unit)) {
             throw new SyncApiException(
                 'Invalid unit',
                 "Item {$index} uses a unit that is not available for product {$product->product_name}."
             );
         }
+    }
+
+    private function unitBelongsToProduct(Product $product, Unit $unit): bool
+    {
+        $isBaseUnit = ($product->base_unit_id !== null && (int) $product->base_unit_id === (int) $unit->id)
+            || ($product->base_unit_id === null && $product->product_unit === $unit->short_name);
+
+        return $isBaseUnit
+            || ProductUnit::where('product_id', $product->id)->where('unit_id', $unit->id)->exists();
+    }
+
+    private function findProductUnitByShortName(Product $product, string $shortName, int $index): Unit
+    {
+        $candidates = Unit::where('short_name', $shortName)->whereNull('deleted_at')->orderBy('id')->get();
+        if ($candidates->isEmpty()) {
+            throw new SyncApiException('Unit not found', "Item {$index} references an unknown unit.");
+        }
+
+        foreach ($candidates as $candidate) {
+            if ($this->unitBelongsToProduct($product, $candidate)) {
+                return $candidate;
+            }
+        }
+
+        throw new SyncApiException(
+            'Invalid unit',
+            "Item {$index} uses a unit that is not available for product {$product->product_name}."
+        );
     }
 
     private function findExistingSale(string $clientUuid, string $clientTempRef): ?Sale

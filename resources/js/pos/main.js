@@ -3,7 +3,7 @@ import * as fmt from './format.js';
 import * as pricing from './pricing.js';
 import { cashCountCents, parseAmountToCents, SHIFT_DENOMINATIONS, varianceCents } from './shift.js';
 import { createApi } from './api.js';
-import { createSyncEngine } from './sync.js';
+import { adjustLocalStockForSale, createSyncEngine } from './sync.js';
 import * as backup from './backup.js';
 import * as queue from './queue.js';
 import { createScanner } from './scanner.js';
@@ -1022,7 +1022,13 @@ async function updateItemFromDraft() {
         return;
     }
 
-    const discount = Math.max(0, parseFloat(draft.discountStr || '0') || 0);
+    const parsedDiscount = parseFloat(draft.discountStr || '0');
+    const discount = Math.max(0, Number.isFinite(parsedDiscount) ? parsedDiscount : 0);
+    if (draft.discountType === 'percentage' && discount > 100) {
+        draft.error = 'Percentage discount must be between 0 and 100.';
+        sheets.update(itemSheetHtml());
+        return;
+    }
     const tab = activeTab();
     if (!tab) return;
     const items = [...(tab.items || [])];
@@ -1401,29 +1407,6 @@ async function voidSale() {
     await clearCart({ message: 'Cart cleared. No sale recorded.' });
 }
 
-function saleBaseQuantities(sale) {
-    const quantities = {};
-    for (const item of sale?.items || []) {
-        if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
-        const id = String(item.product_id);
-        quantities[id] = (quantities[id] || 0) + Number(item.base_quantity || 0);
-    }
-    return quantities;
-}
-
-async function restoreLocalStockForSale(sale, timestamp) {
-    const quantities = saleBaseQuantities(sale);
-    for (const [id, qty] of Object.entries(quantities)) {
-        if (!(qty > 0)) continue;
-        const product = await db.products.get(id);
-        if (!product) continue;
-        await db.products.update(id, {
-            quantity: fmt.round3(Number(product.quantity || 0) + qty),
-            updated_at: timestamp,
-        });
-    }
-}
-
 function isSaleVoided(sale) {
     return Boolean(sale?.voided_at || sale?.status === 'Void' || sale?.sync_status === 'voided');
 }
@@ -1489,8 +1472,8 @@ async function voidReceiptSale() {
         }
         await db.transaction('rw', db.sales, db.products, async () => {
             const fresh = await db.sales.get(sale.client_uuid);
-            if (fresh && !isSaleVoided(fresh)) {
-                await restoreLocalStockForSale(fresh, nowIso);
+            if (fresh && !isSaleVoided(fresh) && !fresh.stock_released) {
+                await adjustLocalStockForSale(fresh, 1, nowIso);
             }
             await db.sales.update(sale.client_uuid, {
                 status: 'Void',
@@ -1503,6 +1486,7 @@ async function voidReceiptSale() {
                 voided_at: json?.sale?.voided_at || nowIso,
                 void_reason: reason,
                 error: null,
+                stock_released: true,
             });
         });
         await reloadLocal();
@@ -1521,7 +1505,9 @@ async function voidReceiptSale() {
     if (isSaleVoided(fresh)) return;
     await db.transaction('rw', db.sales, db.sync_queue, db.products, async () => {
         await db.sync_queue.delete(sale.client_uuid);
-        await restoreLocalStockForSale(fresh, nowIso);
+        if (!fresh.stock_released) {
+            await adjustLocalStockForSale(fresh, 1, nowIso);
+        }
         await db.sales.update(sale.client_uuid, {
             status: 'Void',
             payment_status: 'Void',
@@ -1534,6 +1520,7 @@ async function voidReceiptSale() {
             voided_at: nowIso,
             void_reason: reason,
             error: null,
+            stock_released: true,
         });
     });
     await reloadLocal();
@@ -2841,19 +2828,29 @@ async function completeSale() {
         pricing_mode: tabPricingMode(tab),
         sale_channel: tabPricingMode(tab).toLowerCase(),
         note: null,
-        items: lines.map((line) => (line.is_misc ? ({
-            is_misc: true,
-            quantity: 1,
-            amount: fmt.round2(line.amount),
-            note: line.note,
-        }) : ({
-            product_id: Number(line.product.id),
-            unit_id: line.unitInfo.unit_id !== null && line.unitInfo.unit_id !== undefined ? Number(line.unitInfo.unit_id) : null,
-            unit_short_name: line.unitInfo.unit_short_name,
-            quantity: line.quantity,
-            discount: Number(line.discount || 0),
-            discount_type: line.discount_type || 'fixed',
-        }))),
+        items: lines.map((line) => {
+            if (line.is_misc) {
+                return {
+                    is_misc: true,
+                    quantity: 1,
+                    amount: fmt.round2(line.amount),
+                    note: line.note,
+                };
+            }
+            const discountType = line.discount_type || 'fixed';
+            const rawDiscount = Number(line.discount || 0);
+            const discount = discountType === 'percentage' && (!Number.isFinite(rawDiscount) || rawDiscount > 100)
+                ? 100
+                : rawDiscount;
+            return {
+                product_id: Number(line.product.id),
+                unit_id: line.unitInfo.unit_id !== null && line.unitInfo.unit_id !== undefined ? Number(line.unitInfo.unit_id) : null,
+                unit_short_name: line.unitInfo.unit_short_name,
+                quantity: line.quantity,
+                discount,
+                discount_type: discountType,
+            };
+        }),
     };
 
     const localPaidPayments = payment.splitMode
@@ -3492,7 +3489,7 @@ function queueSheetHtml() {
                 ${review ? `<div class="mt-2 grid grid-cols-2 gap-2">
                     <button type="button" data-action="queue-retry" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-retry" class="pos-btn-secondary text-xs">Retry</button>
                     <button type="button" data-action="queue-dismiss" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-dismiss" class="pos-btn-secondary text-xs text-red-600">Dismiss</button>
-                </div>` : ''}
+                </div>` : entry.last_error ? `<button type="button" data-action="queue-retry" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-retry" class="pos-btn-secondary w-full mt-2 text-xs">Retry</button>` : ''}
                 ${sale ? `<button type="button" data-action="queue-preview" data-uuid="${fmt.escapeHtml(entry.client_uuid)}" data-testid="queue-preview" class="pos-btn-secondary w-full mt-2 text-xs">Preview Draft Slip</button>` : ''}
             </div>`;
         }).join('');
@@ -3526,17 +3523,22 @@ async function refreshQueueSheet() {
 
 async function retryQueueEntry(clientUuid) {
     const entry = await db.sync_queue.get(clientUuid);
-    if (!entry || entry.status !== 'needs_review') return;
+    if (!entry || (entry.status !== 'needs_review' && !entry.last_error)) return;
+    const sale = await db.sales.get(clientUuid);
+    const nowIso = new Date().toISOString();
 
-    await db.transaction('rw', db.sync_queue, db.sales, async () => {
+    await db.transaction('rw', db.sync_queue, db.sales, db.products, async () => {
+        if (sale?.stock_released) {
+            await adjustLocalStockForSale(sale, -1, nowIso);
+        }
         await db.sync_queue.update(clientUuid, {
             status: 'pending',
             attempts: 0,
             next_attempt_at: 0,
             last_error: null,
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
         });
-        await db.sales.update(clientUuid, { sync_status: 'pending', error: null });
+        await db.sales.update(clientUuid, { sync_status: 'pending', error: null, stock_released: false });
     });
 
     await reloadLocal();
@@ -3548,10 +3550,15 @@ async function retryQueueEntry(clientUuid) {
 async function dismissQueueEntry(clientUuid) {
     const entry = await db.sync_queue.get(clientUuid);
     if (!entry || entry.status !== 'needs_review') return;
+    const sale = await db.sales.get(clientUuid);
+    const nowIso = new Date().toISOString();
 
-    await db.transaction('rw', db.sync_queue, db.sales, async () => {
+    await db.transaction('rw', db.sync_queue, db.sales, db.products, async () => {
+        if (sale && !sale.stock_released) {
+            await adjustLocalStockForSale(sale, 1, nowIso);
+        }
         await db.sync_queue.delete(clientUuid);
-        await db.sales.update(clientUuid, { sync_status: 'dismissed', error: null });
+        await db.sales.update(clientUuid, { sync_status: 'dismissed', error: null, stock_released: true });
     });
 
     await reloadLocal();
@@ -4173,7 +4180,7 @@ async function handleAction(target) {
             break;
         }
         case 'queue-sync-now': {
-            await sync.runSync();
+            await sync.runSync({ force: true });
             await reloadLocal();
             renderAll();
             if (sheets.getActiveName() === 'queue') sheets.update(queueSheetHtml());

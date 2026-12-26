@@ -37,8 +37,27 @@ export function createQueuedSaleRecord(saleRecord, { clientTempRef = null, now =
     };
 }
 
+/**
+ * Pricing already clamps percentage discounts at 100%. Send the same value so
+ * server validation does not reject a sale whose local total already used 100%.
+ */
+export function normalizeQueuedPayloadPercentDiscounts(payload = {}) {
+    if (!Array.isArray(payload.items)) return payload;
+    let changed = false;
+    const items = payload.items.map((item) => {
+        if (!item || typeof item !== 'object' || item.discount_type !== 'percentage') return item;
+        const raw = item.discount;
+        if (raw === null || raw === undefined || raw === '') return item;
+        const value = Number(raw);
+        if (Number.isFinite(value) && value >= 0 && value <= 100) return item;
+        changed = true;
+        return { ...item, discount: value > 100 || value === Infinity ? 100 : 0 };
+    });
+    return changed ? { ...payload, items } : payload;
+}
+
 export function createSyncQueueEntry({ clientUuid, payload, clientTempRef, createdAt = new Date().toISOString() }) {
-    const payloadWithRef = attachClientTempRef(payload || {}, clientTempRef || uuid());
+    const payloadWithRef = attachClientTempRef(normalizeQueuedPayloadPercentDiscounts(payload || {}), clientTempRef || uuid());
     return {
         client_uuid: clientUuid,
         client_temp_ref: payloadWithRef.client_temp_ref,
@@ -63,7 +82,7 @@ export function resolveClientTempRef(entry, sale = null) {
 
 export function buildSyncPayload(entry, sale = null) {
     const clientTempRef = resolveClientTempRef(entry, sale);
-    const payload = entry?.payload || {};
+    const payload = normalizeQueuedPayloadPercentDiscounts(entry?.payload || {});
     return {
         clientTempRef,
         payload: attachClientTempRef(payload, clientTempRef),

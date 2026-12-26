@@ -10,6 +10,30 @@ import {
 const PAGE_LIMIT = 200;
 const MAX_BACKOFF_MS = 60000;
 
+function saleBaseQuantities(sale) {
+    const quantities = {};
+    for (const item of sale?.items || []) {
+        if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
+        const id = String(item.product_id);
+        quantities[id] = (quantities[id] || 0) + Number(item.base_quantity || 0);
+    }
+    return quantities;
+}
+
+export async function adjustLocalStockForSale(sale, sign, timestamp) {
+    const quantities = saleBaseQuantities(sale);
+    for (const [id, qty] of Object.entries(quantities)) {
+        if (!(qty > 0)) continue;
+        const product = await db.products.get(id);
+        if (!product) continue;
+        const next = Number(product.quantity || 0) + sign * qty;
+        await db.products.update(id, {
+            quantity: round3(sign < 0 ? Math.max(0, next) : next),
+            updated_at: timestamp,
+        });
+    }
+}
+
 export function createSyncEngine({ api, onChange }) {
     const state = {
         online: navigator.onLine,
@@ -58,7 +82,12 @@ export function createSyncEngine({ api, onChange }) {
 
     async function pendingBaseByProduct() {
         const map = {};
-        const unsynced = await db.sales.filter((s) => s.sync_status !== 'synced' && s.sync_status !== 'dismissed' && s.sync_status !== 'voided' && !s.voided_at).toArray();
+        const unsynced = await db.sales.filter((s) => s.sync_status !== 'synced'
+            && s.sync_status !== 'dismissed'
+            && s.sync_status !== 'voided'
+            && s.sync_status !== 'needs_review'
+            && !s.stock_released
+            && !s.voided_at).toArray();
         for (const sale of unsynced) {
             for (const item of sale.items || []) {
                 if (item.is_misc || item.product_id === null || item.product_id === undefined) continue;
@@ -147,13 +176,13 @@ export function createSyncEngine({ api, onChange }) {
         await pullResource('products', (item) => storeProduct(item, pendingByProduct));
     }
 
-    async function pushQueue() {
+    async function pushQueue({ force = false } = {}) {
         const entries = await db.sync_queue.orderBy('created_at').toArray();
         const now = Date.now();
 
         for (const entry of entries) {
-            if (entry.status === 'needs_review') continue;
-            if (entry.next_attempt_at && entry.next_attempt_at > now) continue;
+            if (!force && (entry.status === 'needs_review'
+                || (entry.next_attempt_at && entry.next_attempt_at > now))) continue;
 
             const localSale = await db.sales.get(entry.client_uuid);
             const { clientTempRef, payload } = buildSyncPayload(entry, localSale);
@@ -163,32 +192,45 @@ export function createSyncEngine({ api, onChange }) {
                 const json = await api.post('/sales', payload, { headers: syncHeaders });
                 const sale = json?.data || {};
                 const successUpdate = buildSyncSuccessUpdate(localSale, sale);
-                await db.transaction('rw', db.sales, db.sync_queue, async () => {
-                    await db.sales.update(entry.client_uuid, successUpdate);
+                await db.transaction('rw', db.sales, db.sync_queue, db.products, async () => {
+                    if (localSale?.stock_released) {
+                        await adjustLocalStockForSale(localSale, -1, new Date().toISOString());
+                    }
+                    await db.sales.update(entry.client_uuid, { ...successUpdate, stock_released: false });
                     await db.sync_queue.delete(entry.client_uuid);
                 });
             } catch (err) {
                 const attempts = (entry.attempts || 0) + 1;
                 const status = err?.status || 0;
                 const rejected = isNeedsReviewStatus(status);
+                const wasNeedsReview = entry.status === 'needs_review';
+                const keepNeedsReview = rejected || wasNeedsReview;
                 const failureUpdate = buildSyncFailureUpdate(localSale, {
                     message: err?.message || 'Sync failed',
                     clientTempRef,
-                    needsReview: rejected,
+                    needsReview: keepNeedsReview,
                 });
+                const nowIso = new Date().toISOString();
 
-                if (rejected) {
-                    await db.transaction('rw', db.sales, db.sync_queue, async () => {
+                if (keepNeedsReview) {
+                    const releaseStock = !localSale?.stock_released;
+                    await db.transaction('rw', db.sales, db.sync_queue, db.products, async () => {
+                        if (releaseStock) {
+                            await adjustLocalStockForSale(localSale, 1, nowIso);
+                        }
                         await db.sync_queue.update(entry.client_uuid, {
                             status: 'needs_review',
                             attempts,
                             last_error: err.message,
-                            updated_at: new Date().toISOString(),
+                            updated_at: nowIso,
                         });
-                        await db.sales.update(entry.client_uuid, failureUpdate);
+                        await db.sales.update(entry.client_uuid, { ...failureUpdate, stock_released: true });
                     });
-                    state.lastError = `Sale rejected: ${err.message}`;
-                    continue;
+                    state.lastError = rejected
+                        ? `Sale rejected: ${err.message}`
+                        : (status === 401 ? 'Session expired. Sign in again to sync.' : `Sync failed: ${err.message}`);
+                    if (rejected) continue;
+                    break;
                 }
 
                 const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(attempts, 6));
@@ -197,7 +239,7 @@ export function createSyncEngine({ api, onChange }) {
                         attempts,
                         next_attempt_at: Date.now() + delay,
                         last_error: err.message,
-                        updated_at: new Date().toISOString(),
+                        updated_at: nowIso,
                     });
                     await db.sales.update(entry.client_uuid, failureUpdate);
                 });
@@ -211,7 +253,7 @@ export function createSyncEngine({ api, onChange }) {
         await refreshQueueCount();
     }
 
-    async function runSync({ pull = true, push = true } = {}) {
+    async function runSync({ pull = true, push = true, force = false } = {}) {
         if (running) return running;
 
         running = (async () => {
@@ -226,7 +268,7 @@ export function createSyncEngine({ api, onChange }) {
                 }
                 state.online = true;
 
-                if (push) await pushQueue();
+                if (push) await pushQueue({ force });
                 if (pull) await pullAll();
 
                 await refreshQueueCount();

@@ -36,6 +36,18 @@ db.version(3).stores({
     meta: 'key',
 });
 
+db.version(4).stores({
+    products: 'id, product_code, updated_at',
+    units: 'id, short_name',
+    settings: 'id',
+    customers: 'id, customer_name, customer_type, updated_at',
+    carts: 'id, created_at, updated_at',
+    sales: 'client_uuid, created_at, sync_status, client_temp_ref',
+    sync_queue: 'client_uuid, status, next_attempt_at, created_at, client_temp_ref',
+    meta: 'key',
+    shared_inbox: '++id, client_uuid, status, created_at',
+});
+
 export async function getMeta(key, fallback = null) {
     const row = await db.meta.get(key);
     return row ? row.value : fallback;

@@ -144,3 +144,36 @@ test('422 marks needs_review while preserving the idempotency reference', () => 
     assert.equal(pending.shortRef, sale.client_temp_ref.slice(0, 8));
     assert.equal(receiptUrlForSale(sale), null);
 });
+
+test('percentage item discounts above 100 are clamped before sync validation', () => {
+    const entry = createSyncQueueEntry({
+        clientUuid: '11111111-1111-4111-8111-111111111111',
+        clientTempRef: '22222222-2222-4222-8222-222222222222',
+        payload: {
+            client_uuid: '11111111-1111-4111-8111-111111111111',
+            items: [
+                { product_id: 1, quantity: 1, discount: 150, discount_type: 'percentage' },
+                { product_id: 2, quantity: 1, discount: 25, discount_type: 'percentage' },
+                { product_id: 3, quantity: 1, discount: 150, discount_type: 'fixed' },
+                { product_id: 4, quantity: 1, discount: Infinity, discount_type: 'percentage' },
+            ],
+        },
+    });
+
+    assert.equal(entry.payload.items[0].discount, 100);
+    assert.equal(entry.payload.items[1].discount, 25);
+    assert.equal(entry.payload.items[2].discount, 150);
+    assert.equal(entry.payload.items[3].discount, 100);
+
+    const legacyEntry = {
+        client_uuid: '33333333-3333-4333-8333-333333333333',
+        client_temp_ref: '44444444-4444-4444-8444-444444444444',
+        payload: {
+            client_uuid: '33333333-3333-4333-8333-333333333333',
+            items: [{ product_id: 1, quantity: 1, discount: 250, discount_type: 'percentage' }],
+        },
+    };
+    const retry = buildSyncPayload(legacyEntry);
+    assert.equal(retry.payload.items[0].discount, 100);
+    assert.equal(legacyEntry.payload.items[0].discount, 250);
+});

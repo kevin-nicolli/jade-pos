@@ -32,7 +32,7 @@ class UnitsController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('units', 'name')],
-            'short_name' => ['required', 'string', 'max:255', Rule::unique('units', 'short_name')],
+            'short_name' => ['required', 'string', 'max:255', $this->uniqueShortName()],
             'operator' => ['nullable', 'string', Rule::in(['*', '/', '+', '-'])],
             'operation_value' => ['nullable', 'required_with:operator', 'integer', 'min:1', 'max:2147483647'],
             'conversion_factor' => ['nullable', 'numeric', 'min:0.000001', 'max:999999999'],
@@ -73,7 +73,7 @@ class UnitsController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', $this->uniqueOnChange('name', $unit)],
-            'short_name' => ['required', 'string', 'max:255', $this->uniqueOnChange('short_name', $unit)],
+            'short_name' => ['required', 'string', 'max:255', $this->uniqueShortName($unit)],
             'operator' => ['nullable', 'string', Rule::in(['*', '/', '+', '-'])],
             'operation_value' => ['nullable', 'required_with:operator', 'integer', 'min:1', 'max:2147483647'],
             'conversion_factor' => ['nullable', 'numeric', 'min:0.000001', 'max:999999999'],
@@ -137,6 +137,27 @@ class UnitsController extends Controller
             }
             if (Unit::where($column, $value)->where('id', '!=', $unit->id)->exists()) {
                 $fail('The ' . str_replace('_', ' ', $attribute) . ' has already been taken.');
+            }
+        };
+    }
+
+    private function uniqueShortName(?Unit $unit = null): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($unit) {
+            $normalized = mb_strtolower(trim((string) $value));
+            if ($normalized === '') {
+                return;
+            }
+            if ($unit && $normalized === mb_strtolower(trim((string) $unit->short_name))) {
+                return;
+            }
+            $query = Unit::withTrashed()
+                ->whereRaw('LOWER(TRIM(short_name)) = ?', [$normalized]);
+            if ($unit) {
+                $query->where('id', '!=', $unit->id);
+            }
+            if ($query->exists()) {
+                $fail('The short name has already been taken.');
             }
         };
     }

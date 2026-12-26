@@ -1,8 +1,27 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const buildRevision = Date.now().toString();
+const projectRoot = dirname(fileURLToPath(import.meta.url));
+
+function injectShareTargetServiceWorker() {
+    return {
+        name: 'jade-share-target-sw',
+        enforce: 'post',
+        closeBundle() {
+            const swPath = resolve(projectRoot, 'public/build/sw.js');
+            if (!existsSync(swPath)) return;
+            const current = readFileSync(swPath, 'utf8');
+            if (current.includes('jade-share-target-sw')) return;
+            const shareTarget = readFileSync(resolve(projectRoot, 'resources/js/pos/share-target-sw.js'), 'utf8');
+            writeFileSync(swPath, `${current}\n/* jade-share-target-sw */\n${shareTarget}\n`);
+        },
+    };
+}
 
 export default defineConfig({
     plugins: [
@@ -12,8 +31,10 @@ export default defineConfig({
             'resources/js/chart-config.js',
                     'resources/js/analytics.js',
             'resources/js/analytics-workspace.js',
-            'resources/css/pos.css',
-            'resources/js/pos/main.js',
+                                'resources/css/pos.css',
+                    'resources/js/pos/main.js',
+                    'resources/css/inbox.css',
+                    'resources/js/pos/inbox.js',
         ]),
         VitePWA({
             strategies: 'generateSW',
@@ -34,6 +55,30 @@ export default defineConfig({
                 background_color: '#fafaf9',
                 theme_color: '#059669',
                 categories: ['business', 'productivity'],
+                share_target: {
+                    action: '/share-target',
+                    method: 'POST',
+                    enctype: 'multipart/form-data',
+                    params: {
+                        title: 'title',
+                        text: 'text',
+                        url: 'url',
+                        files: [
+                            {
+                                name: 'files',
+                                accept: [
+                                    'image/*',
+                                    '.jpg',
+                                    '.jpeg',
+                                    '.png',
+                                    '.webp',
+                                    'application/pdf',
+                                    '.pdf',
+                                ],
+                            },
+                        ],
+                    },
+                },
                 icons: [
                     {
                         src: '/icons/icon-192.png',
@@ -77,6 +122,7 @@ export default defineConfig({
                 navigateFallbackAllowlist: [/^\/app\/pos\/?$/],
                 additionalManifestEntries: [
                     { url: '/app/pos?shell=1', revision: buildRevision },
+                    { url: '/inbox?shell=1', revision: buildRevision },
                     { url: '/images/fallback_product_image.png', revision: '1' },
                     { url: '/icons/icon-192.png', revision: '1' },
                     { url: '/icons/icon-512.png', revision: '1' },
@@ -95,6 +141,20 @@ export default defineConfig({
                     {
                         urlPattern: ({ url }) => url.pathname === '/app/pos/session',
                         handler: 'NetworkOnly',
+                    },
+                    {
+                        urlPattern: ({ url }) => url.pathname.startsWith('/ocr/'),
+                        handler: 'CacheFirst',
+                        options: {
+                            cacheName: 'inbox-ocr-v1',
+                            expiration: {
+                                maxEntries: 8,
+                                maxAgeSeconds: 60 * 60 * 24 * 365,
+                            },
+                            cacheableResponse: {
+                                statuses: [0, 200],
+                            },
+                        },
                     },
                     {
                         urlPattern: ({ url }) => url.pathname.startsWith('/build/assets/'),
@@ -127,6 +187,7 @@ export default defineConfig({
                 ],
             },
         }),
+        injectShareTargetServiceWorker(),
     ],
     build: {
         // Keep the POS shell self-contained; assets are precached by Workbox.

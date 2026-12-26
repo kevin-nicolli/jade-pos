@@ -5,6 +5,7 @@ namespace Modules\Sale\Http\Controllers;
 use App\Http\Controllers\Concerns\RemembersReturnUrl;
 use App\Http\Requests\Concerns\NormalizesFormInput;
 use App\Services\Payments\PaymentLedgerService;
+use App\Support\Inbox\InboxHandoff;
 use App\Support\Validation\ValidationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -36,7 +37,9 @@ class SalePaymentsController extends Controller
         $sale = Sale::findOrFail($sale_id);
         $this->rememberReturnUrl($request, self::RETURN_URL_KEY);
 
-        return view('sale::payments.create', compact('sale'));
+        $inboxId = InboxHandoff::fromRequest($request);
+
+        return view('sale::payments.create', compact('sale', 'inboxId'));
     }
 
     public function store(Request $request, PaymentLedgerService $ledger)
@@ -54,7 +57,16 @@ class SalePaymentsController extends Controller
             'payment_method' => ['required', 'string', Rule::in(ValidationOptions::PAYMENT_METHODS)],
         ]);
 
-        $ledger->store(Sale::class, (int) $validated['sale_id'], SalePayment::class, $validated, 'sale_id');
+        $payment = $ledger->store(Sale::class, (int) $validated['sale_id'], SalePayment::class, $validated, 'sale_id');
+
+        $inboxId = InboxHandoff::fromRequest($request);
+        if ($inboxId) {
+            $returnUrl = $request->session()->get(self::RETURN_URL_KEY);
+            if (is_string($returnUrl) && $returnUrl !== '') {
+                $request->session()->put(self::RETURN_URL_KEY, InboxHandoff::stripFromUrl($returnUrl));
+            }
+        }
+        InboxHandoff::flashReviewed($inboxId, 'sale_payment', $payment->getKey());
 
         toast('Sale Payment Created!', 'success');
 

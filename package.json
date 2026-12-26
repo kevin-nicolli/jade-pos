@@ -3,7 +3,7 @@
     "scripts": {
         "dev": "vite",
         "build": "vite build",
-        "test:js": "node --test tests/js/pos-queue.test.js tests/js/pos-pricing.test.js tests/js/pos-shift.test.js"
+        "test:js": "node --test tests/js/pos-queue.test.js tests/js/pos-pricing.test.js tests/js/pos-shift.test.js tests/js/inbox-ocr.test.js tests/js/inbox-handoff.test.js"
     },
     "devDependencies": {
         "@coreui/coreui": "^3.2.2",
@@ -22,11 +22,13 @@
         "vite-plugin-pwa": "^2.0.0"
     },
     "dependencies": {
+        "@tesseract.js-data/eng": "^1.0.0",
         "chart.js": "4.6.3",
         "dexie": "4.4.7",
         "dexie-export-import": "4.4.2",
         "jquery": "^3.7.1",
-        "onscan.js": "^1.5.2"
+        "onscan.js": "^1.5.2",
+        "tesseract.js": "^7.0.0"
     },
     "type": "module"
 }

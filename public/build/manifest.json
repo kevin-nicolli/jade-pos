@@ -3,8 +3,34 @@
     "file": "assets/auto-fWO-G7RE.js",
     "name": "auto"
   },
+  "_db-B8ryDAn4.js": {
+    "file": "assets/db-B8ryDAn4.js",
+    "name": "db"
+  },
+  "_preload-helper-BUFIMxpQ.js": {
+    "file": "assets/preload-helper-BUFIMxpQ.js",
+    "name": "preload-helper"
+  },
+  "node_modules/tesseract.js/src/index.js": {
+    "file": "assets/src-B0-jz3_Z.js",
+    "name": "src",
+    "src": "node_modules/tesseract.js/src/index.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_db-B8ryDAn4.js"
+    ]
+  },
+  "resources/css/inbox.css": {
+    "file": "assets/inbox-CqDnYz-4.css",
+    "name": "inbox",
+    "names": [
+      "inbox.css"
+    ],
+    "src": "resources/css/inbox.css",
+    "isEntry": true
+  },
   "resources/css/pos.css": {
-    "file": "assets/pos-BM3_-sOG.css",
+    "file": "assets/pos-BeUfw8EK.css",
     "name": "pos",
     "names": [
       "pos.css"
@@ -31,10 +57,16 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DFKx5gj5.js",
+    "file": "assets/app-TO5PJK-H.js",
     "name": "app",
     "src": "resources/js/app.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_preload-helper-BUFIMxpQ.js"
+    ],
+    "dynamicImports": [
+      "resources/js/inbox-handoff.js"
+    ]
   },
   "resources/js/chart-config.js": {
     "file": "assets/chart-config-DHf1ZlH2.js",
@@ -45,14 +77,42 @@
       "_auto-fWO-G7RE.js"
     ]
   },
+  "resources/js/inbox-handoff.js": {
+    "file": "assets/inbox-handoff-BapksElM.js",
+    "name": "inbox-handoff",
+    "src": "resources/js/inbox-handoff.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_preload-helper-BUFIMxpQ.js"
+    ],
+    "dynamicImports": [
+      "_db-B8ryDAn4.js"
+    ]
+  },
+  "resources/js/pos/inbox.js": {
+    "file": "assets/inbox-YHZnZad7.js",
+    "name": "inbox",
+    "src": "resources/js/pos/inbox.js",
+    "isEntry": true,
+    "imports": [
+      "_db-B8ryDAn4.js",
+      "_preload-helper-BUFIMxpQ.js"
+    ],
+    "dynamicImports": [
+      "node_modules/tesseract.js/src/index.js"
+    ]
+  },
   "resources/js/pos/main.js": {
-    "file": "assets/main-oaVcU_IV.js",
+    "file": "assets/main-CCp9MwNr.js",
     "name": "main",
     "src": "resources/js/pos/main.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_db-B8ryDAn4.js"
+    ]
   },
   "resources/sass/app.scss": {
-    "file": "assets/app-CSABnu1q.css",
+    "file": "assets/app-BX5rKc76.css",
     "name": "app",
     "names": [
       "app.css"

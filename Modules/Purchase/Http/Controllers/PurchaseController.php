@@ -6,6 +6,8 @@ use App\Services\Payments\PaymentLedgerService;
 use App\Services\Pos\CostSnapshotService;
 use App\Services\Pos\StockService;
 use App\Services\Pos\UnitConversionService;
+use App\Support\Inbox\InboxHandoff;
+use Illuminate\Http\Request;
 use Modules\Purchase\DataTables\PurchaseDataTable;
 use Gloudemans\Shoppingcart\Facades\Cart;
 use Illuminate\Routing\Controller;
@@ -30,19 +32,22 @@ class PurchaseController extends Controller
     }
 
 
-    public function create()
+    public function create(Request $request)
     {
         abort_if(Gate::denies('create_purchases'), 403);
 
         Cart::instance('purchase')->destroy();
+        $inboxId = InboxHandoff::fromRequest($request);
 
-        return view('purchase::create');
+        return view('purchase::create', compact('inboxId'));
     }
 
 
     public function store(StorePurchaseRequest $request)
     {
-        DB::transaction(function () use ($request) {
+        $purchase = null;
+
+        DB::transaction(function () use ($request, &$purchase) {
             app(UnitConversionService::class)->validateCartItems('purchase');
             $stock = app(StockService::class);
             $costs = app(CostSnapshotService::class);
@@ -110,6 +115,8 @@ class PurchaseController extends Controller
         });
 
         toast('Purchase Created!', 'success');
+
+        InboxHandoff::flashReviewed(InboxHandoff::fromRequest($request), 'purchase', $purchase?->id);
 
         return redirect()->route('purchases.index');
     }

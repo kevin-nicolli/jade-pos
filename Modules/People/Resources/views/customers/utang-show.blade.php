@@ -12,7 +12,11 @@
 @endsection
 
 @section('content')
+    @php $paymentLink = fn ($saleId) => route('sale-payments.create', $inboxId ? ['sale_id' => $saleId, 'inbox_id' => $inboxId] : $saleId); @endphp
     <div class="space-y-5">
+        @if(!empty($inboxId))
+            <x-inbox-draft-banner :inbox-id="$inboxId" note="Choose an open utang sale and tap Add payment." />
+        @endif
         <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
@@ -61,7 +65,7 @@
                                 <td><x-ui.badge variant="amber">{{ $sale->payment_status ?: 'Partial' }}</x-ui.badge></td>
                                 <td class="text-center">
                                     @can('access_sale_payments')
-                                        <a href="{{ route('sale-payments.create', $sale->id) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add payment</a>
+                                        <a href="{{ $paymentLink($sale->id) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add payment</a>
                                     @else
                                         @can('show_sales')
                                             <a href="{{ route('sales.show', $sale->id) }}" class="btn btn-sm btn-secondary">View sale</a>
@@ -95,7 +99,7 @@
                                     <a href="{{ route('sales.show', $sale->id) }}" class="btn btn-secondary min-h-[48px] flex-1">View sale</a>
                                 @endcan
                                 @can('access_sale_payments')
-                                    <a href="{{ route('sale-payments.create', $sale->id) }}" class="btn btn-primary min-h-[48px] flex-1">Add payment</a>
+                                    <a href="{{ $paymentLink($sale->id) }}" class="btn btn-primary min-h-[48px] flex-1">Add payment</a>
                                 @endcan
                             </div>
                         </div>

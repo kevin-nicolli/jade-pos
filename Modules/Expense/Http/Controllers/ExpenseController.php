@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use App\Support\Inbox\InboxHandoff;
 use Modules\Expense\Entities\Expense;
 use PhpOffice\PhpSpreadsheet\Calculation\MathTrig\Exp;
 
@@ -24,10 +25,12 @@ class ExpenseController extends Controller
     }
 
 
-    public function create() {
+    public function create(Request $request) {
         abort_if(Gate::denies('create_expenses'), 403);
 
-        return view('expense::expenses.create');
+        $inboxId = InboxHandoff::fromRequest($request);
+
+        return view('expense::expenses.create', compact('inboxId'));
     }
 
 
@@ -44,7 +47,7 @@ class ExpenseController extends Controller
             'details' => 'nullable|string|max:1000'
         ]);
 
-        Expense::create([
+        $expense = Expense::create([
             'date' => $request->date,
             'reference' => $request->reference,
             'category_id' => $request->category_id,
@@ -54,6 +57,8 @@ class ExpenseController extends Controller
         ]);
 
         toast('Expense Created!', 'success');
+
+        InboxHandoff::flashReviewed(InboxHandoff::fromRequest($request), 'expense', $expense->id);
 
         if ($request->input('save_action') === 'add_another') {
             return redirect()->route('expenses.create');

@@ -753,6 +753,33 @@ class ValidationHardeningTest extends TestCase
         $this->assertNotNull($pc->fresh());
     }
 
+    public function test_unit_short_names_are_unique_case_insensitively_and_trimmed(): void
+    {
+        $pcCount = Unit::whereRaw('LOWER(TRIM(short_name)) = ?', ['pc'])->count();
+
+        $this->post(route('units.store'), [
+            'name' => 'Upper Piece',
+            'short_name' => 'PC',
+            'conversion_factor' => 1,
+        ])->assertSessionHasErrors('short_name');
+
+        $this->post(route('units.store'), [
+            'name' => 'Trimmed Piece',
+            'short_name' => '  pc  ',
+            'conversion_factor' => 1,
+        ])->assertSessionHasErrors('short_name');
+
+        $case = Unit::where('short_name', 'case')->firstOrFail();
+        $this->patch(route('units.update', $case), [
+            'name' => $case->name,
+            'short_name' => ' PC ',
+            'conversion_factor' => 24,
+        ])->assertSessionHasErrors('short_name');
+
+        $this->assertSame($pcCount, Unit::whereRaw('LOWER(TRIM(short_name)) = ?', ['pc'])->count());
+        $this->assertSame('case', $case->fresh()->short_name);
+    }
+
     public function test_sync_validates_unit_membership_discount_bounds_and_normalizes_currency(): void
     {
         $headers = $this->syncHeaders();

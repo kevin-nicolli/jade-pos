@@ -8,6 +8,13 @@
     <a href="{{ route('home') }}" class="{{ $navClass(request()->routeIs('home')) }}" @if(request()->routeIs('home')) aria-current="page" @endif>
         <x-ui.icon name="home" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Launcher</span>
     </a>
+    <a href="{{ route('inbox.index') }}" class="{{ $navClass(request()->routeIs('inbox.*')) }}" @if(request()->routeIs('inbox.*')) aria-current="page" @endif>
+        <x-ui.icon name="inbox" class="admin-nav-icon h-[18px] w-[18px]" />
+        <span class="admin-nav-label flex min-w-0 flex-1 items-center gap-2">
+            <span class="truncate">Shared Inbox</span>
+            <span class="ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200 tabular-nums" data-inbox-pending-badge style="display:none">0</span>
+        </span>
+    </a>
     @can('access_dashboard')
         <a href="{{ route('dashboard') }}" class="{{ $navClass(request()->routeIs('dashboard')) }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
             <x-ui.icon name="dashboard" class="admin-nav-icon h-[18px] w-[18px]" /><span class="admin-nav-label truncate">Dashboard</span>

@@ -174,6 +174,9 @@
 
     <x-ui.toast :message="$toastMessage" :type="$toastType" />
     <x-ui.confirm-modal />
+    @if(session()->has('inbox_reviewed'))
+        <div data-inbox-reviewed="{{ json_encode(session('inbox_reviewed')) }}" hidden></div>
+    @endif
     @include('includes.main-js')
 </body>
 </html>

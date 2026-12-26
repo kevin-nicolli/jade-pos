@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\InboxController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -32,6 +33,8 @@ Route::get('/manifest.webmanifest', function () {
         'Cache-Control' => 'no-cache',
     ]);
 });
+
+Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
 
 Auth::routes(['register' => false]);
 

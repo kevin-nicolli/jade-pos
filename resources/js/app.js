@@ -1961,10 +1961,97 @@ function initLauncher() {
     apply();
 }
 
+function initInboxBadge() {
+    const badges = document.querySelectorAll('[data-inbox-pending-badge]');
+    if (!badges.length || !('indexedDB' in window)) return;
+
+    let busy = false;
+    const render = (count) => {
+        const value = Number(count) || 0;
+        badges.forEach((badge) => {
+            badge.textContent = value > 99 ? '99+' : String(value);
+            badge.style.display = value > 0 ? 'inline-flex' : 'none';
+        });
+    };
+    const refresh = () => {
+        if (busy) return;
+        busy = true;
+        let finished = false;
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            busy = false;
+        };
+
+        try {
+            const request = indexedDB.open('jade_pos_db');
+            request.onupgradeneeded = () => {
+                try {
+                    request.transaction?.abort();
+                } catch {
+                    // Ignore abort errors; the badge stays hidden.
+                }
+            };
+            request.onerror = () => {
+                render(0);
+                finish();
+            };
+            request.onblocked = () => finish();
+            request.onsuccess = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains('shared_inbox')) {
+                    db.close();
+                    render(0);
+                    finish();
+                    return;
+                }
+                try {
+                    const tx = db.transaction('shared_inbox', 'readonly');
+                    const countRequest = tx.objectStore('shared_inbox').index('status').count('pending');
+                    countRequest.onsuccess = () => render(countRequest.result);
+                    countRequest.onerror = () => render(0);
+                    const close = () => {
+                        db.close();
+                        finish();
+                    };
+                    tx.oncomplete = close;
+                    tx.onerror = close;
+                    tx.onabort = close;
+                } catch {
+                    db.close();
+                    render(0);
+                    finish();
+                }
+            };
+        } catch {
+            render(0);
+            finish();
+        }
+    };
+
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('jade:inbox-changed', refresh);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refresh();
+    });
+}
+
+function initInboxDraftHandoff() {
+    const hasBanner = document.querySelector('[data-inbox-draft-banner]');
+    const reviewed = document.querySelector('[data-inbox-reviewed]');
+    if (!hasBanner && !reviewed) return;
+    import('./inbox-handoff.js')
+        .then(({ initInboxHandoff: run }) => run())
+        .catch((error) => console.warn('[inbox-handoff] Could not load draft helper:', error));
+}
+
 ready(() => {
     refreshPosServiceWorker();
     initLauncher();
     initSidebar();
+    initInboxBadge();
+    initInboxDraftHandoff();
     initToasts();
     initConfirmModal();
     initInlineValidation();

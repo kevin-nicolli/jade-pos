@@ -19,13 +19,17 @@
             'subtitle' => trim(($supplier->supplier_email ?? '') . ($supplier->supplier_phone ? ' · ' . $supplier->supplier_phone : '')),
         ])->all();
     @endphp
-    <form id="purchase-form" action="{{ route('purchases.store') }}" method="POST" class="space-y-5" data-guard-unsaved>
+    <form id="purchase-form" action="{{ route('purchases.store') }}" method="POST" class="space-y-5" data-guard-unsaved data-inbox-form="purchase">
         @csrf
+        @if(!empty($inboxId))
+            <input type="hidden" name="inbox_id" value="{{ $inboxId }}">
+            <x-inbox-draft-banner :inbox-id="$inboxId" note="Add the products in the cart. The draft fills the date, paid amount, payment method, and note." />
+        @endif
         <x-ui.card title="Purchase Details" subtitle="Reference, supplier and payment information.">
             <div class="admin-form-grid-3">
                 <x-ui.input label="Reference" name="reference" required readonly :value="'PR'" hint="Generated when the purchase is saved." />
                 <x-ui.combobox label="Supplier" name="supplier_id" required placeholder="Select supplier" search-placeholder="Search suppliers…" empty-text="No suppliers found" :options="$supplierOptions" :selected="old('supplier_id')" />
-                <x-ui.input label="Date" name="date" type="date" required :value="now()->format('Y-m-d')" />
+                <x-ui.input label="Date" name="date" type="date" required :value="old('date', now()->format('Y-m-d'))" />
             </div>
             <div class="admin-form-grid-3">
                 <x-ui.select label="Status" name="status" required hint="Stock increases when status is Completed.">
@@ -35,6 +39,8 @@
                 </x-ui.select>
                 <x-ui.select label="Payment Method" name="payment_method" required>
                     <option value="Cash" @selected(old('payment_method', 'Cash') === 'Cash')>Cash</option>
+                    <option value="GCash" @selected(old('payment_method') === 'GCash')>GCash</option>
+                    <option value="Maya" @selected(old('payment_method') === 'Maya')>Maya</option>
                     <option value="Credit Card" @selected(old('payment_method') === 'Credit Card')>Credit Card</option>
                     <option value="Bank Transfer" @selected(old('payment_method') === 'Bank Transfer')>Bank Transfer</option>
                     <option value="Cheque" @selected(old('payment_method') === 'Cheque')>Cheque</option>

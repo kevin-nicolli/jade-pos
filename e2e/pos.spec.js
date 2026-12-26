@@ -697,10 +697,12 @@ test('Needs Review queue entries can be retried or dismissed and update the badg
     await login(page);
     await openPos(page);
 
-    const uuids = await page.evaluate(async () => {
+    const seeded = await page.evaluate(async () => {
         const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        const stockBefore = Number(product.quantity);
         const now = new Date().toISOString();
         const ids = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'];
+        await window.__JADE_POS__.db.products.update(String(product.id), { quantity: stockBefore - ids.length });
         for (const [index, uuid] of ids.entries()) {
             await window.__JADE_POS__.db.sales.put({
                 client_uuid: uuid,
@@ -769,8 +771,11 @@ test('Needs Review queue entries can be retried or dismissed and update the badg
         await window.__JADE_POS__.reloadLocal();
         await window.__JADE_POS__.sync.runSync();
         await window.__JADE_POS__.reloadLocal();
-        return ids;
+        const afterReject = await window.__JADE_POS__.db.products.get(String(product.id));
+        return { ids, stockBefore, stockAfterReject: Number(afterReject.quantity) };
     });
+    const uuids = seeded.ids;
+    expect(seeded.stockAfterReject).toBeCloseTo(seeded.stockBefore, 3);
 
     await expect(page.locator('[data-testid="sync-badge"]')).toHaveAttribute('data-status', 'issue');
     await expect(page.locator('[data-testid="sync-badge"]')).toContainText('Sync error');
@@ -806,6 +811,11 @@ test('Needs Review queue entries can be retried or dismissed and update the badg
         return { status: sale?.sync_status, queued: Boolean(queue) };
     }, uuids[0]);
     expect(retried).toEqual({ status: 'synced', queued: false });
+    const stockAfterRetry = await page.evaluate(async () => {
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return Number(product.quantity);
+    });
+    expect(stockAfterRetry).toBeCloseTo(seeded.stockBefore - 1, 3);
 
     // Dismiss the remaining dead-lettered entry. The badge clears and the queue is empty.
     await page.locator('[data-testid="queue-dismiss"]').click();
@@ -819,6 +829,126 @@ test('Needs Review queue entries can be retried or dismissed and update the badg
         return { status: sale?.sync_status, queued: Boolean(queue) };
     }, uuids[1]);
     expect(dismissed).toEqual({ status: 'dismissed', queued: false });
+    const stockAfterDismiss = await page.evaluate(async () => {
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return Number(product.quantity);
+    });
+    expect(stockAfterDismiss).toBeCloseTo(seeded.stockBefore - 1, 3);
+});
+
+test('Sync Now retry keeps a needs-review sale and released stock on a temporary error', async ({ page }) => {
+    await login(page);
+    await openPos(page);
+
+    let mode = 'reject';
+    await page.route('**/api/v1/sync/sales', async (route) => {
+        if (route.request().method() !== 'POST' || mode === 'pass') {
+            await route.continue();
+            return;
+        }
+        if (mode === 'reject') {
+            await route.fulfill({
+                status: 422,
+                contentType: 'application/vnd.api+json',
+                body: JSON.stringify({ errors: [{ detail: 'Server rejected sale' }] }),
+            });
+            return;
+        }
+        await route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ message: 'Temporary server error' }),
+        });
+    });
+
+    const stockBefore = await page.evaluate(async () => {
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return Number(product.quantity);
+    });
+
+    await scanProduct(page, 'DEMO-004');
+    await expect(page.locator('[data-testid="cart-line"]')).toHaveCount(1);
+    await completeExactCashSale(page);
+    await page.waitForFunction(async () => {
+        const sales = await window.__JADE_POS__.getSales();
+        const queue = await window.__JADE_POS__.getQueue();
+        return sales.some((s) => s.sync_status === 'needs_review') && queue.some((e) => e.status === 'needs_review');
+    }, null, { timeout: 15000 });
+    await expect(page.locator('[data-testid="sync-badge"]')).toHaveAttribute('data-status', 'issue');
+
+    const afterReject = await page.evaluate(async () => {
+        const sales = (await window.__JADE_POS__.getSales()).filter((s) => s.sync_status === 'needs_review');
+        const queue = await window.__JADE_POS__.getQueue();
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return {
+            saleCount: sales.length,
+            stockReleased: sales[0]?.stock_released,
+            queueStatus: queue[0]?.status,
+            stock: Number(product.quantity),
+        };
+    });
+    expect(afterReject).toEqual({
+        saleCount: 1,
+        stockReleased: true,
+        queueStatus: 'needs_review',
+        stock: stockBefore,
+    });
+
+    await page.click('[data-testid="receipt-new-sale"]');
+    await page.click('[data-testid="open-queue"]');
+    await expect(page.locator('[data-testid="sheet-queue"]')).toBeVisible();
+
+    // Sync Now retries the needs-review sale, but the server returns a temporary error.
+    mode = 'temp';
+    await page.click('[data-testid="queue-sync-now"]');
+    await page.waitForFunction(async () => {
+        const queue = await window.__JADE_POS__.getQueue();
+        return queue.length === 1 && queue[0].status === 'needs_review' && /500/.test(queue[0].last_error || '');
+    }, null, { timeout: 15000 });
+    await expect(page.locator('[data-testid="sync-badge"]')).toHaveAttribute('data-status', 'issue');
+
+    const afterTemporaryError = await page.evaluate(async () => {
+        const sales = (await window.__JADE_POS__.getSales()).filter((s) => s.sync_status === 'needs_review');
+        const queue = await window.__JADE_POS__.getQueue();
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return {
+            saleCount: sales.length,
+            stockReleased: sales[0]?.stock_released,
+            queueStatus: queue[0]?.status,
+            stock: Number(product.quantity),
+        };
+    });
+    expect(afterTemporaryError).toEqual({
+        saleCount: 1,
+        stockReleased: true,
+        queueStatus: 'needs_review',
+        stock: stockBefore,
+    });
+    await expect(page.locator('[data-testid="queue-retry"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="queue-dismiss"]')).toHaveCount(1);
+
+    // Server recovers; Sync Now completes the retry and deducts stock once.
+    mode = 'pass';
+    await page.click('[data-testid="queue-sync-now"]');
+    await expect(page.locator('[data-testid="queue-empty"]')).toBeVisible();
+    await expect(page.locator('[data-testid="sync-badge"]')).toHaveAttribute('data-status', 'synced');
+    const afterSync = await page.evaluate(async () => {
+        const sales = await window.__JADE_POS__.getSales();
+        const queue = await window.__JADE_POS__.getQueue();
+        const product = (await window.__JADE_POS__.db.products.toArray()).find((p) => p.code === 'DEMO-004');
+        return {
+            syncedCount: sales.filter((s) => s.sync_status === 'synced').length,
+            queueCount: queue.length,
+            stockReleased: sales.find((s) => s.sync_status === 'synced')?.stock_released,
+            stock: Number(product.quantity),
+        };
+    });
+    expect(afterSync).toEqual({
+        syncedCount: 1,
+        queueCount: 0,
+        stockReleased: false,
+        stock: stockBefore - 1,
+    });
 });
 
 test('checkout sheet fits a short phone without scrolling and keeps 48px targets', async ({ page }) => {
